@@ -2,9 +2,11 @@
 
 # ProkyonFHE · Compute on encrypted data
 
+[How the math works](docs/ALGORITHMS.md) · [GPU performance](docs/GPU-STUDIES.md) · [CPU performance](docs/CPU-STUDIES.md) · [Contributing](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
+
 ProkyonFHE is a CPU and CUDA toolkit for **selecting encrypted values, evaluating neural network functions and refreshing complex ciphertexts**. It includes native C++ implementations, Python interfaces for the two CPU workloads, and the CUDA source changes and build scripts for NVIDIA A100, H200 and B300 hardware.
 
-The idea behind ProkyonFHE is to change the shape of the computation before trying to make every instruction faster. Four centered values carry only three independent pieces of information. We use that fact to evaluate LayerNorm with three squared contrasts, share polynomial terms in Softmax and reconstruct the fourth output. On the GPU, we let the real and imaginary branches of a refresh run concurrently.
+The idea behind ProkyonFHE is to change the shape of the computation before trying to make every instruction faster. For encrypted selection, rewriting the decision as `R + b(L − R)` lets one multiplication choose between two encrypted values. For LayerNorm, four centered values carry only three independent pieces of information. We use three squared contrasts to compute the variance. For Softmax, we share polynomial terms across the row and reconstruct the fourth output. On the GPU, we let the real and imaginary branches of a refresh run concurrently.
 
 **What changed in practice?** The CPU worker used **22.0% less time** than its previous version for encrypted Softmax and LayerNorm. On one B300, our first full-complex comparison reduced refresh time **35.8% against the local Cheddar GPU control**. Later work brought the median to **6.291 ms** on computed inputs in a separate session.
 
@@ -92,6 +94,10 @@ python3 -m unittest discover -s tests -v
 
 These offline checks need only the Python standard library. They recalculate the headline results from the [saved measurements](results/), with no GPU rental. For new measurements, follow the instructions in each module. The reorganized GPU builds still need fresh hardware runs.
 
+## Where performance still falls short
+
+The final B300 refresh stayed above our 5.895 ms goal. The optimized CPU activation kernels still took about 1,674 times as long as the matched vectorized FP64 calculation. The [CPU results](docs/CPU-STUDIES.md) explain how the reference was timed. Read the [security notes](SECURITY.md) before adapting either interface.
+
 ## Built on open source
 
-ProkyonFHE builds on [Microsoft SEAL](https://github.com/microsoft/SEAL), [Intel HEXL](https://github.com/intel/hexl) and [Cheddar](https://github.com/scale-snu/cheddar-fhe). The new work is in circuit implementation, parallel scheduling, conversion and verification. See the [MIT license](LICENSE) and [upstream notices](licenses/).
+ProkyonFHE builds on [Microsoft SEAL](https://github.com/microsoft/SEAL), [Intel HEXL](https://github.com/intel/hexl) and [Cheddar](https://github.com/scale-snu/cheddar-fhe). The new work is in circuit implementation, parallel scheduling, conversion and verification. See the [MIT license](LICENSE) and [upstream credits and notices](THIRD_PARTY.md).

@@ -44,7 +44,7 @@ The API rejects invalid triples with `ValueError`, including noninteger values a
 
 The Python adapter packs rows into batches of 4,096 and zero-pads the final batch. Each session accepts up to 64 batches. Larger inputs start another session automatically. The native owner runs four diagnostic batches, encrypts the supplied rows, sends ciphertexts to the local worker, verifies its reply, and decrypts the replay. Python reads the decrypted output, checks it independently and discards the padding.
 
-The clear input and output travel between Python and the native owner through local pipes. The worker closes its copies of those descriptors before processing queries. The adapter writes no payload or key files. The CSV you supply and any output you redirect remain plaintext. Keep experiments local and use nonsensitive data. This example demonstrates how to use the software with your own rows. It does not provide remote isolation or a production service.
+The clear input and output travel between Python and the native owner through local pipes. The worker closes its copies of those descriptors before processing queries. The adapter writes no payload or key files. The CSV you supply and any output you redirect remain plaintext. Run these examples locally and use nonsensitive data. This example demonstrates how to use the software with your own rows. It does not provide remote isolation or a production service.
 
 ## Build requirements and checks
 
