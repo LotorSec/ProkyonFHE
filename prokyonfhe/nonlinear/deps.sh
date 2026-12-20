@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build the dependencies in a fresh directory.
 set -euo pipefail
+# Pinned cpu_features uses a pre-3.5 policy range. CMake 4 needs a policy floor.
+export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
 cd "$(dirname "$0")"
 directory="${1:-build}"
 mkdir -m 700 "$directory"

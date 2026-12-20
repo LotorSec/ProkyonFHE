@@ -24,7 +24,12 @@ case "${2:-smoke}" in
 esac
 if [[ $tag != smoke ]];then test -e smoke.passed || { echo 'Run smoke first' >&2;exit 1; };fi
 python3 -Bu scoreB.py "$tag" arms.json "${options[@]}"
-python3 -B audit6.py . --tag "$tag" --csv "$tag-tables" > "$tag-audit.json"
+# The auditor scans every *.json file here. Publish its output only on success.
+report=$(mktemp "./$tag-audit.XXXXXXXX.tmp")
+trap 'rm -f -- "$report"' EXIT
+python3 -B audit6.py . --tag "$tag" --csv "$tag-tables" > "$report"
+mv -- "$report" "$tag-audit.json"
+trap - EXIT
 if [[ $tag == smoke ]];then
     python3 -B - <<'PY'
 from pathlib import Path

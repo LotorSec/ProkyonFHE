@@ -1,0 +1,163 @@
+{
+  "study": {
+    "count": 43,
+    "passed": 43,
+    "rows": 1377410,
+    "words": 3081240576,
+    "worst": 7.121285756639395e-7
+  },
+  "holdout": {
+    "count": 12,
+    "passed": 12,
+    "rows": 393216,
+    "words": 396361728,
+    "worst": 6.894784784217123e-7
+  },
+  "scale": {
+    "count": 54,
+    "passed": 54,
+    "gpu_28": [
+      15824107.6098,
+      15583666.1776,
+      15805552.6019
+    ],
+    "cpu_28": [
+      10356757.596,
+      10327738.9475,
+      10290497.9124
+    ]
+  },
+  "compare": {
+    "count": 30,
+    "passed": 30,
+    "gpu_28": [
+      15847097.4519,
+      15645746.7506,
+      15854784.548,
+      15832580.8389,
+      15759367.3578
+    ],
+    "cpu_28": [
+      10309204.4237,
+      10342140.9521,
+      10351224.7884,
+      10272302.5969,
+      10273367.5481
+    ]
+  },
+  "endurance": {
+    "lanes": 28,
+    "per_lane": 4096,
+    "warmups_per_lane": 6,
+    "seconds": 29.473039167,
+    "selections": 469762048,
+    "slots_per_second": 15938704.025,
+    "p50_us": 5455.328,
+    "p95_us": 7120.258,
+    "passed": true
+  },
+  "cpu_long": {
+    "lanes": 28,
+    "per_lane": 4096,
+    "warmups_per_lane": 6,
+    "seconds": 45.735559416,
+    "selections": 469762048,
+    "slots_per_second": 10271264.9413,
+    "p50_us": 7560.394,
+    "p95_us": 8399.016,
+    "passed": true
+  },
+  "latency_ms": {
+    "staged": {
+      "n": 576,
+      "min": 16.752,
+      "median": 16.785,
+      "p95": 16.819,
+      "max": 23.255
+    },
+    "two_pass": {
+      "n": 576,
+      "min": 10.988,
+      "median": 11.021,
+      "p95": 11.038,
+      "max": 15.769
+    },
+    "gathered": {
+      "n": 576,
+      "min": 10.528,
+      "median": 10.549,
+      "p95": 10.56725,
+      "max": 17.497
+    },
+    "plain_ms": {
+      "n": 16,
+      "min": 0.012073,
+      "median": 0.0129095,
+      "p95": 0.013816,
+      "max": 0.013846
+    },
+    "slowdown": {
+      "n": 16,
+      "min": 761.9167990755452,
+      "median": 818.0299150940461,
+      "p95": 872.9837932080383,
+      "max": 873.602252961153
+    },
+    "fusions_won": 575
+  },
+  "cycle_ms": {
+    "pin_fresh_owner_ms": {
+      "n": 16,
+      "min": 60.7294859365,
+      "median": 61.91300950015,
+      "p95": 62.616530572975,
+      "max": 62.717332039
+    },
+    "pin_fresh_worker_ms": {
+      "n": 16,
+      "min": 18.8632551581,
+      "median": 19.062387989850002,
+      "p95": 19.409458502225,
+      "max": 19.440356642
+    },
+    "pin_fresh_decode_ms": {
+      "n": 16,
+      "min": 15.4783697799,
+      "median": 15.80704958175,
+      "p95": 16.080573433974997,
+      "max": 16.1048439331
+    },
+    "pin_fresh_total_ms": {
+      "n": 16,
+      "min": 95.3815011308,
+      "median": 96.7169245705,
+      "p95": 97.670239279975,
+      "max": 97.7002880536
+    },
+    "pageable": {
+      "n": 16,
+      "min": 102.4172613397,
+      "median": 103.46778156235,
+      "p95": 106.4514826285,
+      "max": 110.50216900180001
+    }
+  },
+  "summary_sha256": "bdf9d0eeff9614c5b6e6bf13ad54b45d24e29432d2d41338491e926bcff70315",
+  "patched_modes": [
+    "gpu",
+    "gpu",
+    "cpu"
+  ],
+  "hashes": {
+    "smoke.json": "507292133e278b7465fd5e96b4251d28a933cf4fa83c1f3cb53659b248a30c5c",
+    "source_hashes.json": "4e54d3560976712643094ccd413f1252faae7b368037409c37e879631ba7bb77",
+    "scale.json": "b3e4df3018fdc9436aa0984730f5b72fe31baa7c972a3c70a6cb8eb3341e12b5",
+    "study.json": "0d25a9125b2f92972a62bab533e45892a61f2894b0bd8976fed2186463c6acaa",
+    "compare.json": "08604bc87d740a8ee5258b819d6bde15715b2e1d2a5df56e66787262c4270ae1",
+    "holdout.json": "7adf0bbdf4b9fbd2a0ecc08a20280fa6e117882390622e4a2fec4b74b2e34d3c",
+    "endurance.json": "85d828890a1bc176921b3929ad158724b5b694560c35083e60e923ae56f92786",
+    "cpu_long.json": "85a14da0803f435f72174ed1a00071df0973c9ef74c7ac49f76270029fb847cf",
+    "verified_path.json": "216788a989c3f3d782ce8d0b29e45d87429482e568ecec91751bacba04333a2b",
+    "summary.json": "bdf9d0eeff9614c5b6e6bf13ad54b45d24e29432d2d41338491e926bcff70315"
+  }
+}

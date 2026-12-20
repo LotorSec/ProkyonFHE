@@ -56,8 +56,12 @@ void serve(Bus *bus,int lanes,Prime lo,Prime hi,int rounds){
 #include "control.inc"
 int main(int argc,char**argv)try{
     need(argc==3);
+    const char* mode=getenv("VR_CPU_WORKER");
+    if(mode && strcmp(mode,"0") && strcmp(mode,"1"))
+        throw runtime_error("VR_CPU_WORKER must be 0 for GPU or 1 for CPU");
+    const bool use_cpu=mode && !strcmp(mode,"1");
 #ifndef VR_CUDA
-    if(!getenv("VR_CPU_WORKER"))
+    if(!use_cpu)
         throw runtime_error("CPU-only build requires VR_CPU_WORKER=1");
 #endif
     int lanes=stoi(argv[1]),reps=stoi(argv[2]);need(lanes>=1&&lanes<=maxlanes&&reps>=4&&reps<=4096);
@@ -74,7 +78,7 @@ int main(int argc,char**argv)try{
         try{
             alarm(120);
 #ifdef VR_CUDA
-            if (!getenv("VR_CPU_WORKER")) serve(bus,lanes,prime(0),prime(1),warm+reps);
+            if (!use_cpu) serve(bus,lanes,prime(0),prime(1),warm+reps);
             else
 #endif
                 serveCPU(bus,lanes,ctx,warm+reps);
@@ -129,7 +133,7 @@ int main(int argc,char**argv)try{
     alarm(0);munmap(map,sizeof(Bus));
     double sec=chrono::duration<double>(end-begin).count();
     sort(timings.begin(),timings.end());
-    cout<<setprecision(12)<<"{\"lanes\":"<<lanes<<",\"per_lane\":"<<reps<<",\"warmups_per_lane\":"<<warm
+    cout<<setprecision(12)<<"{\"backend\":\""<<(use_cpu?"cpu":"gpu")<<"\",\"lanes\":"<<lanes<<",\"per_lane\":"<<reps<<",\"warmups_per_lane\":"<<warm
         <<",\"seconds\":"<<sec<<",\"selections\":"<<1LL*lanes*reps*Slots
         <<",\"slots_per_second\":"<<lanes*reps*double(Slots)/sec
         <<",\"p50_us\":"<<timings[timings.size()/2]<<",\"p95_us\":"<<timings[(timings.size()*95+99)/100-1]

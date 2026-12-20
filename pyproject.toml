@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prokyonfhe"
-version = "0.1.0a0"
+version = "0.1.0a1"
 requires-python = ">=3.10"
-description = "Encrypted computation on CPUs with packed BGV selection and four-feature CKKS activations"
+description = "Fully homomorphic encryption (FHE) on CPUs with BGV selection and CKKS activations."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "licenses/*.txt"]

@@ -39,6 +39,6 @@ cp -R . "$tmp/h200"
 
 To rerun the longer optimized sequence, invoke `bash reproduce.sh` in another clean copy on an H200. It builds its own control and performs both known-real and complex trials. The historical computed complex median was 12.650 ms for `swide` versus 13.764 ms for `stockfast` on the same GPU. The 9.665 ms computed result belongs exclusively to the real-only path. These clocks measure one graph refresh, output copy and synchronization. The `W5` rows from the cycle driver record the longer client timings.
 
-The release updates the cycle linker and generator to emit the `cycle5` executable expected by the complex launcher. Offline tests and the CPU decoder ran during packaging. The reorganized wrappers still need a fresh H200 run. This single-host example uses synthetic data and local test keys. It provides no remote key boundary or independent security assessment.
+The release updates the cycle linker and generator to emit the `cycle5` executable expected by the complex launcher. Offline tests and the CPU decoder ran during packaging. The [fresh H200 run](../../docs/VERIFICATION.md) passed 60 refreshes, including full-complex and known-real inputs. This single-host example uses synthetic data and local test keys. It provides no remote key boundary or independent security assessment.
 
 See the [kernel notes](CUDA_VARIANTS.md) and [Cheddar MIT notice](CHEDDAR-LICENSE.txt). The upstream code and fixtures in `offline/` are retained for reproducibility.

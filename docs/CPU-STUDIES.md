@@ -1,5 +1,7 @@
 # CPU implementation and measurements
 
+These are the original measurements. See [fresh installation checks](VERIFICATION.md) for the reruns from GitHub.
+
 Both CPU workloads used an AMD EPYC 9V74, Microsoft SEAL 4.1.2 and Intel HEXL 1.2.4. They answer different questions. The selector counts individual decisions across simultaneous clients. The activation timer measures how long two kernels take on the same batch of rows.
 
 [How the algebra works](ALGORITHMS.md) · [Selection API](../prokyonfhe/selector/README.md) · [Activation API](../prokyonfhe/nonlinear/README.md)

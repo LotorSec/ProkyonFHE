@@ -21,7 +21,7 @@ bash check-cpu.sh
 
 The external dependencies are [Microsoft SEAL 4.1.2](https://github.com/microsoft/SEAL/tree/v4.1.2), [Intel HEXL 1.2.4](https://github.com/intel/hexl/tree/v1.2.4) and [Google cpu_features](https://github.com/google/cpu_features/tree/32b49eb5e7809052a28422cfde2f2745fbb0eb76). Their authors retain their respective licenses. For an offline build, set `PROKYON_TARBALLS` to an absolute directory containing the pinned archives named `SEAL.tgz`, `hx.tgz` and `cpu.tgz`. If you have a compatible installation, skip the dependency build and pass the absolute installation prefix to either wrapper as its first argument.
 
-The CPU check compiles in a temporary directory. It tests the selector arithmetic, two-lane encrypted and plaintext services, and three nonlinear fixtures against SEAL and NumPy. It cannot test CUDA graph execution or the shared-memory GPU transforms. The CPU-only selector service requires `VR_CPU_WORKER=1` so that a CPU result cannot silently enter a GPU comparison.
+The CPU check compiles in a temporary directory. It tests the selector arithmetic, two-lane encrypted and plaintext services, and three nonlinear fixtures against SEAL and NumPy. It cannot test CUDA graph execution or the shared-memory GPU transforms. The CPU-only selector service requires `VR_CPU_WORKER=1`. Unset it or set it to `0` for the GPU. The active selector prints `backend` in its JSON result. Other switch values are rejected.
 
 ## Capture new GPU measurements
 
@@ -36,6 +36,6 @@ The wrapper records source hashes, builds the CUDA kernels and runs the concurre
 
 ## Where the results came from
 
-The [GPU history](../../results/history/README.md) identifies source archive AZ. This directory retains the final source path, updates project labels and adds the two wrappers and a CPU-only build guard. Generated code, compiled kernels, historical logs and superseded failing variants are omitted. The original input records reproduced the numerical summary in a separate offline check. The release check used CPU functional tests only. A new GPU run is needed to measure the current checkout.
+The [GPU history](../../results/history/README.md) identifies source archive AZ. This directory retains the final source path, updates project labels and adds the two wrappers and a CPU-only build guard. Generated code, compiled kernels, historical logs and superseded failing variants are omitted. The original input records reproduced the numerical summary in a separate offline check. The [fresh A100 run](../../docs/VERIFICATION.md) passed all 55 activation batches and 84 scaling and comparison trials. The patched selector also passed direct CPU and GPU mode checks.
 
 The resident CKKS clock excludes client preparation and transfer. Its synchronized plaintext control is GPU FP64. The BGV service clock includes encryption, local replay, decryption and verification. The high throughput reported for the A100 required 28 requests in flight. Neither clock predicts the latency of a networked application.

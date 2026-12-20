@@ -1,5 +1,5 @@
 """ProkyonFHE. Checked local computation with BGV and CKKS."""
-__version__ = "0.1.0a0"
+__version__ = "0.1.0a1"
 __all__ = ["evaluate", "select_rows"]
 
 

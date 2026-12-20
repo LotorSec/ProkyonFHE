@@ -1,0 +1,273 @@
+{
+  "summary": {
+    "packed_decode_reads": {
+      "median": {
+        "warm_wall": 10009611.261827216,
+        "launch_wall": 9844296.702069055,
+        "first_to_last": 10047357.097917825,
+        "latency_us": 1107.0955,
+        "p95_us": 1454.214,
+        "p99_us": 2564.404
+      },
+      "min_warm_wall": 8492841.589949213,
+      "above_10M": 7,
+      "outputs": 412876800
+    },
+    "packed_owner": {
+      "median": {
+        "warm_wall": 10814008.414111625,
+        "launch_wall": 10643750.7535749,
+        "first_to_last": 10932439.697659962,
+        "latency_us": 974.3399999999999,
+        "p95_us": 1350.3090000000002,
+        "p99_us": 2593.714
+      },
+      "min_warm_wall": 9840101.71896276,
+      "above_10M": 11,
+      "outputs": 412876800
+    },
+    "synchronized_wins": 12
+  },
+  "rounds": [
+    {
+      "packed_decode_reads": {
+        "first_to_last": 10534072.471554115,
+        "warm_wall": 10478201.267502384,
+        "launch_wall": 10169353.657524034,
+        "latency_us": 1052.1765,
+        "p95_us": 1285.373,
+        "p99_us": 2438.16,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 11166727.158839228,
+        "warm_wall": 11140661.998260519,
+        "launch_wall": 10952726.528937016,
+        "latency_us": 965.234,
+        "p95_us": 1318.391,
+        "p99_us": 2463.817,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 10951192.510222316,
+        "warm_wall": 10818872.971862193,
+        "launch_wall": 10625868.254150333,
+        "latency_us": 971.5485,
+        "p95_us": 1486.51,
+        "p99_us": 2150.007,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 9561229.494513892,
+        "warm_wall": 9520784.556811277,
+        "launch_wall": 9356241.116621757,
+        "latency_us": 1115.0005,
+        "p95_us": 1743.1,
+        "p99_us": 3613.349,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_decode_reads": {
+        "first_to_last": 9399544.983715102,
+        "warm_wall": 9296000.673808746,
+        "launch_wall": 9160941.28205191,
+        "latency_us": 1132.967,
+        "p95_us": 1750.661,
+        "p99_us": 3068.881,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 10533399.372034295,
+        "warm_wall": 10506711.604519749,
+        "launch_wall": 10301682.205204997,
+        "latency_us": 991.193,
+        "p95_us": 1622.385,
+        "p99_us": 2745.16,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 11138278.148950214,
+        "warm_wall": 11080284.812076736,
+        "launch_wall": 10901343.300018927,
+        "latency_us": 971.583,
+        "p95_us": 1317.31,
+        "p99_us": 2506.421,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 10066494.4823229,
+        "warm_wall": 10014973.343379736,
+        "launch_wall": 9859389.39079067,
+        "latency_us": 1121.9415,
+        "p95_us": 1464.118,
+        "p99_us": 2639.41,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_decode_reads": {
+        "first_to_last": 10579325.876231581,
+        "warm_wall": 10487912.52398392,
+        "launch_wall": 10333677.368767217,
+        "latency_us": 1074.241,
+        "p95_us": 1337.322,
+        "p99_us": 2241.409,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 10892531.45139627,
+        "warm_wall": 10801254.659606805,
+        "launch_wall": 10658230.744439408,
+        "latency_us": 968.9045,
+        "p95_us": 1382.227,
+        "p99_us": 3190.115,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 11748804.972769668,
+        "warm_wall": 11735820.019559141,
+        "launch_wall": 11560345.753765397,
+        "latency_us": 969.978,
+        "p95_us": 1190.715,
+        "p99_us": 1995.263,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 10250391.425829286,
+        "warm_wall": 10164474.965194087,
+        "launch_wall": 10038274.100147357,
+        "latency_us": 1097.5855,
+        "p95_us": 1341.316,
+        "p99_us": 2313.327,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_decode_reads": {
+        "first_to_last": 10491066.211034523,
+        "warm_wall": 10470295.189727576,
+        "launch_wall": 10261240.033924507,
+        "latency_us": 1086.6505,
+        "p95_us": 1235.29,
+        "p99_us": 1933.035,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 12136957.839699166,
+        "warm_wall": 11956835.78943842,
+        "launch_wall": 11736955.661826663,
+        "latency_us": 954.624,
+        "p95_us": 1091.057,
+        "p99_us": 1718.936,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 10772433.14108285,
+        "warm_wall": 10636105.244702836,
+        "launch_wall": 10469720.308717746,
+        "latency_us": 985.5595,
+        "p95_us": 1273.717,
+        "p99_us": 3993.836,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 10028219.71351275,
+        "warm_wall": 10004249.180274695,
+        "launch_wall": 9829204.01334744,
+        "latency_us": 1103.92,
+        "p95_us": 1444.31,
+        "p99_us": 2489.398,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_decode_reads": {
+        "first_to_last": 10328033.76220981,
+        "warm_wall": 10276658.777909914,
+        "launch_wall": 10094557.981144922,
+        "latency_us": 1090.2745,
+        "p95_us": 1359.193,
+        "p99_us": 2228.204,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 10913686.885097608,
+        "warm_wall": 10809143.85636106,
+        "launch_wall": 10629270.76271039,
+        "latency_us": 977.097,
+        "p95_us": 1460.303,
+        "p99_us": 2689.963,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 11086704.947703604,
+        "warm_wall": 11004442.069581725,
+        "launch_wall": 10850502.297548702,
+        "latency_us": 978.78,
+        "p95_us": 1269.301,
+        "p99_us": 2148.193,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 9865342.445383664,
+        "warm_wall": 9851563.531284643,
+        "launch_wall": 9704146.848051818,
+        "latency_us": 1117.8705,
+        "p95_us": 1821.468,
+        "p99_us": 3016.934,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_decode_reads": {
+        "first_to_last": 9561479.934703682,
+        "warm_wall": 9548356.60236058,
+        "launch_wall": 9419926.026328221,
+        "latency_us": 1110.271,
+        "p95_us": 1591.89,
+        "p99_us": 2966.758,
+        "outputs": 34406400
+      },
+      "packed_owner": {
+        "first_to_last": 10630206.97805222,
+        "warm_wall": 10572624.333533937,
+        "launch_wall": 10415281.777628798,
+        "latency_us": 984.9745,
+        "p95_us": 1649.063,
+        "p99_us": 2681.007,
+        "outputs": 34406400
+      }
+    },
+    {
+      "packed_owner": {
+        "first_to_last": 9886084.918356486,
+        "warm_wall": 9840101.71896276,
+        "launch_wall": 9695141.163223874,
+        "latency_us": 997.5635,
+        "p95_us": 1864.122,
+        "p99_us": 4111.546,
+        "outputs": 34406400
+      },
+      "packed_decode_reads": {
+        "first_to_last": 8602527.006159551,
+        "warm_wall": 8492841.589949213,
+        "launch_wall": 8401865.938324898,
+        "latency_us": 1123.5,
+        "p95_us": 2266.098,
+        "p99_us": 4695.457,
+        "outputs": 34406400
+      }
+    }
+  ]
+}

@@ -1,40 +1,38 @@
-![ProkyonFHE — C++ kernels, Python APIs and CUDA acceleration](docs/prokyon.svg)
+# ProkyonFHE
 
-# ProkyonFHE · Compute on encrypted data
+**Fully homomorphic encryption (FHE) for CPUs and NVIDIA GPUs.**
 
-[How the math works](docs/ALGORITHMS.md) · [GPU performance](docs/GPU-STUDIES.md) · [CPU performance](docs/CPU-STUDIES.md) · [Contributing](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
+Select between encrypted integers, compute Softmax and LayerNorm, or refresh a CKKS ciphertext and keep computing. ProkyonFHE provides C++ kernels, Python APIs for the CPU operations and CUDA builds for three GPU generations.
 
-ProkyonFHE is a CPU and CUDA toolkit for **selecting encrypted values, evaluating neural network functions and refreshing complex ciphertexts**. It includes native C++ implementations, Python interfaces for the two CPU workloads, and the CUDA source changes and build scripts for NVIDIA A100, H200 and B300 hardware.
+[Quick start](#run-your-first-encrypted-calculation) · [How it works](docs/ALGORITHMS.md) · [Hardware tests](docs/VERIFICATION.md) · [Release notes](CHANGELOG.md)
 
-The idea behind ProkyonFHE is to change the shape of the computation before trying to make every instruction faster. For encrypted selection, rewriting the decision as `R + b(L − R)` lets one multiplication choose between two encrypted values. For LayerNorm, four centered values carry only three independent pieces of information. We use three squared contrasts to compute the variance. For Softmax, we share polynomial terms across the row and reconstruct the fourth output. On the GPU, we let the real and imaginary branches of a refresh run concurrently.
-
-**What changed in practice?** The CPU worker used **22.0% less time** than its previous version for encrypted Softmax and LayerNorm. On one B300, our first full-complex comparison reduced refresh time **35.8% against the local Cheddar GPU control**. Later work brought the median to **6.291 ms** on computed inputs in a separate session.
-
-> **v0.1.0-alpha** · This is research software for local, non-sensitive inputs. The APIs return decrypted values after checking them against a reference. The implementation has no independent security review.
-
-## Choose an operation
-
-| Use case | Implementation | What you get |
+| Operation | What it does | Code |
 |---|---|---|
-| Choose between two integers without exposing the flag to the worker | [Packed BGV selector](prokyonfhe/selector/README.md) | Python and CSV interfaces, 4,096 decisions per batch |
-| Compute Softmax and LayerNorm on the same encrypted rows | [CKKS activations](prokyonfhe/nonlinear/README.md) | Python and JSON interfaces, up to 32,768 four-value rows |
-| Continue computing after a ciphertext refresh | [B300 integration guide](prokyonfhe/refresh/INTEGRATION.md) | Cheddar source patches, a CUDA Graph driver and two follow-on encrypted multiplications |
-| Work with earlier GPU targets | [A100 code](ports/a100/README.md) · [H200 code](ports/h200/README.md) | Separate hardware-specific build and validation paths |
+| BGV selection | Makes 4,096 encrypted choices per batch with one ciphertext product | [CPU](prokyonfhe/selector/README.md) · [A100](ports/a100/README.md) |
+| CKKS Softmax and LayerNorm | Evaluates both functions on up to 32,768 four-value rows | [CPU](prokyonfhe/nonlinear/README.md) · [A100](ports/a100/README.md) |
+| CKKS bootstrapping | Refreshes 32,768 complex slots and checks two subsequent encrypted squares | [H200](ports/h200/README.md) · [B300](prokyonfhe/refresh/INTEGRATION.md) |
+
+> **v0.1.0-alpha.1** Use synthetic data on a trusted machine. The examples return decrypted, checked outputs. See [security and intended use](SECURITY.md).
 
 ## Run your first encrypted calculation
 
-Use Linux x86-64, Python 3.10 or newer, GCC with OpenMP, CMake, Ninja, curl, tar, util-linux and zstd development headers. The activation path needs AVX-512 IFMA. The first native build downloads and checks pinned dependencies. Use a trusted machine and synthetic data.
+On Linux x86-64, install Python 3.10 or newer with venv, GCC with OpenMP, curl, tar, util-linux and zstd development headers. The first run downloads and verifies pinned dependencies before compiling the native worker.
 
 ```bash
 git clone https://github.com/LotorSec/ProkyonFHE.git
 cd ProkyonFHE
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
-python -m examples.activations
+python -m pip install cmake ninja .
 ```
 
 ### Softmax and LayerNorm
+
+This example needs AVX-512 IFMA. For a machine without it, try [encrypted selection](#encrypted-selection).
+
+```bash
+python -m examples.activations
+```
 
 ```python
 from prokyonfhe import evaluate
@@ -67,37 +65,43 @@ print(select_rows(rows, build=Path.home() / "prokyon-selector"))
 
 The flag selects the left operand for 1 and the right operand for 0. Both operands must be unsigned 16-bit integers. Python receives the clear inputs locally. The owner encrypts them before the worker evaluates the choices.
 
-## How the GPU implementation progressed
+## How it works
 
-![One B300, two comparison sessions. Refresh medians fell from 11.595 to 7.444 ms in the first, and from 6.311 to 6.291 ms in the second.](docs/refresh.svg)
+The selector evaluates `R + b(L − R)`. A single encrypted multiplication chooses the left or right value. For LayerNorm, a centered row of four numbers has just three independent components. Three squared contrasts give the variance, saving one encrypted square per packed batch. Softmax shares polynomial terms across the row and reconstructs the last probability from the other three.
 
-A refresh lets an encrypted calculation continue. In these runs one ciphertext held 32,768 complex values. After refreshing it, we squared the encrypted result twice and checked every slot at all three stages. No imaginary component was dropped.
+On the B300, the real and imaginary parts of the refresh run concurrently. Fused transforms reduce temporary writes, and the CPU decoder reuses its lookup tables. [Follow the derivations and implementation](docs/ALGORITHMS.md).
 
-| Hardware | Workload | Control | ProkyonFHE |
+## Performance
+
+These runs started with fresh checkouts of the public alpha. Times are medians. Each row has its own workload and timing boundary.
+
+| Hardware | Workload | Earlier result | Fresh run |
 |---|---|---:|---:|
-| A100 SXM4 80 GB | Encrypted Softmax and LayerNorm, GPU-resident | 16.952 ms | **10.635 ms** |
-| H200 | Full-complex refresh against Cheddar | 13.764 ms | **12.650 ms** |
-| B300 SXM6 AC | Full-complex refresh against Cheddar | 11.595 ms | **7.444 ms** |
-| B300 SXM6 AC | Later refresh comparison against our tuned baseline | 6.311 ms | **6.291 ms** |
-| B300 with Xeon 6767P | Same later run, encoding through three checks | 145.22 ms | **30.87 ms** |
-| EPYC 9V74 | Encrypted Softmax and LayerNorm | 93.694 ms | **73.054 ms** |
-| EPYC 9V74 | Packed decisions across three clients | 10.136 million/s | **11.234 million/s** |
+| AMD EPYC 9V74 | Packed selections, three clients | 11.234 million/s | **10.814 million/s** |
+| AMD EPYC 9V74 | Encrypted Softmax and LayerNorm | 73.054 ms | **76.817 ms** |
+| NVIDIA A100 SXM4 | Packed selection endurance | 15.87 million/s | **15.94 million/s** |
+| NVIDIA A100 SXM4 | GPU-resident Softmax and LayerNorm | 10.635 ms | **10.549 ms** |
+| NVIDIA H200 | Full-complex bootstrap, computed input | 12.650 ms | **12.452 ms** |
+| NVIDIA B300 SXM6 AC | Full-complex bootstrap, computed input | 6.291 ms | **6.305 ms** |
+| NVIDIA B300 SXM6 AC | Encoding through all three output checks | 30.87 ms | **35.73 ms** |
 
-These are medians from separate comparisons. Read across each row. The A100 run covered different operations. The biggest improvement in the final B300 run came from decoding on the host. The client saved 114 ms while refresh itself saved about 20 µs.
+**What improved on the same hardware?** On the A100, fusing the activation kernels reduced the median from 16.785 to 10.549 ms. On the B300, the largest gain came from the client. Time through all three checks fell from 112.11 to 35.73 ms against our tuned reference. The bootstrap itself took 6.336 ms on that reference.
 
-## Check the numbers
+An earlier B300 run reduced full-complex refresh time by **35.8%** against a local Cheddar control, from 11.595 to 7.444 ms. That comparison used a different baseline. The new run checked the two tuned versions. The 5.895 ms target remains open.
+
+[Verification and fixes](docs/VERIFICATION.md) · [CPU measurements](docs/CPU-STUDIES.md) · [GPU comparisons](docs/GPU-STUDIES.md)
+
+## Check the results
 
 ```bash
-python3 tools/verify.py
-python3 -m unittest discover -s tests -v
+python3 -B tools/verify.py
+python3 -B -m unittest discover -s tests -v
 ```
 
-These offline checks need only the Python standard library. They recalculate the headline results from the [saved measurements](results/), with no GPU rental. For new measurements, follow the instructions in each module. The reorganized GPU builds still need fresh hardware runs.
+These commands check the [saved measurements](results/) and reporting code with the Python standard library. For live native tests, use the hardware guides above. The [verification guide](docs/VERIFICATION.md) explains which tests ran on real GPUs and which fixes they covered.
 
-## Where performance still falls short
+## License and contributions
 
-The final B300 refresh stayed above our 5.895 ms goal. The optimized CPU activation kernels still took about 1,674 times as long as the matched vectorized FP64 calculation. The [CPU results](docs/CPU-STUDIES.md) explain how the reference was timed. Read the [security notes](SECURITY.md) before adapting either interface.
+ProkyonFHE builds on [Microsoft SEAL](https://github.com/microsoft/SEAL), [Intel HEXL](https://github.com/intel/hexl) and [Cheddar](https://github.com/scale-snu/cheddar-fhe).
 
-## Built on open source
-
-ProkyonFHE builds on [Microsoft SEAL](https://github.com/microsoft/SEAL), [Intel HEXL](https://github.com/intel/hexl) and [Cheddar](https://github.com/scale-snu/cheddar-fhe). The new work is in circuit implementation, parallel scheduling, conversion and verification. See the [MIT license](LICENSE) and [upstream credits and notices](THIRD_PARTY.md).
+[MIT license](LICENSE) · [Upstream credits](THIRD_PARTY.md) · [Contributing](CONTRIBUTING.md)

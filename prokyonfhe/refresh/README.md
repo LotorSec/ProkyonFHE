@@ -1,6 +1,6 @@
 # Full-complex CKKS refresh on an NVIDIA B300
 
-How much time do you save when the client needs an answer it can actually verify? In this study, the GPU finished a little sooner. Most of the improvement came from decoding the results on the host.
+The B300 implementation refreshes both components of a complex ciphertext. The client checks the refreshed value and two further encrypted squares.
 
 This directory rebuilds two frozen configurations of [Cheddar](https://github.com/scale-snu/cheddar-fhe/tree/ddca3f3ce0032158dc9067d5a7f5ebb4f73adf4a). The **reference** already has the earlier kernel and host optimizations. The **candidate** changes the graph schedule, reduces scratch reservations, speeds up host conversion and reuses lookup tables during vectorized transforms. Both configurations process one ciphertext containing 32,768 complex slots per call. Use only the generated synthetic fixtures.
 
@@ -58,4 +58,4 @@ The parser verifies the raw process logs against the stored hashes, matching tri
 
 The driver in [driver6.cpp](driver6.cpp) uses Cheddar's GoogleTest client on the same machine as the GPU. It supplies a local benchmark, with no remote key isolation. The host conversion routines have data-dependent fallbacks. This research implementation has no independent security or constant-time review.
 
-The original measurements used a retained Cheddar build. This compact wrapper skips tuning sweeps and builds the fixed comparison in a fresh checkout. It verifies the stock parameter digest, intermediate source trees and the three host source stages. The release preparation rechecked the archived results locally. A clean B300 build and run with this reorganized wrapper remain unverified. The source patches build on work by the Scalable Computer Architecture Laboratory, Seoul National University. See [Cheddar's MIT notice](CHEDDAR-LICENSE.txt).
+The original measurements used a retained Cheddar build. This compact wrapper skips tuning sweeps and builds the fixed comparison in a fresh checkout. It verifies the stock parameter digest, intermediate source trees and the three host source stages. A [fresh B300 build](../../docs/VERIFICATION.md) reached 6.305 ms for the computed-input median. The patched report wrapper passed smoke, full and stress runs. Use a new scratch directory if the first alpha left an empty audit file behind. The source patches build on work by the Scalable Computer Architecture Laboratory, Seoul National University. See [Cheddar's MIT notice](CHEDDAR-LICENSE.txt).

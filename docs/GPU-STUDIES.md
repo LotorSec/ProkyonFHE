@@ -1,5 +1,7 @@
 # GPU performance and implementation history
 
+These are the original measurements. See [fresh hardware verification](VERIFICATION.md) for the reruns from GitHub.
+
 **Where the time went** changed as the code improved. The A100 revealed the cost of moving data into an encrypted calculation. The H200 gave us a same-machine control for refresh. On the B300, the priority shifted from the refresh kernels to getting the result back to the person who requested it.
 
 [Source for A100](../ports/a100/README.md) · [Source for H200](../ports/h200/README.md) · [B300 integration](../prokyonfhe/refresh/INTEGRATION.md) · [Historical measurements](../results/history/gpu-history.csv)
