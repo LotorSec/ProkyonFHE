@@ -1,0 +1,8 @@
+name, driver_version, compute_cap, memory.total [MiB], power.limit [W]
+NVIDIA A100-SXM4-80GB, 610.57.04, 8.0, 81920 MiB, 400.00 W
+Cuda compilation tools, release 13.3, V13.3.73
+Build cuda_13.3.r13.3/compiler.38244171_0
+g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+2.5.5
+Building kernel controls
+Build_complete

@@ -1,5 +1,7 @@
 # ProkyonFHE on the NVIDIA A100
 
+For fused activation kernels, see the [opt-in A100 build](../../performance/gpu/README.md). This directory remains the comparison baseline.
+
 This port contains the Phase 3 CUDA source for two synthetic workloads. It uses fresh test keys. It contains no GPU bootstrapping code.
 
 | Workload | Entry points | What runs |

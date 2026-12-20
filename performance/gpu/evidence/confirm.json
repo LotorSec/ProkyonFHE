@@ -1,0 +1,91 @@
+{
+  "meta": {
+    "mode": "confirm",
+    "numpy": "2.5.5",
+    "rows": 32768,
+    "max_abs_limit": 1e-06,
+    "bench_cubin_sha256": {
+      "base": [
+        "944b80c197e1800bf9d3007efbd3c5a788ae30f88581b29e552f289e2fcc8f8b",
+        "2e22f730f118c23136cf2416a921c13761c613ccb35cb62eed5cad11f728e9e7"
+      ],
+      "candidate": [
+        "3115977903c63e67e9554b365c4fc2827059a4ff07befba4bf093c7ea8f7d89e",
+        "bc142ff08b788248c0da3ab4ad8b996e5dc2e14658a22508bb92cc1d332b20f4"
+      ]
+    },
+    "plain_sha256": "0a856ada382958cd15fcfb05405f58011d6486ac8461ce04e01210a71a667bfb",
+    "harness_sha256": "ad3c8e86ee37d31640e26d2cee42ec2288e1c52a5586a0791b2463c9a6da6809",
+    "fresh_keys_per_launch": true,
+    "hardware": {
+      "device": "NVIDIA A100-SXM4-80GB",
+      "arch": 80,
+      "threads": 8
+    },
+    "records_sha256": "39e97796c7e25412283faa619cd15215647dea52db03a44153909bb0de93d7ca"
+  },
+  "summary": {
+    "cases": 55,
+    "timed_inputs": 16,
+    "max_abs": {
+      "base": {
+        "softmax": 7.12709332995054e-07,
+        "layernorm": 7.366536999287021e-07,
+        "sum": 6.661338147750939e-16
+      },
+      "candidate": {
+        "softmax": 7.065092467728462e-07,
+        "layernorm": 6.726137771195795e-07,
+        "sum": 5.551115123125783e-16
+      }
+    },
+    "resident_ms": {
+      "base": {
+        "n": 576,
+        "median": 10.550382081399999,
+        "p95": 10.564161581025,
+        "min": 10.5310017243,
+        "max": 16.2954740226
+      },
+      "candidate": {
+        "n": 576,
+        "median": 4.410297842695,
+        "p95": 4.427028237837501,
+        "min": 4.39007300884,
+        "max": 4.44482685998
+      }
+    },
+    "paired_speedup": {
+      "n": 16,
+      "median": 2.392130877495589,
+      "p95": 2.3940941913323104,
+      "min": 2.3903582044030625,
+      "max": 2.394769978435171
+    },
+    "faster_inputs": 16,
+    "median_time_saved_pct": 58.197742900039415,
+    "plaintext_ms": {
+      "n": 16,
+      "median": 0.0130895,
+      "p95": 0.0137435,
+      "min": 0.011952,
+      "max": 0.013766
+    },
+    "slowdown": {
+      "base": {
+        "n": 16,
+        "median": 807.6799583093783,
+        "p95": 882.2713169848703,
+        "min": 766.501447381229,
+        "max": 882.8178463646251
+      },
+      "candidate": {
+        "n": 16,
+        "median": 337.43212777297583,
+        "p95": 368.6681218481834,
+        "min": 320.42663627778586,
+        "max": 369.2371022067436
+      }
+    }
+  }
+}

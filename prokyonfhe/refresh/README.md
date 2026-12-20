@@ -1,5 +1,7 @@
 # Full-complex CKKS refresh on an NVIDIA B300
 
+The [newer B300 schedule](../../performance/refresh/README.md) uses the combined implementation below as the control. It runs separately from this build.
+
 The B300 implementation refreshes both components of a complex ciphertext. The client checks the refreshed value and two further encrypted squares.
 
 This directory rebuilds two frozen configurations of [Cheddar](https://github.com/scale-snu/cheddar-fhe/tree/ddca3f3ce0032158dc9067d5a7f5ebb4f73adf4a). The **reference** already has the earlier kernel and host optimizations. The **candidate** changes the graph schedule, reduces scratch reservations, speeds up host conversion and reuses lookup tables during vectorized transforms. Both configurations process one ciphertext containing 32,768 complex slots per call. Use only the generated synthetic fixtures.

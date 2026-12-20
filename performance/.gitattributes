@@ -1,0 +1,3 @@
+# The upstream benchmark table writer uses CSV with CRLF. Verification compares bytes.
+/refresh/tables/*.csv -text
+*.tar.xz binary

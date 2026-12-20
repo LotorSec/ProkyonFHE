@@ -1,0 +1,15 @@
+arms.json: OK
+scoreB.py: OK
+audit6.py: OK
+cheddar_records.py: OK
+cheddar/build/prokyon_refresh: OK
+baseline/libcheddar.so: OK
+both/libcheddar.so: OK
+lift/libcheddar.so: OK
+down/libcheddar.so: OK
+baseline PASS: schedule, link, fixture
+both PASS: schedule, link, fixture
+lift PASS: schedule, link, fixture
+down PASS: schedule, link, fixture
+PASS: 105 group-level interleavings reproduce both symbolic outputs
+CPU checks only. GPU execution and performance remain unverified.

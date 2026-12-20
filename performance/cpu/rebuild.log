@@ -1,0 +1,33 @@
+PASS 4718592 coefficient words and 3145728 subsequent output bytes matched stock SEAL
+PASS 12582912 coefficient words and 8388608 subsequent output bytes matched stock SEAL
+Stock conversion comparison passed 1843200 coefficients and 102400 decoded words.
+packed_test PASS 20 warm, 1 cold, oracle and mismatch checks
+packed_decode_reads PASS 20 warm, 1 cold, oracle and mismatch checks
+packed_fold PASS 20 warm, 1 cold, oracle and mismatch checks
+packed_owner PASS 20 warm, 1 cold, oracle and mismatch checks
+Selector API and CSV checks passed, including 8,193 rows across three batches.
+Selector smoke passed. Files in control
+Matched 4096 full refills and 384 fallback calls, including unaligned output and guard bytes.
+AVX512F supported = 1
+PASS 12582912 coefficient words and 8388608 subsequent output bytes matched stock SEAL
+757a8271fd20a8d6d93b7570e5a312dd1bc70abeed25a9a65e2675bca737ab6a fixture.cpp
+2d80f332739e1b58cbf57f46cbcefa6e62fc09daf94eced54e46135ef425b003 libseal-4.1.a
+eb479ae27419be71df3574b4e90f60af706cf4e2c7271c1e0481e3747f7483e2 parallel.o
+8d2d829e7b971f3b2985e591b5bd751f2e61f598904f8927c16c7e7e3bd1535e grouped.o
+e67a6bc9e2d8a9dc0cb6e247e697c364f168eda3f1cd43ab833c624c217c9d1e fold.o
+stock refill calls blake2xb
+candidate refill calls __wrap_blake2xb
+PASS 8 distinct synthetic public keys, 48 input ciphertexts, 16 evaluated ciphertexts, 65536 decoded selections per executable
+Compared byte counts {'public.bin': 1573768, 'asymmetric.bin': 4722208, 'symmetric.bin': 4722208, 'pub-clear.bin': 262144, 'sym-clear.bin': 262144, 'direct-stream.bin': 688400}
+Combined fixture SHA-256 3a8fbe25d1ae8daeab3afab246665246d2e252689f6e4e7ec8cf62606f0b59f0
+wide PASS 20 warm 1 cold, public encryption, rejection and oracle
+compact PASS 20 warm 1 cold, public encryption, rejection and oracle
+Selector API and CSV checks passed, including 8,193 rows across three batches.
+selected
+7
+99
+65535
+0
+26fc7fa8316f093d609d05bb3aa6f6ac268ef6592cb9c0ee8a65a476b462c325  control/bin/packed_owner
+8ff8c1c814169f793797ca414db36a1f5eda40dda0988a04a029a335ff13948b  fast/bin/packed_owner
+3748a69415ff89fb550ba638135d6128efcc161915bb9fbab256726b66b42d68  run/bin/clear_timed

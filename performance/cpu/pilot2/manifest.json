@@ -1,0 +1,15 @@
+{
+  "rounds": 4,
+  "requests": 850,
+  "seed": 1568400,
+  "binaries": {
+    "release": "26fc7fa8316f093d609d05bb3aa6f6ac268ef6592cb9c0ee8a65a476b462c325",
+    "candidate": "c205626b0b3f72718a801ab00b1ea2a9ce027f94874c1f96247e633581df7e2f",
+    "clear": "3748a69415ff89fb550ba638135d6128efcc161915bb9fbab256726b66b42d68"
+  },
+  "numpy": "2.3.5",
+  "warmups": 4,
+  "clients": 3,
+  "host": "x86_64",
+  "kernel": "6.18.64"
+}

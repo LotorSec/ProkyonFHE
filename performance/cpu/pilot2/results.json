@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "release": {
+      "first_to_last": 11033274.56497414,
+      "warm_wall": 10756580.641315069,
+      "launch_wall": 10314038.697209535,
+      "latency_us": 973.74825,
+      "p95_us": 1476.4535,
+      "p99_us": 2704.614,
+      "checked_us": 980.71625,
+      "pack_encrypt_us": 788.2784999999999,
+      "join_us": 78.6365,
+      "checked_decode_us": 101.27275,
+      "verified_outputs": 41779200,
+      "warm_above_10M": 3,
+      "minimum_warm_wall": 9778277.885962835,
+      "service_over_clear_q25": 66.73165090460526,
+      "service_over_historical_15_673_us": 62.12902762712946,
+      "paired_ratio": 62.814228514431804,
+      "paired_under_50": 0
+    },
+    "candidate": {
+      "first_to_last": 13905278.656372277,
+      "warm_wall": 13604936.244956344,
+      "launch_wall": 12642644.309881026,
+      "latency_us": 762.8207500000001,
+      "p95_us": 1223.8245000000002,
+      "p99_us": 1669.5655000000002,
+      "checked_us": 770.1492499999999,
+      "pack_encrypt_us": 569.40425,
+      "join_us": 89.36,
+      "checked_decode_us": 96.8965,
+      "verified_outputs": 41779200,
+      "warm_above_10M": 4,
+      "minimum_warm_wall": 12767406.51661322,
+      "service_over_clear_q25": 52.27664131030702,
+      "service_over_historical_15_673_us": 48.671010655267025,
+      "paired_ratio": 49.9023925549847,
+      "paired_under_50": 2
+    },
+    "clear": {
+      "first_to_last": 368490657.1016693,
+      "warm_wall": 330655382.88253736,
+      "launch_wall": 290097992.0624372,
+      "latency_us": 15.463000000000001,
+      "p95_us": 30.725,
+      "p99_us": 70.58449999999999,
+      "checked_us": 20.796,
+      "verified_outputs": 41779200,
+      "warm_above_10M": 4,
+      "minimum_warm_wall": 163831989.57942715
+    },
+    "clear_q25_us": 14.592,
+    "service_reduction_pct": 21.661399648215017,
+    "service_wins": 4,
+    "warm_wall_wins": 4,
+    "warm_wall_gain_pct": 26.480121319418124
+  },
+  "rounds": [
+    {
+      "release": {
+        "first_to_last": 11591397.099635083,
+        "warm_wall": 11358246.135249041,
+        "launch_wall": 10391652.99228617,
+        "latency_us": 937.9405,
+        "p95_us": 1127.091,
+        "p99_us": 1870.703,
+        "checked_us": 944.03,
+        "pack_encrypt_us": 776.1955,
+        "join_us": 64.3455,
+        "checked_decode_us": 87.85
+      },
+      "candidate": {
+        "first_to_last": 13943412.841379412,
+        "warm_wall": 13609044.876010498,
+        "launch_wall": 12762681.419033436,
+        "latency_us": 770.873,
+        "p95_us": 1205.027,
+        "p99_us": 1620.032,
+        "checked_us": 778.2735,
+        "pack_encrypt_us": 574.637,
+        "join_us": 97.835,
+        "checked_decode_us": 96.163
+      },
+      "clear": {
+        "first_to_last": 328055738.31825954,
+        "warm_wall": 163831989.57942715,
+        "launch_wall": 152644122.30323857,
+        "latency_us": 15.573,
+        "p95_us": 34.19,
+        "p99_us": 80.479,
+        "checked_us": 20.901
+      }
+    },
+    {
+      "clear": {
+        "first_to_last": 393544125.0536494,
+        "warm_wall": 330457616.7889478,
+        "launch_wall": 290352856.22335243,
+        "latency_us": 15.353,
+        "p95_us": 26.299,
+        "p99_us": 57.881,
+        "checked_us": 20.691
+      },
+      "candidate": {
+        "first_to_last": 13867144.471365143,
+        "warm_wall": 13620692.616522962,
+        "launch_wall": 12522607.200728616,
+        "latency_us": 772.32,
+        "p95_us": 1242.622,
+        "p99_us": 1709.134,
+        "checked_us": 779.731,
+        "pack_encrypt_us": 572.008,
+        "join_us": 93.218,
+        "checked_decode_us": 98.061
+      },
+      "release": {
+        "first_to_last": 10199524.596572783,
+        "warm_wall": 9778277.885962835,
+        "launch_wall": 9382659.278463278,
+        "latency_us": 1004.0835,
+        "p95_us": 1893.438,
+        "p99_us": 3184.892,
+        "checked_us": 1011.6345,
+        "pack_encrypt_us": 811.313,
+        "join_us": 78.4315,
+        "checked_decode_us": 104.0345
+      }
+    },
+    {
+      "clear": {
+        "first_to_last": 343437189.14968914,
+        "warm_wall": 330853148.9761269,
+        "launch_wall": 292005616.5678968,
+        "latency_us": 18.1265,
+        "p95_us": 36.364,
+        "p99_us": 60.69,
+        "checked_us": 23.054
+      },
+      "release": {
+        "first_to_last": 10946556.534674354,
+        "warm_wall": 10725377.505809354,
+        "launch_wall": 10287516.647554567,
+        "latency_us": 970.669,
+        "p95_us": 1304.213,
+        "p99_us": 2438.405,
+        "checked_us": 977.6395,
+        "pack_encrypt_us": 783.9925,
+        "join_us": 82.953,
+        "checked_decode_us": 105.161
+      },
+      "candidate": {
+        "first_to_last": 14491597.739774715,
+        "warm_wall": 13600827.613902189,
+        "launch_wall": 12763073.534675209,
+        "latency_us": 745.661,
+        "p95_us": 933.534,
+        "p99_us": 1629.997,
+        "checked_us": 752.185,
+        "pack_encrypt_us": 566.8005,
+        "join_us": 85.502,
+        "checked_decode_us": 88.7915
+      }
+    },
+    {
+      "candidate": {
+        "first_to_last": 13262163.295842916,
+        "warm_wall": 12767406.51661322,
+        "launch_wall": 12010503.077310221,
+        "latency_us": 754.7685,
+        "p95_us": 1429.289,
+        "p99_us": 3280.974,
+        "checked_us": 762.025,
+        "pack_encrypt_us": 564.577,
+        "join_us": 77.5445,
+        "checked_decode_us": 97.63
+      },
+      "release": {
+        "first_to_last": 11119992.595273925,
+        "warm_wall": 10787783.776820783,
+        "launch_wall": 10340560.746864503,
+        "latency_us": 976.8275,
+        "p95_us": 1648.694,
+        "p99_us": 2970.823,
+        "checked_us": 983.793,
+        "pack_encrypt_us": 792.5645,
+        "join_us": 78.8415,
+        "checked_decode_us": 98.511
+      },
+      "clear": {
+        "first_to_last": 418683326.5602476,
+        "warm_wall": 331361181.0224152,
+        "launch_wall": 289843127.9015219,
+        "latency_us": 14.592,
+        "p95_us": 27.26,
+        "p99_us": 84.445,
+        "checked_us": 17.666
+      }
+    }
+  ]
+}

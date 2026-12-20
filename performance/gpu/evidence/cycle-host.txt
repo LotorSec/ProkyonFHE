@@ -1,0 +1,7 @@
+Model name:                              AMD EPYC 7V12 64-Core Processor
+NUMA node3 CPU(s):                       96-127,224-255
+3071999 100000
+a551c07f2912b69ae5e7a89a0bc6dd66a2f7a0075bfe9ef32a43c1f282f73e68  full/build_cycle.sh
+8c1f34af31543e34123dd7181cf3f0ea03f6b1568a01f9d43e1f8d9c07687677  full/cycle.py
+c6a41b3c24019361bf19024d833b5e82e8f51eb8d16526a7ccc3270e0ca123e4  full/cycle.inc
+b3a7e2d2e8e1cc63549454e3696cd3fdca57b11f02b6bd6dc79b90583cd2c525  full/owner.inc

@@ -1,0 +1,70 @@
+{
+  "cases": [
+    {
+      "input_sha256": "d6e21ae6162d0d3efb5e3ac46c9fd566171753f66477df3a1508d8c892014034",
+      "layernorm_error": 4.622050351343887e-07,
+      "matched_output_words": 4718592,
+      "nodes": [
+        240,
+        92
+      ],
+      "row_sum_error": 4.440892098500626e-16,
+      "rows": 32768,
+      "seed": 20261220,
+      "softmax_error": 5.6924849656248e-07
+    },
+    {
+      "input_sha256": "0c6cb71e80d32b05eb7f21ad7e614df0ca5e3068751fb385aa6bbc556ad2c7b3",
+      "layernorm_error": 4.6391174057802687e-07,
+      "matched_output_words": 4718592,
+      "nodes": [
+        240,
+        92
+      ],
+      "row_sum_error": 5.551115123125783e-16,
+      "rows": 32768,
+      "seed": 20261221,
+      "softmax_error": 5.764201346236675e-07
+    },
+    {
+      "input_sha256": "0ad3ba53e9a901aa001a893eeda2424b91f886181a2c58866cf56cb4da465036",
+      "layernorm_error": 3.84771431605202e-07,
+      "matched_output_words": 4718592,
+      "nodes": [
+        240,
+        92
+      ],
+      "row_sum_error": 5.551115123125783e-16,
+      "rows": 32768,
+      "seed": 800031,
+      "softmax_error": 5.313894262393148e-07
+    }
+  ],
+  "gpu_executed": false,
+  "max_absolute_error_limit": 1e-06,
+  "mode": "CPU coroutine emulation",
+  "passed": true,
+  "source_sha256": {
+    "control.inc": "a8bbe3987d82bef66f2e8942e4d695a5d51def230b7bd892292a9561e0dafd60",
+    "engine.hpp": "072d7e6a991e8a2997f11498bb1c6c733652dbf95ff86568da8ac336e65c4001",
+    "fresh.inc": "4b505beee553b0e2a3f625498417000b117f04bfade3abd4294493cc55aa105d",
+    "generate.py": "a3b732eab1aae268c6034810be49bc73219d3c966aaffbf53c857320ad61b15a",
+    "kernels.cu": "6711894b35dd3d99a983ce56a883e5e26f7893d5a4438c5a4c1cce58226e2608",
+    "measure.py": "5441a329b5a33cdea7aed3e14ea9fe2cbc0a12aed3993ad9258c1a42efdaeeb5",
+    "paired.inc": "fa41848633aa6d0784400b3b6c1ff63014b28d932dc86de5f967538259455293",
+    "pinned.inc": "1098963a496cf156b261bae7801d4eaae807c438a21b4f0f24a256353b92fde4",
+    "point_eval.inc": "c334c2705f909a8e1e218552edf800000dcca551e7d8fd96411decfadaf4a63c",
+    "point_kernels.inc": "1c5d7c4031d9c359f1939ffe01f67ba45a27ccd701652aa7fd6d4c1f4341aaf0",
+    "point_ops.py": "32282fdd35b93a1b5194f4edcf24223f762cf0142d8b788fceee9408b663d9ff",
+    "screen.inc": "17d3fd12bb0871059d1c1409a23154ed804aeb6e669780a453b828870c67a6a0",
+    "spread/act.cpp": "8df01e2e84de7bd80bac245bd95a03ce0d59d753671d7774bf65eaefa463d0fc",
+    "spread/algebra.py": "752c4a336ab7011816f326b1cee36e7f27c014fd1d04050fc6e7460854e1b618",
+    "spread/constants.txt": "1db0d86e83d6b8106c77ab1356fa96f78e5caa7b44c5501a35649de23562de56",
+    "spread/fit.py": "1fdd5f040c93d69c5c50c519f4253ad08b1f6faffe3b64427bdae114d09aeac1",
+    "spread/precision.py": "885613fe2494e9aa7ebe8e87565125de3e4f9d4cc5265f9e8274cbaf80f960df",
+    "spread/run.py": "6cd441f32b3f40c92c89c46bbb199be4bb3da6111fe38c8158d3c786c2f81764",
+    "spread/stress.py": "524298d077deb3cf0d32e0b2264867573b3cfab1ba95579a0a94d6970b314a93",
+    "switch_pair.inc": "24d99456893a7fe725d56420fdb37c1e80211331b4ed91db6d1df095892716a2",
+    "test.inc": "e752a3942b7fe62af120960c054692d0bc0ff2f0c248ad3fd83bbc8888b80be9"
+  }
+}

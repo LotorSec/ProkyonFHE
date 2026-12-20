@@ -1,0 +1,8 @@
+757a8271fd20a8d6d93b7570e5a312dd1bc70abeed25a9a65e2675bca737ab6a fixture.cpp
+2d80f332739e1b58cbf57f46cbcefa6e62fc09daf94eced54e46135ef425b003 libseal-4.1.a
+eb479ae27419be71df3574b4e90f60af706cf4e2c7271c1e0481e3747f7483e2 parallel.o
+stock refill calls blake2xb
+candidate refill calls __wrap_blake2xb
+PASS 8 distinct synthetic public keys, 48 input ciphertexts, 16 evaluated ciphertexts, 65536 decoded selections per executable
+Compared byte counts {'public.bin': 1573768, 'asymmetric.bin': 4722208, 'symmetric.bin': 4722208, 'pub-clear.bin': 262144, 'sym-clear.bin': 262144, 'direct-stream.bin': 688400}
+Combined fixture SHA-256 3a8fbe25d1ae8daeab3afab246665246d2e252689f6e4e7ec8cf62606f0b59f0

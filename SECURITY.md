@@ -1,5 +1,7 @@
 # Security and intended use
 
+The [performance builds](performance/README.md) are opt-in. The CPU variant changes how independent random generator output blocks are computed and scheduled. Byte comparisons on fixed fixtures cover compatibility only. The B300 diagnostic and fused split have yet to run on hardware. Keep sensitive inputs out of all three test paths.
+
 This alpha is intended for local development with synthetic inputs. It has not undergone an independent security review. The included accuracy checks measure numerical correctness on the inputs tested. They do not establish confidentiality, authenticity or resistance to side channels.
 
 ## Trust boundaries

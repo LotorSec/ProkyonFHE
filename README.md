@@ -4,7 +4,7 @@
 
 Select between encrypted integers, compute Softmax and LayerNorm, or refresh a CKKS ciphertext and keep computing. ProkyonFHE provides C++ kernels, Python APIs for the CPU operations and CUDA builds for three GPU generations.
 
-[Quick start](#run-your-first-encrypted-calculation) · [How it works](docs/ALGORITHMS.md) · [Hardware tests](docs/VERIFICATION.md) · [Release notes](CHANGELOG.md)
+[Quick start](#run-your-first-encrypted-calculation) · [How it works](docs/ALGORITHMS.md) · [Faster builds](performance/README.md) · [Hardware tests](docs/VERIFICATION.md) · [Release notes](CHANGELOG.md)
 
 | Operation | What it does | Code |
 |---|---|---|
@@ -73,32 +73,46 @@ On the B300, the real and imaginary parts of the refresh run concurrently. Fused
 
 ## Performance
 
-These runs started with fresh checkouts of the public alpha. Times are medians. Each row has its own workload and timing boundary.
+The [opt-in builds](performance/README.md) accelerate three paths. On an A100, computing encrypted Softmax and LayerNorm together took **4.410 ms** with the batch on the GPU. A sustained local request, including encryption, transfers, decryption and decoding, took **34.951 ms** with 16 CPU threads.
 
-| Hardware | Workload | Earlier result | Fresh run |
-|---|---|---:|---:|
-| AMD EPYC 9V74 | Packed selections, three clients | 11.234 million/s | **10.814 million/s** |
-| AMD EPYC 9V74 | Encrypted Softmax and LayerNorm | 73.054 ms | **76.817 ms** |
-| NVIDIA A100 SXM4 | Packed selection endurance | 15.87 million/s | **15.94 million/s** |
-| NVIDIA A100 SXM4 | GPU-resident Softmax and LayerNorm | 10.635 ms | **10.549 ms** |
-| NVIDIA H200 | Full-complex bootstrap, computed input | 12.650 ms | **12.452 ms** |
-| NVIDIA B300 SXM6 AC | Full-complex bootstrap, computed input | 6.291 ms | **6.305 ms** |
-| NVIDIA B300 SXM6 AC | Encoding through all three output checks | 30.87 ms | **35.73 ms** |
+Each row compares medians from the same machine with matched inputs. The controls use the alpha.1 implementations. The default Python installation still uses those controls.
 
-**What improved on the same hardware?** On the A100, fusing the activation kernels reduced the median from 16.785 to 10.549 ms. On the B300, the largest gain came from the client. Time through all three checks fell from 112.11 to 35.73 ms against our tuned reference. The bootstrap itself took 6.336 ms on that reference.
+| Hardware | Operation | Control | Opt-in | Time saved |
+|---|---|---:|---:|---:|
+| NVIDIA A100 SXM4 80 GB | [Softmax and LayerNorm](performance/gpu/CHANGELOG-GPU.md) · 32,768 four-value rows on device | 10.550 ms | **4.410 ms** | 58.2% |
+| NVIDIA A100 SXM4 80 GB | [Sustained full request](performance/gpu/README.md) · 16 CPU threads | 59.854 ms | **34.951 ms** | 41.6% |
+| AMD EPYC 9V74 | [Verified selection](performance/cpu/README.md) · 4,096 choices per request | 966.81 µs | **647.40 µs** | 33.0% |
+| NVIDIA B300 SXM6 AC | [Full-complex CKKS refresh](performance/refresh/README.md) · 32,768 computed slots | 6.2884 ms | **6.1695 ms** | 1.89% |
 
-An earlier B300 run reduced full-complex refresh time by **35.8%** against a local Cheddar control, from 11.595 to 7.444 ms. That comparison used a different baseline. The new run checked the two tuned versions. The 5.895 ms target remains open.
+**A100.** Fusing transform stages and pointwise operations reduced the two graphs from 452 to 332 nodes. The two independent functions run on separate streams. All 576 confirmation calls finished below 5 ms with inputs on the GPU. Against GPU FP64, the median overhead fell from 807.68× to 337.43×. In the sustained full-request test, 245 of 256 calls finished below 50 ms and p99 was 56.391 ms.
 
-[Verification and fixes](docs/VERIFICATION.md) · [CPU measurements](docs/CPU-STUDIES.md) · [GPU comparisons](docs/GPU-STUDIES.md)
+**CPU.** Reusing packing buffers and processing independent output blocks in parallel raised median throughput from 10.77 to **15.77 million selections per second** across three clients. Both versions verified 412,876,800 timed choices. The optimized path reached 37.04× the lower-quartile plaintext time. The [compatibility checks](performance/cpu/equivalence/README.md) cover synthetic cases. Independent security review remains open.
+
+**B300.** Scheduling independent component reductions concurrently and avoiding a device copy saved about 119 µs per ciphertext. The candidate won all 192 matched refreshes. The full client time barely changed. All 560 measured calls passed the error checks after refresh and two subsequent encrypted squares. None cleared 5.895 ms. The [stage profiler](performance/refresh/profile/README.md) and [one-pass split](performance/refresh/next/README.md) are separate prototypes awaiting GPU validation.
+
+[Download the interactive dashboard](https://raw.githubusercontent.com/LotorSec/ProkyonFHE/main/performance/ProkyonFHE-Results.html) · [Raw data and build instructions](performance/README.md) · [Earlier CPU, A100, H200 and B300 results](docs/VERIFICATION.md)
+
+## Try the faster builds
+
+In a fresh checkout, choose the path for your hardware. The scripts build locally and use synthetic test data. Follow the linked guides for prerequisites.
+
+| Path | Run from the repository root |
+|---|---|
+| [CPU selection](performance/cpu/README.md) | `bash performance/cpu/build.sh` |
+| [A100 activations](performance/gpu/README.md) | `bash performance/gpu/run.sh build` |
+| [B300 refresh](performance/refresh/README.md) | `bash performance/refresh/execute.sh` |
 
 ## Check the results
+
+The original alpha records and the new comparisons have separate verification commands. For all checks, use Linux x86-64, Python 3.12 with NumPy 2.3.5, Bash, GNU coreutils and a C++17 compiler. No GPU or cloud account is needed.
 
 ```bash
 python3 -B tools/verify.py
 python3 -B -m unittest discover -s tests -v
+bash performance/verify.sh
 ```
 
-These commands check the [saved measurements](results/) and reporting code with the Python standard library. For live native tests, use the hardware guides above. The [verification guide](docs/VERIFICATION.md) explains which tests ran on real GPUs and which fixes they covered.
+The performance verifier checks the file digests, regenerates the selection fixtures and rebuilds the GPU timing tables from saved records. For fresh hardware measurements, see the [performance guide](performance/README.md).
 
 ## License and contributions
 

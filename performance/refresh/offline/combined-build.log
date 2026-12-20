@@ -1,0 +1,11 @@
+OK EvalMod.cpp
+OK BootContext.cpp
+OK EvalPoly.cpp
+OK Context.cpp
+	libcheddar.so => libcheddar.so
+Running main() from gtest_main.cc
+Cheddar/Testbed32.
+  ProkyonFHE/bootparam_30_json  # GetParam() = "bootparam_30.json"
+  ProkyonFHE/bootparam_35_json  # GetParam() = "bootparam_35.json"
+  ProkyonFHE/bootparam_40_json  # GetParam() = "bootparam_40.json"
+  ProkyonFHE/bootparam_35_stc_first_json  # GetParam() = "bootparam_35_stc_first.json"

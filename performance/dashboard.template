@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<title>ProkyonFHE · Performance results</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f3ee;color:#122d36;font:16px/1.52 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1080px;margin:auto;padding:32px 34px}
+header,nav,.bar,.legend,.labels,footer{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{font-weight:760;letter-spacing:-.6px;font-size:21px;border-bottom:1px solid #b4c7c4;padding-bottom:13px}header b{color:#007369}header span,footer,.small,label{font-size:13px;letter-spacing:.1px;color:#436069;font-weight:520}h1{font-size:clamp(30px,4.2vw,46px);letter-spacing:-1.55px;line-height:1.15;margin:22px 0 10px}
+p{margin:7px 0 17px;max-width:860px}button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #bdcbc7;padding:9px 14px;background:white;border-radius:7px;max-width:100%}
+button[aria-pressed=true]{background:#143f47;color:#fff;border-color:#143f47}button:hover,select:hover{border-color:teal}nav{justify-content:start;gap:6px;margin:20px 0 14px}
+section{background:white;border-radius:14px;border:1px solid #d9e0df;padding:22px 26px}select{display:block;margin-top:3px;font-weight:600;font-size:15px;padding:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px 0}.stats div{border-left:3px solid #d0dad7;padding-left:11px}.stats div:nth-child(2){border-color:#008678}.stats b{display:block;font-size:clamp(22px,3vw,31px);line-height:1.4;letter-spacing:-.85px}.stats span{font-size:13px;color:#486064}
+strong{color:#006b62}.legend{font-size:12px;justify-content:start;color:#41525d;gap:15px;margin:0 0 0 8px}.legend i{display:inline-block;width:16px;margin-right:6px;vertical-align:middle;border-top:3px solid}
+#chart{display:block;width:100%;height:222px;margin:3px 0}table{width:100%;font-size:14px;border-collapse:collapse;margin:10px 0}th,td{border-bottom:1px solid #dfe7e6;text-align:right;padding:8px 4px}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:#486064}td{font-variant-numeric:tabular-nums}#copy{margin:12px 0 0;font-size:15px}footer{padding:15px 0;gap:4px}.bar{justify-content:start;align-items:end}
+@media(max-width:665px){main{padding:17px 12px}section{padding:15px 11px}header{gap:2px}.stats{grid-template-columns:1fr 1fr}nav button{font-size:13px;padding:8px}label{width:100%}select{width:100%;font-size:14px}table{font-size:12px}th,td{padding:6px 1px}th{font-size:11px}h1{margin-top:17px}.legend{gap:7px}.legend i{width:10px;margin-right:3px}#chart{height:198px}footer{font-size:12px}}
+</style>
+<main>
+<header><div>Prokyon<b>FHE</b></div><span>Performance candidate &nbsp; / &nbsp; 20 Dec 2026</span></header>
+<nav aria-label="Workload"><button data-kind="boot">B300 refresh</button><button data-kind="gpu">A100 nonlinear</button><button data-kind="cpu">CPU selection</button></nav>
+<h1 id="title"></h1><p id="intro"></p>
+<section>
+<div class="bar"><label>Measurement<select id="metric"></select></label><label id="dl">Input<select id="domain"><option value="computed">Computed complex values</option><option value="circle">Unit circle</option></select></label></div>
+<div aria-live="polite" class="stats" id="cards"></div>
+<div class="legend"><span><i style="color:#6a74b5"></i>Release</span><span><i style="color:#008578"></i>Candidate</span><span id="goal"></span></div>
+<svg id="chart" role="img" aria-label="Recorded times by matched observation in milliseconds"></svg>
+<div id="axis" class="small"></div>
+<table><thead><tr><th>Time (ms)</th><th>Median</th><th>p95</th><th>p99</th><th>Max</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="copy"></p>
+</section>
+<footer><span>Synthetic inputs · Local execution · Warm measurements</span><span>Independent security review pending</span></footer>
+</main>
+<script>
+'use strict'
+const measurements=@@VALUES@@;
+const $=id=>document.getElementById(id);
+const views={
+boot:['Full-complex CKKS refresh','One ciphertext holds 32,768 complex values. The candidate won all 192 paired refresh comparisons. The fastest single call took 6.146 ms, still above the 5.895 ms target.',{refresh_us:'Synchronized refresh',all3_us:'Encoding through all checks'}],
+gpu:['Encrypted Softmax and LayerNorm','Both functions use the same 32,768 four-value rows. The GPU-only median fell by 58.2%. The full request also includes encryption, transfers and decoding.',{resident:'GPU only',sustained:'16 threads · 64 calls per input',short:'16 threads · 12 calls per input',sixteen:'16 threads · 8 calls per input',eight:'8 threads · 8 calls per input'}],
+cpu:['Packed BGV selection','Three clients shared nine logical CPUs. Each arm verified 412,876,800 selections. The median request time fell 33.0% with the owner’s reply check enabled.',{cpu:'Round medians · 4,096 selections'}]};
+let kind='boot'
+function change(k){
+ kind=k;const [title,intro,metrics]=views[k];$('title').textContent=title;$('intro').textContent=intro;
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===k)));
+ $('metric').replaceChildren(...Object.entries(metrics).map(([key,val])=>new Option(val,key)));$('dl').hidden=k!=='boot';draw()
+}
+function quant(a,p){const v=[...a].sort((a,b)=>a-b),q=(v.length-1)*p,i=Math.floor(q);return v[i]+(q-i)*(v[Math.ceil(q)]-v[i])}
+function draw(){
+ const m=$('metric').value, k=kind==='boot'?$('domain').value+'_'+m:m;
+ const [a,b]=measurements[k], x=quant(a,.5),y=quant(b,.5);
+ const limit=m==='refresh_us'?5.895:m==='resident'?5:kind==='gpu'?50:null;
+ const iscpu=kind==='cpu', n=b.length,under=b.filter(v=>v<limit).length;
+ let cards=[['Release median',x.toFixed(3)+' ms'],['New median',y.toFixed(3)+' ms'],['Time saved',((1-y/x)*100).toFixed(2)+'%'],limit?['Below '+limit+' ms',under+' / '+n]:iscpu?['Over plaintext',(y/.0174805).toFixed(2)+'×']:['Calls per version',n]];
+ $('cards').innerHTML=cards.map(([l,v])=>'<div><span>'+l+'</span><b>'+v+'</b></div>').join('');
+ $('goal').innerHTML=limit?'<i style="border-top-style:dashed;color:#b46025"></i>'+limit+' ms goal':'';
+ $('rows').innerHTML=[a,b].map((v,i)=>'<tr><td>'+(i?'<strong>Candidate</strong>':'Release')+'</td>'+[.5,.95,.99,1].map(p=>'<td>'+quant(v,p).toFixed(3)+'</td>').join('')+'</tr>').join('');
+ $('axis').textContent=(iscpu?'12 matched round medians per version. Percentiles below describe those medians.':n+' measured calls per version in matched input order.')+' Lower is faster.';
+ $('copy').textContent=m==='refresh_us'?'Timing covers graph submission, GPU execution, output copy and synchronization. The dotted target is for the whole ciphertext. All three output checks passed on both input types.':m==='all3_us'?'The client checks all slots after refresh, after squaring, and after squaring again. The 1.89% refresh saving had little effect on this longer clock.':m==='resident'?'The candidate took 337.43× the paired GPU FP64 time. The 2× goal remains open. All confirmation calls stayed below 5 ms. An earlier screening call took 5.391 ms.':iscpu?'The paired plaintext reference was 17.4805 µs. Using the faster historical 15.673 µs reference gives 41.31×. The candidate cleared the fixed 50× limit in 11 of 12 rounds.':'Each request includes fresh encryption, transfers, evaluation, decryption and decoding. The separate output scan and reference replay are outside the timer. At 16 threads the median cleared 50 ms, while the 99th percentile remained above it.';
+ const s=$('chart'),w=s.clientWidth,h=s.clientHeight,l=44,r=w-11,t=12,base=h-23;
+ const min=Math.min(...a,...b,limit??Infinity),max=Math.max(...a,...b,limit??0),pad=(max-min)*.12,lo=Math.max(0,min-pad),hi=max+pad;
+ const X=i=>l+(r-l)*i/(n-1),Y=v=>base-(base-t)*(v-lo)/(hi-lo);
+ let xml='';
+ function text(x,y,v,anchor='end'){xml+='<text x="'+x+'" y="'+y+'" font-size="11" fill="#526973" text-anchor="'+anchor+'">'+v+'</text>'}
+ for(let j=0;j<5;j++){const v=lo+j*(hi-lo)/4;xml+='<path stroke="#dee6e6" d="M'+l+' '+Y(v)+' H'+r+'"/>';text(l-6,Y(v)+4,v.toFixed(2))}
+ for(let j=0;j<=4;j++){const i=Math.round((n-1)*j/4);text(X(i),base+18,i+1,'middle')}
+ if(limit)xml+='<path stroke="#b46025" stroke-width="1.5" stroke-dasharray="5 4" d="M'+l+' '+Y(limit)+' H'+r+'"/>';
+ [a,b].forEach((v,index)=>{const col=index?'#008578':'#6a74b5';xml+='<polyline points="'+v.map((q,i)=>X(i)+','+Y(q)).join(' ')+'" stroke="'+col+'" stroke-width="1.6" fill="none" stroke-linejoin="round"/>';if(n<=100)v.forEach((q,i)=>xml+='<circle cx="'+X(i)+'" cy="'+Y(q)+'" r="'+(iscpu?3:1.7)+'" fill="'+col+'"><title>'+(index?'Candidate':'Release')+' · '+(i+1)+' · '+q.toFixed(4)+' ms</title></circle>')});
+ s.innerHTML=xml;
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>change(b.dataset.kind));
+$('domain').onchange=$('metric').onchange=draw;window.onresize=draw;change('boot');
+</script>
+</html>

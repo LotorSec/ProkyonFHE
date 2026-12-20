@@ -1,0 +1,63 @@
+// Optional x86-64 build. Specialize ONLY the standard 4 KiB SEAL PRNG refill.
+// BLAKE2 reference constants, rounds and output parameters follow verbatim.
+@DEFS@
+#include <immintrin.h>
+int __real_blake2xb(void *,size_t,const void *,size_t,const void *,size_t);
+#if defined(__x86_64__) && defined(__GNUC__)
+typedef uint64_t eight __attribute__((vector_size(64)));
+#define rotr64(x,k) (((x)>>(k))|((x)<<(64-(k))))
+__attribute__((target("avx512f"),noinline))
+static int expand_eight(blake2xb_state *S, void *out) {
+    uint8_t root[BLAKE2B_OUTBYTES];
+    blake2b_param P[1];
+    if (blake2b_final(S->S,root,sizeof(root))<0) return -1;
+@PARAMS@
+    P->digest_length=BLAKE2B_OUTBYTES;
+    // One standard 64-byte block per lane. Start every group from the
+    // reference initial state and vary only its public output block index.
+    store32(&P->node_offset,0);
+    blake2b_state base;
+    if(blake2b_init_param(&base,P)<0) {
+        secure_zero_memory(root,sizeof(root));return -1;
+    }
+    _Static_assert(offsetof(blake2b_param,node_offset)==8,"unexpected layout");
+    const eight indices={0,1,2,3,4,5,6,7};
+    eight m[16]={0},v[16],words[8];
+    const eight zero={0};
+    for(int i=0;i<8;i++) m[i]=zero+load64(root+8*i);
+    for(uint64_t block=0;block<64;block+=8) {
+        for(int j=0;j<8;j++){
+            v[j]=zero+base.h[j];
+            v[j+8]=zero+blake2b_IV[j];
+        }
+        v[1]^=indices+block;
+        v[12]^=(uint64_t)BLAKE2B_OUTBYTES;
+        v[14]=~v[14];
+@ROUNDS@
+        for(int j=0;j<8;j++)words[j]=v[j]^v[8+j]^base.h[j];
+        words[1]^=indices+block;
+        for(int lane=0;lane<8;lane++)
+            for(int j=0;j<8;j++)
+                store64((uint8_t*)out+64*(block+lane)+8*j,words[j][lane]);
+    }
+    secure_zero_memory(root,sizeof(root));
+    secure_zero_memory(m,sizeof(m));secure_zero_memory(v,sizeof(v));
+    secure_zero_memory(words,sizeof(words));secure_zero_memory(&base,sizeof(base));
+    secure_zero_memory(P,sizeof(P));
+    return 0;
+}
+#undef rotr64
+#endif
+int __wrap_blake2xb(void *out,size_t outlen,const void *in,size_t n,const void *key,size_t k) {
+#if defined(__x86_64__) && defined(__GNUC__)
+    if(out && in && key && outlen==4096 && n==8 && k==64 && __builtin_cpu_supports("avx512f")) {
+        blake2xb_state s;
+        int rc=blake2xb_init_key(&s,outlen,key,k);
+        if(rc==0)rc=blake2xb_update(&s,in,n);
+        if(rc==0)rc=expand_eight(&s,out);
+        secure_zero_memory(&s,sizeof(s));
+        return rc;
+    }
+#endif
+    return __real_blake2xb(out,outlen,in,n,key,k);
+}

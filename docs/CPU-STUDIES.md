@@ -1,5 +1,7 @@
 # CPU implementation and measurements
 
+The [opt-in selector](../performance/cpu/README.md) includes more recent matched measurements and byte equivalence tests. The numbers below describe earlier builds.
+
 These are the original measurements. See [fresh installation checks](VERIFICATION.md) for the reruns from GitHub.
 
 Both CPU workloads used an AMD EPYC 9V74, Microsoft SEAL 4.1.2 and Intel HEXL 1.2.4. They answer different questions. The selector counts individual decisions across simultaneous clients. The activation timer measures how long two kernels take on the same batch of rows.

@@ -1,5 +1,16 @@
 # Release history
 
+## Unreleased · Opt-in performance builds
+
+[Build and verification instructions](performance/README.md) · [Interactive results](performance/ProkyonFHE-Results.html)
+
+- **A100** — Fused transforms and independent CUDA streams reduced the median for the two resident activation kernels from 10.550 to 4.410 ms. The sustained full-request median dropped from 59.854 to 34.951 ms with 16 CPU threads.
+- **CPU** — Reusable packing buffers, vectorized parallel refills and grouped coefficient handling reduced verified BGV selection latency from 966.81 to 647.40 µs. The package includes a byte-for-byte comparison against stock SEAL on synthetic fixtures.
+- **B300** — The new schedule reduced full-complex refresh latency from 6.2884 to 6.1695 ms on computed inputs and from 6.2887 to 6.1699 ms on direct inputs. The 5.895 ms target remains open.
+- **Reproduction** — Added controls, build scripts, raw records, an offline dashboard and validation tests. A separate B300 profiler and one-pass component split have compiled offline and still need hardware testing.
+
+The Python package remains at 0.1.0a1. No production security review has been completed.
+
 ## v0.1.0-alpha.1 · December 20, 2026
 
 This update fixes three issues found by installing the public alpha on clean machines. The Python package version is `0.1.0a1`.

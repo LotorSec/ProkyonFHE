@@ -1,0 +1,2782 @@
+{
+  "complete": true,
+  "validated_logs": 17,
+  "verified_log_hashes": 17,
+  "primary_refreshes": 560,
+  "primary_output_slot_checks": 55050240,
+  "replay_batches": 51,
+  "replay_launches": 510,
+  "replay_outputs_checked": 51,
+  "notes": [
+    "Counts exclude all incomplete arms. The same deterministic inputs recur across arms. Blocks count processes, not independently verified distinct keys.",
+    "All timings are microseconds. Percentiles linearly interpolate at p*(n-1). Each primary observation is one synchronized graph refresh of 32,768 complex slots.",
+    "final_us starts at encoding and ends after the fourth-power result check. all3_us includes two further diagnostic output checks. Setup, warmups and network are excluded.",
+    "P6 reports absolute complex error for the immediate refresh only. Mean error pools equally sized slot batches. Bits are -log2 of the reported error, not security bits.",
+    "all3_max_error is the maximum W5 absolute complex error across refresh and both post-refresh squares. W5 records no three-output mean.",
+    "G6 times average ten launches per batch on the same last direct input. Only the last output was checked. Replay batches and precision are excluded from primary counts.",
+    "The audit checks internal consistency and log hashes, not the binaries, actual hardware, uniqueness of keys or raw decoded values. Trial JSON summaries are not used."
+  ],
+  "groups": [
+    {
+      "tag": "optionsrun",
+      "config": {
+        "tag": "optionsrun",
+        "arms_file": "options.json",
+        "select": "selected,twin1,twin2,lighter",
+        "reference": "selected",
+        "preset": "35_stc_first",
+        "count": 8,
+        "rounds": 1,
+        "offset": 49000,
+        "mode": 1,
+        "slots": 32768,
+        "input": -1,
+        "warm": 5,
+        "timeout": 240,
+        "complex": 1,
+        "host_decode": "fast",
+        "host_threads": "8",
+        "arms": {
+          "selected": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7
+            }
+          },
+          "twin1": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7,
+              "VR7_TWIN": 1
+            }
+          },
+          "twin2": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7,
+              "VR7_TWIN": 2
+            }
+          },
+          "lighter": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 3,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7
+            }
+          }
+        }
+      },
+      "commit": "ddca3f3ce0032158dc9067d5a7f5ebb4f73adf4a",
+      "driver_hash": "81a472940a4c28070b94c950894ca151e5cee55af3ce79a1d3fa8f5de5bb33bc",
+      "preset_hash": "1445bc851163c2635242b2ccd4d3022dd388d3a6dbb7d0b6368602f68ae1581d",
+      "lib_hashes": {
+        "selected": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "twin1": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "twin2": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "lighter": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480"
+      },
+      "job_failures": [],
+      "hashes_checked": 4,
+      "trial_groups": [
+        {
+          "arm": "selected",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.552064104177e-05,
+          "max_error": 1.212104988288e-05,
+          "mean_error": 1.341553446355875e-06,
+          "max_error_bits": 16.3321258090232,
+          "mean_error_bits": 19.507664037829265,
+          "median_batch_mean_error_bits": 19.508188736909112,
+          "all3_max_error_bits": 15.975452328723405,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6150.428,
+              "median_us": 6168.977000000001,
+              "p95_us": 6182.03535,
+              "p99_us": 6185.14307,
+              "max_us": 6185.92
+            },
+            "prepare_us": {
+              "min_us": 10878.613,
+              "median_us": 10921.622,
+              "p95_us": 10942.85885,
+              "p99_us": 10944.082170000001,
+              "max_us": 10944.388
+            },
+            "squares_us": {
+              "min_us": 261.855,
+              "median_us": 278.8405,
+              "p95_us": 292.65335,
+              "p99_us": 293.36427,
+              "max_us": 293.542
+            },
+            "final_us": {
+              "min_us": 21627.91,
+              "median_us": 21858.563000000002,
+              "p95_us": 23751.9714,
+              "p99_us": 24440.99428,
+              "max_us": 24613.25
+            },
+            "all3_us": {
+              "min_us": 30736.639,
+              "median_us": 31268.818,
+              "p95_us": 33524.93805,
+              "p99_us": 34119.153210000004,
+              "max_us": 34267.707
+            },
+            "decrypt3_us": {
+              "min_us": 90.263,
+              "median_us": 95.1485,
+              "p95_us": 111.89139999999999,
+              "p99_us": 118.48148,
+              "max_us": 120.129
+            },
+            "decode3_us": {
+              "min_us": 11635.507,
+              "median_us": 12134.692500000001,
+              "p95_us": 14307.661299999998,
+              "p99_us": 14930.124259999999,
+              "max_us": 15085.74
+            },
+            "check3_us": {
+              "min_us": 1630.758,
+              "median_us": 1712.0745000000002,
+              "p95_us": 1781.93005,
+              "p99_us": 1782.8140099999998,
+              "max_us": 1783.0349999999999
+            }
+          },
+          "block_medians_us": [
+            6168.977000000001
+          ]
+        },
+        {
+          "arm": "selected",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.173846492244e-05,
+          "max_error": 5.868056756035e-06,
+          "mean_error": 1.387334067756e-06,
+          "max_error_bits": 17.378685744452227,
+          "mean_error_bits": 19.45925334124239,
+          "median_batch_mean_error_bits": 19.458713403318747,
+          "all3_max_error_bits": 14.94340812264493,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6161.141,
+              "median_us": 6172.0085,
+              "p95_us": 6177.2985,
+              "p99_us": 6177.7493,
+              "max_us": 6177.862
+            },
+            "prepare_us": {
+              "min_us": 9671.204,
+              "median_us": 9817.7,
+              "p95_us": 10023.00525,
+              "p99_us": 10042.75225,
+              "max_us": 10047.689
+            },
+            "squares_us": {
+              "min_us": 277.398,
+              "median_us": 281.06,
+              "p95_us": 295.19870000000003,
+              "p99_us": 297.09094,
+              "max_us": 297.564
+            },
+            "final_us": {
+              "min_us": 20414.756,
+              "median_us": 20637.7845,
+              "p95_us": 20955.6854,
+              "p99_us": 21019.94988,
+              "max_us": 21036.016
+            },
+            "all3_us": {
+              "min_us": 29389.641,
+              "median_us": 29703.874499999998,
+              "p95_us": 29943.229600000002,
+              "p99_us": 29963.194720000003,
+              "max_us": 29968.186
+            },
+            "decrypt3_us": {
+              "min_us": 92.26400000000001,
+              "median_us": 95.4385,
+              "p95_us": 116.3808,
+              "p99_us": 120.12495999999999,
+              "max_us": 121.06099999999999
+            },
+            "decode3_us": {
+              "min_us": 11409.625,
+              "median_us": 11742.6235,
+              "p95_us": 11984.1854,
+              "p99_us": 12002.613879999999,
+              "max_us": 12007.221
+            },
+            "check3_us": {
+              "min_us": 1538.564,
+              "median_us": 1600.784,
+              "p95_us": 1644.9229,
+              "p99_us": 1651.45418,
+              "max_us": 1653.087
+            }
+          },
+          "block_medians_us": [
+            6172.0085
+          ]
+        },
+        {
+          "arm": "twin1",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.688379655396e-05,
+          "max_error": 1.149944779965e-05,
+          "mean_error": 1.343244434493125e-06,
+          "max_error_bits": 16.408075889426627,
+          "mean_error_bits": 19.505846708830457,
+          "median_batch_mean_error_bits": 19.506260176390732,
+          "all3_max_error_bits": 15.854001124082194,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6270.92,
+              "median_us": 6276.3595000000005,
+              "p95_us": 6280.03305,
+              "p99_us": 6280.13861,
+              "max_us": 6280.165
+            },
+            "prepare_us": {
+              "min_us": 10949.352,
+              "median_us": 11143.1535,
+              "p95_us": 11305.13735,
+              "p99_us": 11330.57227,
+              "max_us": 11336.931
+            },
+            "squares_us": {
+              "min_us": 294.909,
+              "median_us": 314.89300000000003,
+              "p95_us": 346.58735,
+              "p99_us": 353.62067,
+              "max_us": 355.379
+            },
+            "final_us": {
+              "min_us": 21852.467,
+              "median_us": 22109.4215,
+              "p95_us": 22369.9811,
+              "p99_us": 22396.585020000002,
+              "max_us": 22403.236
+            },
+            "all3_us": {
+              "min_us": 30639.582,
+              "median_us": 31061.109,
+              "p95_us": 31259.8125,
+              "p99_us": 31282.7921,
+              "max_us": 31288.537
+            },
+            "decrypt3_us": {
+              "min_us": 93.262,
+              "median_us": 98.6325,
+              "p95_us": 102.62055000000001,
+              "p99_us": 103.97771,
+              "max_us": 104.31700000000001
+            },
+            "decode3_us": {
+              "min_us": 11230.734,
+              "median_us": 11531.4975,
+              "p95_us": 11765.26,
+              "p99_us": 11821.271200000001,
+              "max_us": 11835.274000000001
+            },
+            "check3_us": {
+              "min_us": 1652.0700000000002,
+              "median_us": 1684.115,
+              "p95_us": 1739.3708,
+              "p99_us": 1750.12616,
+              "max_us": 1752.815
+            }
+          },
+          "block_medians_us": [
+            6276.3595000000005
+          ]
+        },
+        {
+          "arm": "twin1",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.459661543031e-05,
+          "max_error": 6.327968413242e-06,
+          "mean_error": 1.3878466770525e-06,
+          "max_error_bits": 17.26982617086822,
+          "mean_error_bits": 19.45872037494838,
+          "median_batch_mean_error_bits": 19.459520150394567,
+          "all3_max_error_bits": 14.81900956781023,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6273.894,
+              "median_us": 6278.839,
+              "p95_us": 6289.83685,
+              "p99_us": 6292.95857,
+              "max_us": 6293.739
+            },
+            "prepare_us": {
+              "min_us": 9703.23,
+              "median_us": 9801.8985,
+              "p95_us": 9971.417,
+              "p99_us": 9983.4962,
+              "max_us": 9986.516
+            },
+            "squares_us": {
+              "min_us": 320.063,
+              "median_us": 326.873,
+              "p95_us": 352.98465,
+              "p99_us": 360.38253000000003,
+              "max_us": 362.232
+            },
+            "final_us": {
+              "min_us": 20606.885,
+              "median_us": 20842.016499999998,
+              "p95_us": 20969.037249999998,
+              "p99_us": 20971.743449999998,
+              "max_us": 20972.42
+            },
+            "all3_us": {
+              "min_us": 29304.807,
+              "median_us": 29724.7465,
+              "p95_us": 30053.9343,
+              "p99_us": 30087.50686,
+              "max_us": 30095.9
+            },
+            "decrypt3_us": {
+              "min_us": 96.15299999999999,
+              "median_us": 99.297,
+              "p95_us": 111.1972,
+              "p99_us": 115.07463999999999,
+              "max_us": 116.044
+            },
+            "decode3_us": {
+              "min_us": 11301.939,
+              "median_us": 11595.5155,
+              "p95_us": 11897.9519,
+              "p99_us": 11929.923980000001,
+              "max_us": 11937.917000000001
+            },
+            "check3_us": {
+              "min_us": 1532.019,
+              "median_us": 1561.9634999999998,
+              "p95_us": 1607.9448,
+              "p99_us": 1611.57696,
+              "max_us": 1612.4850000000001
+            }
+          },
+          "block_medians_us": [
+            6278.839
+          ]
+        },
+        {
+          "arm": "twin2",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.469575287674e-05,
+          "max_error": 1.25784702417e-05,
+          "mean_error": 1.340170062036e-06,
+          "max_error_bits": 16.27868399807897,
+          "mean_error_bits": 19.509152484992978,
+          "median_batch_mean_error_bits": 19.509242689902432,
+          "all3_max_error_bits": 16.054241202979657,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6228.453,
+              "median_us": 6232.2919999999995,
+              "p95_us": 6237.064799999999,
+              "p99_us": 6237.247359999999,
+              "max_us": 6237.293
+            },
+            "prepare_us": {
+              "min_us": 10974.697,
+              "median_us": 11106.6905,
+              "p95_us": 11283.72475,
+              "p99_us": 11289.21135,
+              "max_us": 11290.583
+            },
+            "squares_us": {
+              "min_us": 304.456,
+              "median_us": 313.4595,
+              "p95_us": 367.11,
+              "p99_us": 373.3148,
+              "max_us": 374.866
+            },
+            "final_us": {
+              "min_us": 21756.66,
+              "median_us": 22166.0425,
+              "p95_us": 22359.15615,
+              "p99_us": 22399.86563,
+              "max_us": 22410.043
+            },
+            "all3_us": {
+              "min_us": 30558.232,
+              "median_us": 30847.135000000002,
+              "p95_us": 31126.3152,
+              "p99_us": 31141.27504,
+              "max_us": 31145.015
+            },
+            "decrypt3_us": {
+              "min_us": 96.577,
+              "median_us": 100.397,
+              "p95_us": 103.4619,
+              "p99_us": 103.61478,
+              "max_us": 103.65299999999999
+            },
+            "decode3_us": {
+              "min_us": 11085.577000000001,
+              "median_us": 11332.627499999999,
+              "p95_us": 11564.26895,
+              "p99_us": 11582.27939,
+              "max_us": 11586.782
+            },
+            "check3_us": {
+              "min_us": 1637.13,
+              "median_us": 1725.4885,
+              "p95_us": 1785.5372499999999,
+              "p99_us": 1786.86585,
+              "max_us": 1787.1979999999999
+            }
+          },
+          "block_medians_us": [
+            6232.2919999999995
+          ]
+        },
+        {
+          "arm": "twin2",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.903599535991e-05,
+          "max_error": 6.43463218611e-06,
+          "mean_error": 1.387357668708875e-06,
+          "max_error_bits": 17.245710885282392,
+          "mean_error_bits": 19.45922879871233,
+          "median_batch_mean_error_bits": 19.459104577882275,
+          "all3_max_error_bits": 14.644835417712732,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6230.698,
+              "median_us": 6235.647999999999,
+              "p95_us": 6240.47135,
+              "p99_us": 6241.33347,
+              "max_us": 6241.549
+            },
+            "prepare_us": {
+              "min_us": 9775.031,
+              "median_us": 10049.656500000001,
+              "p95_us": 10241.0938,
+              "p99_us": 10241.76916,
+              "max_us": 10241.938
+            },
+            "squares_us": {
+              "min_us": 322.12,
+              "median_us": 333.7455,
+              "p95_us": 361.96775,
+              "p99_us": 372.72955,
+              "max_us": 375.42
+            },
+            "final_us": {
+              "min_us": 20367.239,
+              "median_us": 20871.3895,
+              "p95_us": 21176.12205,
+              "p99_us": 21207.828410000002,
+              "max_us": 21215.755
+            },
+            "all3_us": {
+              "min_us": 28748.81,
+              "median_us": 29607.9885,
+              "p95_us": 30137.538650000002,
+              "p99_us": 30273.71413,
+              "max_us": 30307.758
+            },
+            "decrypt3_us": {
+              "min_us": 96.882,
+              "median_us": 100.449,
+              "p95_us": 108.4941,
+              "p99_us": 110.81081999999999,
+              "max_us": 111.39
+            },
+            "decode3_us": {
+              "min_us": 10704.538,
+              "median_us": 11190.533500000001,
+              "p95_us": 11707.9741,
+              "p99_us": 11777.25562,
+              "max_us": 11794.576
+            },
+            "check3_us": {
+              "min_us": 1519.7839999999999,
+              "median_us": 1569.6409999999998,
+              "p95_us": 1626.4165,
+              "p99_us": 1629.4713,
+              "max_us": 1630.235
+            }
+          },
+          "block_medians_us": [
+            6235.647999999999
+          ]
+        },
+        {
+          "arm": "lighter",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.709023677272e-05,
+          "max_error": 1.227761093576e-05,
+          "mean_error": 1.3434075367015e-06,
+          "max_error_bits": 16.313610616208393,
+          "mean_error_bits": 19.505671541559078,
+          "median_batch_mean_error_bits": 19.50662504117278,
+          "all3_max_error_bits": 15.8364680898006,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6199.663,
+              "median_us": 6205.7225,
+              "p95_us": 6234.6062999999995,
+              "p99_us": 6244.50206,
+              "max_us": 6246.976
+            },
+            "prepare_us": {
+              "min_us": 10990.62,
+              "median_us": 11145.901000000002,
+              "p95_us": 11858.6548,
+              "p99_us": 12157.11016,
+              "max_us": 12231.724
+            },
+            "squares_us": {
+              "min_us": 263.807,
+              "median_us": 269.6,
+              "p95_us": 306.16375,
+              "p99_us": 310.65355,
+              "max_us": 311.776
+            },
+            "final_us": {
+              "min_us": 21934.985,
+              "median_us": 22112.0065,
+              "p95_us": 23652.37825,
+              "p99_us": 24232.99325,
+              "max_us": 24378.147
+            },
+            "all3_us": {
+              "min_us": 30740.792,
+              "median_us": 31072.934,
+              "p95_us": 33059.5123,
+              "p99_us": 33608.27366,
+              "max_us": 33745.464
+            },
+            "decrypt3_us": {
+              "min_us": 93.896,
+              "median_us": 100.7025,
+              "p95_us": 104.3984,
+              "p99_us": 105.13647999999999,
+              "max_us": 105.321
+            },
+            "decode3_us": {
+              "min_us": 11472.784,
+              "median_us": 11634.359499999999,
+              "p95_us": 12845.901549999999,
+              "p99_us": 13070.97871,
+              "max_us": 13127.248
+            },
+            "check3_us": {
+              "min_us": 1655.192,
+              "median_us": 1738.3974999999998,
+              "p95_us": 1788.23385,
+              "p99_us": 1795.34837,
+              "max_us": 1797.127
+            }
+          },
+          "block_medians_us": [
+            6205.7225
+          ]
+        },
+        {
+          "arm": "lighter",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.50138636308e-05,
+          "max_error": 5.621994321839e-06,
+          "mean_error": 1.386277688564625e-06,
+          "max_error_bits": 17.440486572713503,
+          "mean_error_bits": 19.46035229324309,
+          "median_batch_mean_error_bits": 19.46009365467516,
+          "all3_max_error_bits": 14.801714208630182,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6200.021,
+              "median_us": 6205.4605,
+              "p95_us": 6212.544800000001,
+              "p99_us": 6212.984960000001,
+              "max_us": 6213.095
+            },
+            "prepare_us": {
+              "min_us": 9730.693,
+              "median_us": 9851.0835,
+              "p95_us": 10056.8083,
+              "p99_us": 10057.16726,
+              "max_us": 10057.257
+            },
+            "squares_us": {
+              "min_us": 277.937,
+              "median_us": 284.4895,
+              "p95_us": 321.3883,
+              "p99_us": 323.92566,
+              "max_us": 324.56
+            },
+            "final_us": {
+              "min_us": 20497.369,
+              "median_us": 20721.645,
+              "p95_us": 20992.3068,
+              "p99_us": 21059.58296,
+              "max_us": 21076.402
+            },
+            "all3_us": {
+              "min_us": 29328.159,
+              "median_us": 29565.69,
+              "p95_us": 30052.019050000003,
+              "p99_us": 30145.779010000002,
+              "max_us": 30169.219
+            },
+            "decrypt3_us": {
+              "min_us": 96.864,
+              "median_us": 100.642,
+              "p95_us": 110.5308,
+              "p99_us": 112.08536000000001,
+              "max_us": 112.474
+            },
+            "decode3_us": {
+              "min_us": 11360.94,
+              "median_us": 11475.342999999999,
+              "p95_us": 11831.993349999999,
+              "p99_us": 11894.623469999999,
+              "max_us": 11910.280999999999
+            },
+            "check3_us": {
+              "min_us": 1545.194,
+              "median_us": 1580.4385000000002,
+              "p95_us": 1645.96355,
+              "p99_us": 1646.40231,
+              "max_us": 1646.512
+            }
+          },
+          "block_medians_us": [
+            6205.4605
+          ]
+        }
+      ],
+      "replay_groups": [
+        {
+          "arm": "selected",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6154.7442,
+            "median_us": 6155.1766,
+            "p95_us": 6157.18387,
+            "p99_us": 6157.362294,
+            "max_us": 6157.4069
+          },
+          "max_error": 5.830207046383e-06,
+          "mean_error": 1.384781581731e-06,
+          "max_error_bits": 17.38802145099514,
+          "mean_error_bits": 19.46191012792557,
+          "median_batch_mean_error_bits": 19.46191012792557
+        },
+        {
+          "arm": "twin1",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6266.0529,
+            "median_us": 6266.7881,
+            "p95_us": 6267.7457,
+            "p99_us": 6267.83082,
+            "max_us": 6267.8521
+          },
+          "max_error": 5.522235437174e-06,
+          "mean_error": 1.384691678386e-06,
+          "max_error_bits": 17.466316171654878,
+          "mean_error_bits": 19.462003794191936,
+          "median_batch_mean_error_bits": 19.462003794191936
+        },
+        {
+          "arm": "twin2",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6221.726,
+            "median_us": 6222.5272,
+            "p95_us": 6222.72907,
+            "p99_us": 6222.7470140000005,
+            "max_us": 6222.7515
+          },
+          "max_error": 5.685685963384e-06,
+          "mean_error": 1.388122953445e-06,
+          "max_error_bits": 17.424234152260933,
+          "mean_error_bits": 19.45843320856276,
+          "median_batch_mean_error_bits": 19.45843320856276
+        },
+        {
+          "arm": "lighter",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6190.4747,
+            "median_us": 6191.165,
+            "p95_us": 6192.31268,
+            "p99_us": 6192.414696,
+            "max_us": 6192.4402
+          },
+          "max_error": 5.549795226846e-06,
+          "mean_error": 1.387341778007e-06,
+          "max_error_bits": 17.45913402861169,
+          "mean_error_bits": 19.4592453233394,
+          "median_batch_mean_error_bits": 19.4592453233394
+        }
+      ],
+      "excluded_arms": [],
+      "sources": [
+        "optionsrun.json"
+      ]
+    },
+    {
+      "tag": "repeat",
+      "config": {
+        "tag": "repeat",
+        "arms_file": "choices.json",
+        "select": "control,v7",
+        "reference": "control",
+        "preset": "35_stc_first",
+        "count": 32,
+        "rounds": 3,
+        "offset": 48100,
+        "mode": 1,
+        "slots": 32768,
+        "input": -1,
+        "warm": 5,
+        "timeout": 240,
+        "complex": 1,
+        "host_decode": "fast",
+        "host_threads": "8",
+        "arms": {
+          "control": {
+            "lib": "g11client",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1
+            }
+          },
+          "v7": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7
+            }
+          }
+        }
+      },
+      "commit": "ddca3f3ce0032158dc9067d5a7f5ebb4f73adf4a",
+      "driver_hash": "81a472940a4c28070b94c950894ca151e5cee55af3ce79a1d3fa8f5de5bb33bc",
+      "preset_hash": "1445bc851163c2635242b2ccd4d3022dd388d3a6dbb7d0b6368602f68ae1581d",
+      "lib_hashes": {
+        "control": "5751b8fb41ce2e3f0730544cdf20102c152f44b922d62389dabdad3056a5f37c",
+        "v7": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480"
+      },
+      "job_failures": [],
+      "hashes_checked": 6,
+      "trial_groups": [
+        {
+          "arm": "control",
+          "kind": "computed_box",
+          "blocks": 3,
+          "n": 96,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 2.037041048931e-05,
+          "max_error": 1.382523569509e-05,
+          "mean_error": 1.342787998422323e-06,
+          "max_error_bits": 16.142336398444172,
+          "mean_error_bits": 19.50633702164582,
+          "median_batch_mean_error_bits": 19.506332326047215,
+          "all3_max_error_bits": 15.583165421726289,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6276.634,
+              "median_us": 6288.4259999999995,
+              "p95_us": 6303.915999999999,
+              "p99_us": 6343.59005,
+              "max_us": 6347.505
+            },
+            "prepare_us": {
+              "min_us": 10911.41,
+              "median_us": 11091.505000000001,
+              "p95_us": 12206.607,
+              "p99_us": 18436.64444999999,
+              "max_us": 21281.694
+            },
+            "squares_us": {
+              "min_us": 256.303,
+              "median_us": 266.4935,
+              "p95_us": 339.1535,
+              "p99_us": 381.91919999999993,
+              "max_us": 404.742
+            },
+            "final_us": {
+              "min_us": 21570.008,
+              "median_us": 21906.336000000003,
+              "p95_us": 24687.28125,
+              "p99_us": 30001.36019999999,
+              "max_us": 33258.705
+            },
+            "all3_us": {
+              "min_us": 29728.494,
+              "median_us": 30628.492,
+              "p95_us": 33780.528999999995,
+              "p99_us": 43929.69314999997,
+              "max_us": 54428.64
+            },
+            "decrypt3_us": {
+              "min_us": 91.56,
+              "median_us": 96.834,
+              "p95_us": 111.42175,
+              "p99_us": 130.97719999999967,
+              "max_us": 246.843
+            },
+            "decode3_us": {
+              "min_us": 10362.455,
+              "median_us": 11235.5875,
+              "p95_us": 12765.01175,
+              "p99_us": 15600.09844999997,
+              "max_us": 25571.668
+            },
+            "check3_us": {
+              "min_us": 1584.455,
+              "median_us": 1677.433,
+              "p95_us": 1814.31925,
+              "p99_us": 3417.7192999999784,
+              "max_us": 10655.528
+            }
+          },
+          "block_medians_us": [
+            6288.4259999999995,
+            6289.3814999999995,
+            6287.2375
+          ]
+        },
+        {
+          "arm": "control",
+          "kind": "direct_unit_circle",
+          "blocks": 3,
+          "n": 96,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 4.001978907595e-05,
+          "max_error": 7.875484391818e-06,
+          "mean_error": 1.3879421531547188e-06,
+          "max_error_bits": 16.954199908277335,
+          "mean_error_bits": 19.458621128998725,
+          "median_batch_mean_error_bits": 19.45849481262252,
+          "all3_max_error_bits": 14.608926910888382,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6273.113,
+              "median_us": 6288.735000000001,
+              "p95_us": 6305.07175,
+              "p99_us": 6308.9293,
+              "max_us": 6309.771
+            },
+            "prepare_us": {
+              "min_us": 9667.131,
+              "median_us": 9781.235499999999,
+              "p95_us": 10716.868,
+              "p99_us": 26559.515699999974,
+              "max_us": 34999.823
+            },
+            "squares_us": {
+              "min_us": 271.215,
+              "median_us": 286.0095,
+              "p95_us": 358.562,
+              "p99_us": 552.9589999999997,
+              "max_us": 658.333
+            },
+            "final_us": {
+              "min_us": 20185.449,
+              "median_us": 20654.5405,
+              "p95_us": 21688.17,
+              "p99_us": 39700.73589999997,
+              "max_us": 48227.801
+            },
+            "all3_us": {
+              "min_us": 28219.964,
+              "median_us": 29260.425499999998,
+              "p95_us": 31640.394500000002,
+              "p99_us": 51357.63019999997,
+              "max_us": 60489.756
+            },
+            "decrypt3_us": {
+              "min_us": 91.01400000000001,
+              "median_us": 97.125,
+              "p95_us": 113.39125,
+              "p99_us": 140.68699999999998,
+              "max_us": 145.646
+            },
+            "decode3_us": {
+              "min_us": 10218.439,
+              "median_us": 11178.779,
+              "p95_us": 12127.80825,
+              "p99_us": 14688.699949999995,
+              "max_us": 16598.408
+            },
+            "check3_us": {
+              "min_us": 1505.165,
+              "median_us": 1550.8915,
+              "p95_us": 1643.9855,
+              "p99_us": 3527.884149999999,
+              "max_us": 3913.1499999999996
+            }
+          },
+          "block_medians_us": [
+            6290.0985,
+            6286.5244999999995,
+            6288.905500000001
+          ]
+        },
+        {
+          "arm": "v7",
+          "kind": "computed_box",
+          "blocks": 3,
+          "n": 96,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 2.033404780049e-05,
+          "max_error": 1.303500102104e-05,
+          "mean_error": 1.3415393839366355e-06,
+          "max_error_bits": 16.22724977855611,
+          "mean_error_bits": 19.50767916051326,
+          "median_batch_mean_error_bits": 19.508202869643355,
+          "all3_max_error_bits": 15.585743040345642,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6145.668,
+              "median_us": 6169.5244999999995,
+              "p95_us": 6177.4165,
+              "p99_us": 6221.7007,
+              "max_us": 6222.094
+            },
+            "prepare_us": {
+              "min_us": 10862.069,
+              "median_us": 11146.820500000002,
+              "p95_us": 12325.192749999998,
+              "p99_us": 13561.878249999983,
+              "max_us": 18908.958
+            },
+            "squares_us": {
+              "min_us": 255.707,
+              "median_us": 266.104,
+              "p95_us": 312.87425,
+              "p99_us": 339.02445,
+              "max_us": 346.709
+            },
+            "final_us": {
+              "min_us": 21108.624,
+              "median_us": 21840.304,
+              "p95_us": 23567.904,
+              "p99_us": 26506.97939999999,
+              "max_us": 30012.297
+            },
+            "all3_us": {
+              "min_us": 28619.784,
+              "median_us": 30685.631500000003,
+              "p95_us": 33498.39325,
+              "p99_us": 38404.89825,
+              "max_us": 39538.329
+            },
+            "decrypt3_us": {
+              "min_us": 89.684,
+              "median_us": 97.74449999999999,
+              "p95_us": 121.93975,
+              "p99_us": 142.7911499999998,
+              "max_us": 220.086
+            },
+            "decode3_us": {
+              "min_us": 9285.104,
+              "median_us": 11270.065,
+              "p95_us": 12705.7315,
+              "p99_us": 16268.349899999992,
+              "max_us": 18744.998
+            },
+            "check3_us": {
+              "min_us": 1615.847,
+              "median_us": 1676.0790000000002,
+              "p95_us": 1852.923,
+              "p99_us": 2364.5949999999993,
+              "max_us": 2652.673
+            }
+          },
+          "block_medians_us": [
+            6169.908,
+            6169.592000000001,
+            6168.6675
+          ]
+        },
+        {
+          "arm": "v7",
+          "kind": "direct_unit_circle",
+          "blocks": 3,
+          "n": 96,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.758428475862e-05,
+          "max_error": 7.627346159517e-06,
+          "mean_error": 1.3866042406601145e-06,
+          "max_error_bits": 17.000387392801482,
+          "mean_error_bits": 19.46001249147514,
+          "median_batch_mean_error_bits": 19.46006215605344,
+          "all3_max_error_bits": 14.699510925304294,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6148.635,
+              "median_us": 6169.856,
+              "p95_us": 6181.682000000001,
+              "p99_us": 6194.56035,
+              "max_us": 6224.074
+            },
+            "prepare_us": {
+              "min_us": 9668.836,
+              "median_us": 9856.3155,
+              "p95_us": 10405.39675,
+              "p99_us": 11953.532599999988,
+              "max_us": 15725.861
+            },
+            "squares_us": {
+              "min_us": 265.215,
+              "median_us": 280.757,
+              "p95_us": 331.5165,
+              "p99_us": 346.70634999999993,
+              "max_us": 373.028
+            },
+            "final_us": {
+              "min_us": 20007.795,
+              "median_us": 20587.680500000002,
+              "p95_us": 21755.766,
+              "p99_us": 24224.174849999996,
+              "max_us": 26512.494
+            },
+            "all3_us": {
+              "min_us": 27981.734,
+              "median_us": 29199.9055,
+              "p95_us": 31584.29125,
+              "p99_us": 34951.7532,
+              "max_us": 35393.412
+            },
+            "decrypt3_us": {
+              "min_us": 88.67099999999999,
+              "median_us": 98.202,
+              "p95_us": 113.583,
+              "p99_us": 120.46414999999996,
+              "max_us": 133.121
+            },
+            "decode3_us": {
+              "min_us": 10049.226,
+              "median_us": 11235.7375,
+              "p95_us": 12448.13275,
+              "p99_us": 14873.866599999998,
+              "max_us": 15361.684000000001
+            },
+            "check3_us": {
+              "min_us": 1506.514,
+              "median_us": 1557.3885,
+              "p95_us": 1714.3925000000002,
+              "p99_us": 2645.9682499999976,
+              "max_us": 3512.107
+            }
+          },
+          "block_medians_us": [
+            6169.511,
+            6169.3575,
+            6170.8685000000005
+          ]
+        }
+      ],
+      "replay_groups": [
+        {
+          "arm": "control",
+          "blocks": 3,
+          "batches": 9,
+          "launches_per_batch": 10,
+          "checked_outputs": 9,
+          "matching_final_direct_precision": 9,
+          "timing": {
+            "min_us": 6276.9052,
+            "median_us": 6279.2119,
+            "p95_us": 6283.51602,
+            "p99_us": 6283.918484000001,
+            "max_us": 6284.0191
+          },
+          "max_error": 6.238963260215e-06,
+          "mean_error": 1.3862866990786666e-06,
+          "max_error_bits": 17.29026225555895,
+          "mean_error_bits": 19.460342916058575,
+          "median_batch_mean_error_bits": 19.459385757017408
+        },
+        {
+          "arm": "v7",
+          "blocks": 3,
+          "batches": 9,
+          "launches_per_batch": 10,
+          "checked_outputs": 9,
+          "matching_final_direct_precision": 9,
+          "timing": {
+            "min_us": 6150.78,
+            "median_us": 6159.34,
+            "p95_us": 6162.74336,
+            "p99_us": 6163.464992,
+            "max_us": 6163.6454
+          },
+          "max_error": 6.032587108911e-06,
+          "mean_error": 1.3869633429546667e-06,
+          "max_error_bits": 17.338791726610197,
+          "mean_error_bits": 19.459638911176988,
+          "median_batch_mean_error_bits": 19.459227810301098
+        }
+      ],
+      "excluded_arms": [],
+      "sources": [
+        "repeat.json"
+      ]
+    },
+    {
+      "tag": "screen",
+      "config": {
+        "tag": "screen",
+        "arms_file": "choices.json",
+        "select": null,
+        "reference": "control",
+        "preset": "35_stc_first",
+        "count": 8,
+        "rounds": 1,
+        "offset": 48000,
+        "mode": 1,
+        "slots": 32768,
+        "input": -1,
+        "warm": 5,
+        "timeout": 240,
+        "complex": 1,
+        "host_decode": "fast",
+        "host_threads": "8",
+        "arms": {
+          "control": {
+            "lib": "g11client",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1
+            }
+          },
+          "v0": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 0
+            }
+          },
+          "v1": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 1
+            }
+          },
+          "v2": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 2
+            }
+          },
+          "v4": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 4
+            }
+          },
+          "v3": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 3
+            }
+          },
+          "v7": {
+            "lib": "parallel",
+            "env": {
+              "VR5_TILE": 2,
+              "VR5_HOIST": 64,
+              "VR5_STREAMS": 4,
+              "VR5_PAIR": 1,
+              "VR6_MATRIX": 4,
+              "VR6_ROT": 2,
+              "VR6_MIRROR": 1,
+              "VR6_POST": 0,
+              "VR6_KEYV": 0,
+              "VR6_FLAT": 3,
+              "VR6_POLY": 7,
+              "VR6_FUSE": 1,
+              "VR6_PACK": 3,
+              "VR5_BS": 16,
+              "VR5_GS": 3,
+              "VR5_SCRATCH": 2,
+              "VR6_HOIST": 3,
+              "VR7_ROT": 3,
+              "VR7_NTT": 5,
+              "VR7_JOIN": 2,
+              "VR7_PANEL": 1,
+              "VR7_FOLD": 1,
+              "VR7_NEST": 4,
+              "VR7_ROW": 15,
+              "VR7_HIGH": 0,
+              "VR7_LAYOUT": 1,
+              "VR7_SURGE": 7
+            }
+          }
+        }
+      },
+      "commit": "ddca3f3ce0032158dc9067d5a7f5ebb4f73adf4a",
+      "driver_hash": "81a472940a4c28070b94c950894ca151e5cee55af3ce79a1d3fa8f5de5bb33bc",
+      "preset_hash": "1445bc851163c2635242b2ccd4d3022dd388d3a6dbb7d0b6368602f68ae1581d",
+      "lib_hashes": {
+        "control": "5751b8fb41ce2e3f0730544cdf20102c152f44b922d62389dabdad3056a5f37c",
+        "v0": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "v1": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "v2": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "v4": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "v3": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480",
+        "v7": "a1d96e5af0e1b9219c79d4f6eb6619bb509ecf5df8b003d706547f7347947480"
+      },
+      "job_failures": [],
+      "hashes_checked": 7,
+      "trial_groups": [
+        {
+          "arm": "control",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.67324308609e-05,
+          "max_error": 1.153424230439e-05,
+          "mean_error": 1.34284885283825e-06,
+          "max_error_bits": 16.40371723934547,
+          "mean_error_bits": 19.506271640978998,
+          "median_batch_mean_error_bits": 19.50670596316893,
+          "all3_max_error_bits": 15.866993421397177,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6285.059,
+              "median_us": 6289.9995,
+              "p95_us": 6305.27145,
+              "p99_us": 6306.09829,
+              "max_us": 6306.305
+            },
+            "prepare_us": {
+              "min_us": 11017.013,
+              "median_us": 16595.772,
+              "p95_us": 48441.504649999995,
+              "p99_us": 48998.02173,
+              "max_us": 49137.151
+            },
+            "squares_us": {
+              "min_us": 261.14,
+              "median_us": 299.67999999999995,
+              "p95_us": 469.57445,
+              "p99_us": 470.26689,
+              "max_us": 470.44
+            },
+            "final_us": {
+              "min_us": 21617.762,
+              "median_us": 27872.5595,
+              "p95_us": 65350.312999999995,
+              "p99_us": 66292.317,
+              "max_us": 66527.818
+            },
+            "all3_us": {
+              "min_us": 30006.085,
+              "median_us": 37254.941,
+              "p95_us": 88573.8461,
+              "p99_us": 93630.62202000001,
+              "max_us": 94894.816
+            },
+            "decrypt3_us": {
+              "min_us": 87.497,
+              "median_us": 105.20349999999999,
+              "p95_us": 269.13599999999997,
+              "p99_us": 275.05519999999996,
+              "max_us": 276.53499999999997
+            },
+            "decode3_us": {
+              "min_us": 10689.897,
+              "median_us": 12079.847,
+              "p95_us": 27958.610699999997,
+              "p99_us": 28646.446939999998,
+              "max_us": 28818.406
+            },
+            "check3_us": {
+              "min_us": 1653.646,
+              "median_us": 2131.1425,
+              "p95_us": 11626.7403,
+              "p99_us": 11805.62166,
+              "max_us": 11850.342
+            }
+          },
+          "block_medians_us": [
+            6289.9995
+          ]
+        },
+        {
+          "arm": "control",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.481895060072e-05,
+          "max_error": 6.26545984152e-06,
+          "mean_error": 1.3862848496205e-06,
+          "max_error_bits": 17.28414817203003,
+          "mean_error_bits": 19.460344840772926,
+          "median_batch_mean_error_bits": 19.460337877747858,
+          "all3_max_error_bits": 14.80976775180252,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6285.26,
+              "median_us": 6295.438,
+              "p95_us": 6308.39095,
+              "p99_us": 6311.83019,
+              "max_us": 6312.69
+            },
+            "prepare_us": {
+              "min_us": 9760.907,
+              "median_us": 11388.8665,
+              "p95_us": 36640.2517,
+              "p99_us": 37152.85834,
+              "max_us": 37281.01
+            },
+            "squares_us": {
+              "min_us": 265.977,
+              "median_us": 289.06550000000004,
+              "p95_us": 512.0011499999999,
+              "p99_us": 516.97703,
+              "max_us": 518.221
+            },
+            "final_us": {
+              "min_us": 20491.072,
+              "median_us": 25834.548,
+              "p95_us": 50300.91215,
+              "p99_us": 50805.55923,
+              "max_us": 50931.721
+            },
+            "all3_us": {
+              "min_us": 28891.08,
+              "median_us": 42614.3495,
+              "p95_us": 64286.9432,
+              "p99_us": 64572.82544,
+              "max_us": 64644.296
+            },
+            "decrypt3_us": {
+              "min_us": 92.795,
+              "median_us": 117.50049999999999,
+              "p95_us": 257.1925,
+              "p99_us": 265.09689999999995,
+              "max_us": 267.073
+            },
+            "decode3_us": {
+              "min_us": 10843.729,
+              "median_us": 13359.1275,
+              "p95_us": 28187.86565,
+              "p99_us": 28570.709929999997,
+              "max_us": 28666.421
+            },
+            "check3_us": {
+              "min_us": 1558.771,
+              "median_us": 2845.6675,
+              "p95_us": 8590.66455,
+              "p99_us": 9154.46891,
+              "max_us": 9295.42
+            }
+          },
+          "block_medians_us": [
+            6295.438
+          ]
+        },
+        {
+          "arm": "v0",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.495489916003e-05,
+          "max_error": 1.307140727907e-05,
+          "mean_error": 1.340121338732375e-06,
+          "max_error_bits": 16.223226003139658,
+          "mean_error_bits": 19.509204936654392,
+          "median_batch_mean_error_bits": 19.509440254028483,
+          "all3_max_error_bits": 16.029022291951136,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6244.559,
+              "median_us": 6253.078,
+              "p95_us": 6260.33795,
+              "p99_us": 6261.1619900000005,
+              "max_us": 6261.368
+            },
+            "prepare_us": {
+              "min_us": 10867.496,
+              "median_us": 11579.351,
+              "p95_us": 40493.76904999998,
+              "p99_us": 50008.38660999999,
+              "max_us": 52387.041
+            },
+            "squares_us": {
+              "min_us": 259.074,
+              "median_us": 297.41700000000003,
+              "p95_us": 560.3524999999998,
+              "p99_us": 644.7584999999999,
+              "max_us": 665.86
+            },
+            "final_us": {
+              "min_us": 21535.995,
+              "median_us": 22867.5325,
+              "p95_us": 54002.422449999984,
+              "p99_us": 64399.86769,
+              "max_us": 66999.229
+            },
+            "all3_us": {
+              "min_us": 30406.332,
+              "median_us": 31876.413,
+              "p95_us": 66378.68614999998,
+              "p99_us": 78240.23402999999,
+              "max_us": 81205.621
+            },
+            "decrypt3_us": {
+              "min_us": 88.38900000000001,
+              "median_us": 99.5925,
+              "p95_us": 142.4508,
+              "p99_us": 156.06216,
+              "max_us": 159.465
+            },
+            "decode3_us": {
+              "min_us": 10666.237000000001,
+              "median_us": 11373.0725,
+              "p95_us": 15128.373949999997,
+              "p99_us": 16319.186789999998,
+              "max_us": 16616.89
+            },
+            "check3_us": {
+              "min_us": 1650.937,
+              "median_us": 1824.592,
+              "p95_us": 4103.769549999999,
+              "p99_us": 4902.370709999999,
+              "max_us": 5102.021000000001
+            }
+          },
+          "block_medians_us": [
+            6253.078
+          ]
+        },
+        {
+          "arm": "v0",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.778146618117e-05,
+          "max_error": 6.878351072054e-06,
+          "mean_error": 1.386358449805125e-06,
+          "max_error_bits": 17.14950581621239,
+          "mean_error_bits": 19.460268247709973,
+          "median_batch_mean_error_bits": 19.46039234873626,
+          "all3_max_error_bits": 14.691961785117641,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6251.212,
+              "median_us": 6255.8035,
+              "p95_us": 6270.2065,
+              "p99_us": 6273.2389,
+              "max_us": 6273.997
+            },
+            "prepare_us": {
+              "min_us": 9610.752,
+              "median_us": 9984.681,
+              "p95_us": 17825.588249999993,
+              "p99_us": 20654.082449999994,
+              "max_us": 21361.206
+            },
+            "squares_us": {
+              "min_us": 280.458,
+              "median_us": 304.649,
+              "p95_us": 359.44915,
+              "p99_us": 372.97623,
+              "max_us": 376.358
+            },
+            "final_us": {
+              "min_us": 20117.11,
+              "median_us": 20901.751,
+              "p95_us": 29395.986199999992,
+              "p99_us": 32477.214839999993,
+              "max_us": 33247.522
+            },
+            "all3_us": {
+              "min_us": 28814.081,
+              "median_us": 30282.0755,
+              "p95_us": 40668.25839999999,
+              "p99_us": 43261.49967999999,
+              "max_us": 43909.81
+            },
+            "decrypt3_us": {
+              "min_us": 90.75,
+              "median_us": 96.9885,
+              "p95_us": 135.77149999999997,
+              "p99_us": 142.98149999999998,
+              "max_us": 144.784
+            },
+            "decode3_us": {
+              "min_us": 10726.927,
+              "median_us": 11360.896,
+              "p95_us": 14915.079199999996,
+              "p99_us": 15715.66304,
+              "max_us": 15915.809
+            },
+            "check3_us": {
+              "min_us": 1543.784,
+              "median_us": 1666.9185,
+              "p95_us": 3388.1566499999994,
+              "p99_us": 3672.3793299999998,
+              "max_us": 3743.435
+            }
+          },
+          "block_medians_us": [
+            6255.8035
+          ]
+        },
+        {
+          "arm": "v1",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.448895595617e-05,
+          "max_error": 1.112139142072e-05,
+          "mean_error": 1.339763717021625e-06,
+          "max_error_bits": 16.45630317646599,
+          "mean_error_bits": 19.50958998232683,
+          "median_batch_mean_error_bits": 19.509813907858565,
+          "all3_max_error_bits": 16.074686833380674,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6196.531,
+              "median_us": 6205.848,
+              "p95_us": 6212.63545,
+              "p99_us": 6213.44549,
+              "max_us": 6213.648
+            },
+            "prepare_us": {
+              "min_us": 11014.025,
+              "median_us": 11122.07,
+              "p95_us": 18489.000749999992,
+              "p99_us": 21636.165749999993,
+              "max_us": 22422.957
+            },
+            "squares_us": {
+              "min_us": 266.659,
+              "median_us": 271.05949999999996,
+              "p95_us": 356.28039999999993,
+              "p99_us": 388.26087999999993,
+              "max_us": 396.256
+            },
+            "final_us": {
+              "min_us": 21391.318,
+              "median_us": 22171.172,
+              "p95_us": 34115.50315,
+              "p99_us": 34484.58543,
+              "max_us": 34576.856
+            },
+            "all3_us": {
+              "min_us": 30448.557,
+              "median_us": 31538.290500000003,
+              "p95_us": 56748.79174999999,
+              "p99_us": 61869.099949999996,
+              "max_us": 63149.177
+            },
+            "decrypt3_us": {
+              "min_us": 96.753,
+              "median_us": 99.976,
+              "p95_us": 257.45549999999986,
+              "p99_us": 317.4342999999999,
+              "max_us": 332.429
+            },
+            "decode3_us": {
+              "min_us": 11105.812,
+              "median_us": 12178.9945,
+              "p95_us": 25662.71559999999,
+              "p99_us": 31136.733519999994,
+              "max_us": 32505.238
+            },
+            "check3_us": {
+              "min_us": 1663.914,
+              "median_us": 1700.935,
+              "p95_us": 9197.276099999995,
+              "p99_us": 11974.331219999996,
+              "max_us": 12668.595
+            }
+          },
+          "block_medians_us": [
+            6205.848
+          ]
+        },
+        {
+          "arm": "v1",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.558076090465e-05,
+          "max_error": 6.633379541891e-06,
+          "mean_error": 1.38940188935025e-06,
+          "max_error_bits": 17.201824494445606,
+          "mean_error_bits": 19.457104605059317,
+          "median_batch_mean_error_bits": 19.456370283892483,
+          "all3_max_error_bits": 14.778543111059756,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6204.044,
+              "median_us": 6208.104,
+              "p95_us": 6234.8375,
+              "p99_us": 6241.0842999999995,
+              "max_us": 6242.646
+            },
+            "prepare_us": {
+              "min_us": 9785.178,
+              "median_us": 9938.896499999999,
+              "p95_us": 29754.591799999984,
+              "p99_us": 36880.02395999999,
+              "max_us": 38661.382
+            },
+            "squares_us": {
+              "min_us": 284.008,
+              "median_us": 291.5595,
+              "p95_us": 433.5110999999999,
+              "p99_us": 491.40221999999994,
+              "max_us": 505.875
+            },
+            "final_us": {
+              "min_us": 20394.252,
+              "median_us": 20857.455,
+              "p95_us": 42566.198199999984,
+              "p99_us": 50429.47403999999,
+              "max_us": 52395.293
+            },
+            "all3_us": {
+              "min_us": 28817.048,
+              "median_us": 29713.6495,
+              "p95_us": 54136.181649999984,
+              "p99_us": 62860.73552999999,
+              "max_us": 65041.874
+            },
+            "decrypt3_us": {
+              "min_us": 95.362,
+              "median_us": 102.243,
+              "p95_us": 133.45624999999998,
+              "p99_us": 142.03125,
+              "max_us": 144.175
+            },
+            "decode3_us": {
+              "min_us": 10731.971,
+              "median_us": 11732.388500000001,
+              "p95_us": 14405.580299999998,
+              "p99_us": 15102.91526,
+              "max_us": 15277.249
+            },
+            "check3_us": {
+              "min_us": 1538.483,
+              "median_us": 1606.6675,
+              "p95_us": 3332.764149999999,
+              "p99_us": 4025.52643,
+              "max_us": 4198.717000000001
+            }
+          },
+          "block_medians_us": [
+            6208.104
+          ]
+        },
+        {
+          "arm": "v2",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.662386844198e-05,
+          "max_error": 1.09629248009e-05,
+          "mean_error": 1.34362239271425e-06,
+          "max_error_bits": 16.477007727887408,
+          "mean_error_bits": 19.50544082458688,
+          "median_batch_mean_error_bits": 19.504009054523646,
+          "all3_max_error_bits": 15.87638433224122,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6216.092,
+              "median_us": 6229.6435,
+              "p95_us": 6269.6235,
+              "p99_us": 6284.9703,
+              "max_us": 6288.807
+            },
+            "prepare_us": {
+              "min_us": 10941.772,
+              "median_us": 10980.444,
+              "p95_us": 11281.220299999999,
+              "p99_us": 11397.17446,
+              "max_us": 11426.163
+            },
+            "squares_us": {
+              "min_us": 293.62,
+              "median_us": 303.7155,
+              "p95_us": 331.54645,
+              "p99_us": 338.90849000000003,
+              "max_us": 340.749
+            },
+            "final_us": {
+              "min_us": 21582.264,
+              "median_us": 21855.425499999998,
+              "p95_us": 22286.34625,
+              "p99_us": 22431.16365,
+              "max_us": 22467.368
+            },
+            "all3_us": {
+              "min_us": 30066.162,
+              "median_us": 30928.998,
+              "p95_us": 31460.451549999998,
+              "p99_us": 31542.43191,
+              "max_us": 31562.927
+            },
+            "decrypt3_us": {
+              "min_us": 93.261,
+              "median_us": 96.316,
+              "p95_us": 106.76435,
+              "p99_us": 109.15527,
+              "max_us": 109.753
+            },
+            "decode3_us": {
+              "min_us": 10759.414,
+              "median_us": 11622.382999999998,
+              "p95_us": 11916.77485,
+              "p99_us": 12002.51337,
+              "max_us": 12023.948
+            },
+            "check3_us": {
+              "min_us": 1647.335,
+              "median_us": 1689.0555,
+              "p95_us": 1722.65515,
+              "p99_us": 1725.57023,
+              "max_us": 1726.299
+            }
+          },
+          "block_medians_us": [
+            6229.6435
+          ]
+        },
+        {
+          "arm": "v2",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.436044693329e-05,
+          "max_error": 7.31854725639e-06,
+          "mean_error": 1.38752761917725e-06,
+          "max_error_bits": 17.060011269722573,
+          "mean_error_bits": 19.45905208027334,
+          "median_batch_mean_error_bits": 19.45965422438306,
+          "all3_max_error_bits": 14.8288916724119,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6216.315,
+              "median_us": 6224.455,
+              "p95_us": 6239.2724,
+              "p99_us": 6240.385679999999,
+              "max_us": 6240.664
+            },
+            "prepare_us": {
+              "min_us": 9685.315,
+              "median_us": 9742.4775,
+              "p95_us": 9778.5488,
+              "p99_us": 9784.364959999999,
+              "max_us": 9785.819
+            },
+            "squares_us": {
+              "min_us": 319.502,
+              "median_us": 332.17049999999995,
+              "p95_us": 351.56665,
+              "p99_us": 351.69013,
+              "max_us": 351.721
+            },
+            "final_us": {
+              "min_us": 20580.875,
+              "median_us": 20815.8105,
+              "p95_us": 20891.5365,
+              "p99_us": 20912.4777,
+              "max_us": 20917.713
+            },
+            "all3_us": {
+              "min_us": 29265.08,
+              "median_us": 29657.181,
+              "p95_us": 31639.7854,
+              "p99_us": 32382.943479999998,
+              "max_us": 32568.733
+            },
+            "decrypt3_us": {
+              "min_us": 93.388,
+              "median_us": 95.747,
+              "p95_us": 113.8424,
+              "p99_us": 120.10768,
+              "max_us": 121.674
+            },
+            "decode3_us": {
+              "min_us": 11224.981,
+              "median_us": 11650.172,
+              "p95_us": 13550.6397,
+              "p99_us": 14233.822339999999,
+              "max_us": 14404.618
+            },
+            "check3_us": {
+              "min_us": 1520.633,
+              "median_us": 1603.729,
+              "p95_us": 1682.97025,
+              "p99_us": 1700.57805,
+              "max_us": 1704.98
+            }
+          },
+          "block_medians_us": [
+            6224.455
+          ]
+        },
+        {
+          "arm": "v4",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.683373779989e-05,
+          "max_error": 1.216566458341e-05,
+          "mean_error": 1.3455285163956251e-06,
+          "max_error_bits": 16.326825340761285,
+          "mean_error_bits": 19.503395602332024,
+          "median_batch_mean_error_bits": 19.50313490178645,
+          "all3_max_error_bits": 15.858284923042925,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6237.883,
+              "median_us": 6243.2755,
+              "p95_us": 6275.3358,
+              "p99_us": 6284.83676,
+              "max_us": 6287.212
+            },
+            "prepare_us": {
+              "min_us": 11030.232,
+              "median_us": 11055.6905,
+              "p95_us": 11896.92635,
+              "p99_us": 12142.91727,
+              "max_us": 12204.415
+            },
+            "squares_us": {
+              "min_us": 259.323,
+              "median_us": 266.448,
+              "p95_us": 286.09094999999996,
+              "p99_us": 287.87259,
+              "max_us": 288.318
+            },
+            "final_us": {
+              "min_us": 21476.132,
+              "median_us": 21903.707,
+              "p95_us": 23624.7213,
+              "p99_us": 24292.36506,
+              "max_us": 24459.276
+            },
+            "all3_us": {
+              "min_us": 30040.302,
+              "median_us": 30584.372499999998,
+              "p95_us": 32365.276749999997,
+              "p99_us": 33039.76735,
+              "max_us": 33208.39
+            },
+            "decrypt3_us": {
+              "min_us": 95.337,
+              "median_us": 99.2295,
+              "p95_us": 107.33729999999998,
+              "p99_us": 109.97545999999998,
+              "max_us": 110.63499999999999
+            },
+            "decode3_us": {
+              "min_us": 10640.428,
+              "median_us": 11120.0975,
+              "p95_us": 12223.57465,
+              "p99_us": 12557.14453,
+              "max_us": 12640.537
+            },
+            "check3_us": {
+              "min_us": 1650.1399999999999,
+              "median_us": 1680.0675,
+              "p95_us": 1710.9064,
+              "p99_us": 1711.05648,
+              "max_us": 1711.094
+            }
+          },
+          "block_medians_us": [
+            6243.2755
+          ]
+        },
+        {
+          "arm": "v4",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.417287970452e-05,
+          "max_error": 7.068939754581e-06,
+          "mean_error": 1.38977025329875e-06,
+          "max_error_bits": 17.110074722820315,
+          "mean_error_bits": 19.456722162506228,
+          "median_batch_mean_error_bits": 19.4561825498502,
+          "all3_max_error_bits": 14.8367886474956,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6239.165,
+              "median_us": 6243.484,
+              "p95_us": 6257.3994,
+              "p99_us": 6258.56868,
+              "max_us": 6258.861
+            },
+            "prepare_us": {
+              "min_us": 9795.49,
+              "median_us": 9852.3865,
+              "p95_us": 9883.091199999999,
+              "p99_us": 9889.04624,
+              "max_us": 9890.535
+            },
+            "squares_us": {
+              "min_us": 270.08,
+              "median_us": 276.8265,
+              "p95_us": 283.5173,
+              "p99_us": 285.49465999999995,
+              "max_us": 285.989
+            },
+            "final_us": {
+              "min_us": 20393.335,
+              "median_us": 20524.6825,
+              "p95_us": 21109.576849999998,
+              "p99_us": 21251.65137,
+              "max_us": 21287.17
+            },
+            "all3_us": {
+              "min_us": 28809.766,
+              "median_us": 29174.1765,
+              "p95_us": 29946.4883,
+              "p99_us": 30081.51046,
+              "max_us": 30115.266
+            },
+            "decrypt3_us": {
+              "min_us": 97.022,
+              "median_us": 99.238,
+              "p95_us": 122.80734999999999,
+              "p99_us": 130.50147,
+              "max_us": 132.425
+            },
+            "decode3_us": {
+              "min_us": 10738.938,
+              "median_us": 11085.391500000002,
+              "p95_us": 11429.03925,
+              "p99_us": 11505.71585,
+              "max_us": 11524.885
+            },
+            "check3_us": {
+              "min_us": 1549.641,
+              "median_us": 1608.9915,
+              "p95_us": 2165.6546,
+              "p99_us": 2387.0741199999998,
+              "max_us": 2442.429
+            }
+          },
+          "block_medians_us": [
+            6243.484
+          ]
+        },
+        {
+          "arm": "v3",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.750616155312e-05,
+          "max_error": 1.296481836886e-05,
+          "mean_error": 1.34320166644675e-06,
+          "max_error_bits": 16.23503847959774,
+          "mean_error_bits": 19.50589264405201,
+          "median_batch_mean_error_bits": 19.506645785963002,
+          "all3_max_error_bits": 15.801777685087977,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6164.633,
+              "median_us": 6181.779,
+              "p95_us": 6184.34955,
+              "p99_us": 6184.60351,
+              "max_us": 6184.667
+            },
+            "prepare_us": {
+              "min_us": 11044.676,
+              "median_us": 11089.117,
+              "p95_us": 11131.7961,
+              "p99_us": 11141.33682,
+              "max_us": 11143.722
+            },
+            "squares_us": {
+              "min_us": 286.892,
+              "median_us": 298.461,
+              "p95_us": 336.67774999999995,
+              "p99_us": 350.18354999999997,
+              "max_us": 353.56
+            },
+            "final_us": {
+              "min_us": 21595.203,
+              "median_us": 21863.4575,
+              "p95_us": 21951.7507,
+              "p99_us": 21957.84854,
+              "max_us": 21959.373
+            },
+            "all3_us": {
+              "min_us": 30149.129,
+              "median_us": 30465.606,
+              "p95_us": 30879.7867,
+              "p99_us": 30951.488540000002,
+              "max_us": 30969.414
+            },
+            "decrypt3_us": {
+              "min_us": 97.982,
+              "median_us": 100.50550000000001,
+              "p95_us": 110.95139999999999,
+              "p99_us": 114.42787999999999,
+              "max_us": 115.297
+            },
+            "decode3_us": {
+              "min_us": 10837.814,
+              "median_us": 11088.4355,
+              "p95_us": 11523.53915,
+              "p99_us": 11594.60063,
+              "max_us": 11612.366
+            },
+            "check3_us": {
+              "min_us": 1618.504,
+              "median_us": 1659.4855,
+              "p95_us": 1695.7903,
+              "p99_us": 1698.0700599999998,
+              "max_us": 1698.6399999999999
+            }
+          },
+          "block_medians_us": [
+            6181.779
+          ]
+        },
+        {
+          "arm": "v3",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.568191848978e-05,
+          "max_error": 5.979491077399e-06,
+          "mean_error": 1.38770087080375e-06,
+          "max_error_bits": 17.351545869408653,
+          "mean_error_bits": 19.458871951492156,
+          "median_batch_mean_error_bits": 19.458445258431915,
+          "all3_max_error_bits": 14.774447288514832,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6158.296,
+              "median_us": 6185.119500000001,
+              "p95_us": 6192.3004,
+              "p99_us": 6193.29608,
+              "max_us": 6193.545
+            },
+            "prepare_us": {
+              "min_us": 9746.235,
+              "median_us": 9828.4935,
+              "p95_us": 9866.46915,
+              "p99_us": 9873.60103,
+              "max_us": 9875.384
+            },
+            "squares_us": {
+              "min_us": 312.709,
+              "median_us": 321.3415,
+              "p95_us": 326.03575,
+              "p99_us": 326.09035,
+              "max_us": 326.104
+            },
+            "final_us": {
+              "min_us": 20264.459,
+              "median_us": 20462.231,
+              "p95_us": 20853.17135,
+              "p99_us": 20969.27587,
+              "max_us": 20998.302
+            },
+            "all3_us": {
+              "min_us": 28634.285,
+              "median_us": 29026.4075,
+              "p95_us": 29534.72985,
+              "p99_us": 29556.49957,
+              "max_us": 29561.942
+            },
+            "decrypt3_us": {
+              "min_us": 99.247,
+              "median_us": 101.75399999999999,
+              "p95_us": 131.93284999999997,
+              "p99_us": 137.25536999999997,
+              "max_us": 138.58599999999998
+            },
+            "decode3_us": {
+              "min_us": 10641.389,
+              "median_us": 11051.1175,
+              "p95_us": 11446.4781,
+              "p99_us": 11448.01082,
+              "max_us": 11448.394
+            },
+            "check3_us": {
+              "min_us": 1538.333,
+              "median_us": 1564.0684999999999,
+              "p95_us": 1607.3483999999999,
+              "p99_us": 1608.70248,
+              "max_us": 1609.041
+            }
+          },
+          "block_medians_us": [
+            6185.119500000001
+          ]
+        },
+        {
+          "arm": "v7",
+          "kind": "computed_box",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 1.510138685241e-05,
+          "max_error": 1.028204613221e-05,
+          "mean_error": 1.3437996974665e-06,
+          "max_error_bits": 16.569513084316142,
+          "mean_error_bits": 19.505250458742896,
+          "median_batch_mean_error_bits": 19.505322258910827,
+          "all3_max_error_bits": 16.01495942732232,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6152.122,
+              "median_us": 6169.646000000001,
+              "p95_us": 6182.30855,
+              "p99_us": 6183.86731,
+              "max_us": 6184.257
+            },
+            "prepare_us": {
+              "min_us": 10929.829,
+              "median_us": 11026.959,
+              "p95_us": 34355.47214999999,
+              "p99_us": 42862.21682999999,
+              "max_us": 44988.903
+            },
+            "squares_us": {
+              "min_us": 261.028,
+              "median_us": 276.2405,
+              "p95_us": 423.1524999999999,
+              "p99_us": 483.6184999999999,
+              "max_us": 498.735
+            },
+            "final_us": {
+              "min_us": 21572.132,
+              "median_us": 21951.411500000002,
+              "p95_us": 47076.46084999998,
+              "p99_us": 56341.51216999999,
+              "max_us": 58657.775
+            },
+            "all3_us": {
+              "min_us": 30466.606,
+              "median_us": 31897.702,
+              "p95_us": 62967.49609999999,
+              "p99_us": 70102.02881999999,
+              "max_us": 71885.662
+            },
+            "decrypt3_us": {
+              "min_us": 91.143,
+              "median_us": 98.0215,
+              "p95_us": 128.68994999999998,
+              "p99_us": 134.68279,
+              "max_us": 136.181
+            },
+            "decode3_us": {
+              "min_us": 11187.15,
+              "median_us": 11923.073,
+              "p95_us": 20712.510899999997,
+              "p99_us": 22950.03738,
+              "max_us": 23509.419
+            },
+            "check3_us": {
+              "min_us": 1639.309,
+              "median_us": 1791.776,
+              "p95_us": 5078.828799999999,
+              "p99_us": 5305.06656,
+              "max_us": 5361.626
+            }
+          },
+          "block_medians_us": [
+            6169.646000000001
+          ]
+        },
+        {
+          "arm": "v7",
+          "kind": "direct_unit_circle",
+          "blocks": 1,
+          "n": 8,
+          "slots_per_refresh": 32768,
+          "all3_max_error": 3.311668310152e-05,
+          "max_error": 6.91106182664e-06,
+          "mean_error": 1.3900235350943749e-06,
+          "max_error_bits": 17.142661183697527,
+          "mean_error_bits": 19.456459259269998,
+          "median_batch_mean_error_bits": 19.457142293042665,
+          "all3_max_error_bits": 14.882082291714964,
+          "timings": {
+            "refresh_us": {
+              "min_us": 6153.57,
+              "median_us": 6169.067,
+              "p95_us": 6176.61095,
+              "p99_us": 6177.56379,
+              "max_us": 6177.802
+            },
+            "prepare_us": {
+              "min_us": 9726.152,
+              "median_us": 9822.666,
+              "p95_us": 37049.29689999999,
+              "p99_us": 44398.02737999999,
+              "max_us": 46235.21
+            },
+            "squares_us": {
+              "min_us": 267.761,
+              "median_us": 277.247,
+              "p95_us": 530.6306999999998,
+              "p99_us": 604.8301399999999,
+              "max_us": 623.38
+            },
+            "final_us": {
+              "min_us": 20155.923,
+              "median_us": 20714.807999999997,
+              "p95_us": 52298.08389999999,
+              "p99_us": 59072.702379999995,
+              "max_us": 60766.357
+            },
+            "all3_us": {
+              "min_us": 28540.907,
+              "median_us": 29553.7805,
+              "p95_us": 64945.14784999999,
+              "p99_us": 72734.70556999999,
+              "max_us": 74682.095
+            },
+            "decrypt3_us": {
+              "min_us": 90.991,
+              "median_us": 97.5385,
+              "p95_us": 144.02585,
+              "p99_us": 153.42516999999998,
+              "max_us": 155.775
+            },
+            "decode3_us": {
+              "min_us": 10726.688,
+              "median_us": 11467.207999999999,
+              "p95_us": 17343.67515,
+              "p99_us": 17606.53663,
+              "max_us": 17672.252
+            },
+            "check3_us": {
+              "min_us": 1538.859,
+              "median_us": 1633.344,
+              "p95_us": 3973.580349999999,
+              "p99_us": 4593.79127,
+              "max_us": 4748.844
+            }
+          },
+          "block_medians_us": [
+            6169.067
+          ]
+        }
+      ],
+      "replay_groups": [
+        {
+          "arm": "control",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6276.8435,
+            "median_us": 6280.4833,
+            "p95_us": 6283.67281,
+            "p99_us": 6283.956322,
+            "max_us": 6284.0272
+          },
+          "max_error": 5.502424578885e-06,
+          "mean_error": 1.386587054405e-06,
+          "max_error_bits": 17.471501103930525,
+          "mean_error_bits": 19.460030373058046,
+          "median_batch_mean_error_bits": 19.460030373058046
+        },
+        {
+          "arm": "v0",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6243.5685,
+            "median_us": 6246.5792,
+            "p95_us": 6250.48673,
+            "p99_us": 6250.834066,
+            "max_us": 6250.9209
+          },
+          "max_error": 6.878351072054e-06,
+          "mean_error": 1.385654305292e-06,
+          "max_error_bits": 17.14950581621239,
+          "mean_error_bits": 19.461001192258756,
+          "median_batch_mean_error_bits": 19.461001192258756
+        },
+        {
+          "arm": "v1",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6193.4344,
+            "median_us": 6194.3358,
+            "p95_us": 6201.25176,
+            "p99_us": 6201.866512,
+            "max_us": 6202.0202
+          },
+          "max_error": 5.968617284333e-06,
+          "mean_error": 1.390619693938e-06,
+          "max_error_bits": 17.354171820092752,
+          "mean_error_bits": 19.455840643108473,
+          "median_batch_mean_error_bits": 19.455840643108473
+        },
+        {
+          "arm": "v2",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6211.2753,
+            "median_us": 6214.3592,
+            "p95_us": 6217.22678,
+            "p99_us": 6217.481676,
+            "max_us": 6217.5454
+          },
+          "max_error": 5.644493261666e-06,
+          "mean_error": 1.3860046133e-06,
+          "max_error_bits": 17.434724501469674,
+          "mean_error_bits": 19.460636509847635,
+          "median_batch_mean_error_bits": 19.460636509847635
+        },
+        {
+          "arm": "v4",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6231.4775,
+            "median_us": 6232.3218,
+            "p95_us": 6237.79047,
+            "p99_us": 6238.276574,
+            "max_us": 6238.3981
+          },
+          "max_error": 5.48039335249e-06,
+          "mean_error": 1.394781780665e-06,
+          "max_error_bits": 17.47728912370761,
+          "mean_error_bits": 19.45152914517573,
+          "median_batch_mean_error_bits": 19.45152914517573
+        },
+        {
+          "arm": "v3",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6160.798,
+            "median_us": 6168.9219,
+            "p95_us": 6171.5751,
+            "p99_us": 6171.810939999999,
+            "max_us": 6171.8699
+          },
+          "max_error": 5.305846292369e-06,
+          "mean_error": 1.3835570630539998e-06,
+          "max_error_bits": 17.523985687283574,
+          "mean_error_bits": 19.463186422024435,
+          "median_batch_mean_error_bits": 19.463186422024435
+        },
+        {
+          "arm": "v7",
+          "blocks": 1,
+          "batches": 3,
+          "launches_per_batch": 10,
+          "checked_outputs": 3,
+          "matching_final_direct_precision": 3,
+          "timing": {
+            "min_us": 6156.4848,
+            "median_us": 6157.4089,
+            "p95_us": 6159.1293399999995,
+            "p99_us": 6159.282268,
+            "max_us": 6159.3205
+          },
+          "max_error": 5.536805441646e-06,
+          "mean_error": 1.3896873413239998e-06,
+          "max_error_bits": 17.46251474156892,
+          "mean_error_bits": 19.456808234475858,
+          "median_batch_mean_error_bits": 19.456808234475858
+        }
+      ],
+      "excluded_arms": [],
+      "sources": [
+        "screen.json"
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Packed selection with BGV
 
+The [opt-in CPU selector](../../performance/cpu/README.md) provides a separate, faster build for synthetic tests and a stock SEAL comparison.
+
 Imagine two columns of unsigned 16-bit values and a column of flags. Each flag chooses the corresponding value from the left column when it is 1 and the right column when it is 0. The owner encrypts all three columns. A local worker evaluates the choices in batches of 4,096. **One selection is one output value.** A request contains 4,096 selections.
 
 The owner also replays the computation locally, compares the entire worker reply with that replay, and decrypts its own verified ciphertext. A separate plaintext reference checks every result. The replay has a cost, and we include it in the request latency.
