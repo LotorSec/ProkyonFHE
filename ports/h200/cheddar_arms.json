@@ -1,0 +1,261 @@
+{
+  "stock": {
+    "lib": "stock"
+  },
+  "tuned": {
+    "lib": "tuned"
+  },
+  "tile2": {
+    "lib": "tuned",
+    "env": {
+      "VR5_TILE": 2
+    }
+  },
+  "tile4": {
+    "lib": "tuned",
+    "env": {
+      "VR5_TILE": 4
+    }
+  },
+  "tile6": {
+    "lib": "tuned",
+    "env": {
+      "VR5_TILE": 6
+    }
+  },
+  "pair": {
+    "lib": "tuned",
+    "env": {
+      "VR5_PAIR": 1
+    }
+  },
+  "real": {
+    "lib": "real",
+    "env": {
+      "VR5_REAL_ONLY": 1
+    }
+  },
+  "wide": {
+    "lib": "tuned",
+    "env": {
+      "VR5_TILE": 2,
+      "VR5_GS": 3,
+      "VR5_HOIST": 128
+    }
+  },
+  "realwide": {
+    "lib": "real",
+    "env": {
+      "VR5_REAL_ONLY": 1,
+      "VR5_TILE": 2,
+      "VR5_GS": 3,
+      "VR5_HOIST": 128
+    }
+  },
+  "real2": {
+    "lib": "real",
+    "env": {
+      "VR5_REAL_ONLY": 1,
+      "VR5_TILE": 2
+    }
+  },
+  "scratch": {
+    "lib": "scratch",
+    "env": {
+      "VR5_SCRATCH": 2
+    }
+  },
+  "exact": {
+    "lib": "scratch",
+    "env": {
+      "VR5_SCRATCH": 1
+    }
+  },
+  "swide": {
+    "lib": "scratch",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_TILE": 2,
+      "VR5_GS": 3,
+      "VR5_HOIST": 128
+    }
+  },
+  "sreal": {
+    "lib": "sreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_REAL_ONLY": 1
+    }
+  },
+  "srwide": {
+    "lib": "sreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_REAL_ONLY": 1,
+      "VR5_TILE": 2,
+      "VR5_GS": 3,
+      "VR5_HOIST": 128
+    }
+  },
+  "client": {
+    "lib": "scratch",
+    "env": {}
+  },
+  "control": {
+    "lib": "scratch",
+    "env": {}
+  },
+  "stockfast": {
+    "lib": "stockfast",
+    "env": {}
+  },
+  "gst": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ST": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "rst": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ST": 1,
+      "VR5_REAL_ONLY": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "gct": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_CT": 3,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "rct": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_CT": 3,
+      "VR5_REAL_ONLY": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "gbs": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_BS": 16,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "rbs": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_BS": 16,
+      "VR5_REAL_ONLY": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "gcs": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_CT": 2,
+      "VR5_ST": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "rcs": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_CT": 2,
+      "VR5_ST": 1,
+      "VR5_REAL_ONLY": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "gblk": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_HOIST": 128,
+      "VR5_ELEM": 128,
+      "VR5_TILE": 6,
+      "VR5_ST": 1
+    }
+  },
+  "rblk": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_HOIST": 128,
+      "VR5_ELEM": 128,
+      "VR5_TILE": 6,
+      "VR5_ST": 1,
+      "VR5_REAL_ONLY": 1
+    }
+  },
+  "gsmall": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ELEM": 128,
+      "VR5_HOIST": 128,
+      "VR5_TILE": 2,
+      "VR5_GS": 3
+    }
+  },
+  "rsmall": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ELEM": 128,
+      "VR5_HOIST": 128,
+      "VR5_TILE": 2,
+      "VR5_REAL_ONLY": 1,
+      "VR5_GS": 3
+    }
+  },
+  "gst2": {
+    "lib": "layout",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ST": 2,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  },
+  "rst2": {
+    "lib": "layoutreal",
+    "env": {
+      "VR5_SCRATCH": 2,
+      "VR5_ST": 2,
+      "VR5_REAL_ONLY": 1,
+      "VR5_HOIST": 128,
+      "VR5_GS": 3,
+      "VR5_TILE": 2
+    }
+  }
+}

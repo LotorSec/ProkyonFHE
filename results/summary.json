@@ -1,0 +1,87 @@
+{
+  "nonlinear": {
+    "primary": {
+      "optimized_ms": 73.05408075012575,
+      "original_ms": 93.69427899991925,
+      "plaintext_us": 43.123875,
+      "reduction_pct": 22.029304745288968,
+      "seeds": 24,
+      "slowdown": 1674.4087193580888,
+      "wins": 23
+    },
+    "replica": {
+      "optimized_ms": 71.41358174999375,
+      "original_ms": 88.5199775002545,
+      "plaintext_us": 43.089,
+      "reduction_pct": 19.324898439125292,
+      "seeds": 12,
+      "slowdown": 1656.2523831102021,
+      "wins": 12
+    }
+  },
+  "refresh": {
+    "combined/computed_box": {
+      "calls": 256,
+      "checked_ms": 30.867631000000003,
+      "maximum_ms": 6.325433,
+      "p95_ms": 6.3065905,
+      "peak_error": 2.222966874891e-05,
+      "refresh_ms": 6.291089
+    },
+    "combined/direct_unit_circle": {
+      "calls": 256,
+      "checked_ms": 29.4608915,
+      "maximum_ms": 6.353841999999999,
+      "p95_ms": 6.31290625,
+      "peak_error": 4.269908774947e-05,
+      "refresh_ms": 6.2950859999999995
+    },
+    "combo/computed_box": {
+      "calls": 256,
+      "checked_ms": 145.224568,
+      "maximum_ms": 6.378929,
+      "p95_ms": 6.3314185,
+      "peak_error": 2.302454903054e-05,
+      "refresh_ms": 6.3105365
+    },
+    "combo/direct_unit_circle": {
+      "calls": 256,
+      "checked_ms": 140.604784,
+      "maximum_ms": 6.365578,
+      "p95_ms": 6.33167875,
+      "peak_error": 3.987071808162e-05,
+      "refresh_ms": 6.3129035
+    }
+  },
+  "selector": {
+    "checked_outputs": 412876800,
+    "conservative_slowdown": 61.856696229183946,
+    "current_m_per_s": 11.233956878468721,
+    "faster_pairs": 12,
+    "min_m_per_s": 10.683357083736981,
+    "previous_m_per_s": 10.135926077784267
+  },
+  "stress": {
+    "combined/computed_box": {
+      "calls": 384,
+      "checked_ms": 28.0944725,
+      "maximum_ms": 6.35403,
+      "p95_ms": 6.30928175,
+      "peak_error": 2.20217229837e-05,
+      "refresh_ms": 6.2928165
+    },
+    "combined/direct_unit_circle": {
+      "calls": 384,
+      "checked_ms": 26.764194,
+      "maximum_ms": 6.355354,
+      "p95_ms": 6.3133389,
+      "peak_error": 4.282742854891e-05,
+      "refresh_ms": 6.295501
+    }
+  },
+  "validation": {
+    "calls": 572,
+    "max_error": 8.4208438533295e-07,
+    "scalar_comparisons": 149946368
+  }
+}

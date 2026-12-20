@@ -1,0 +1,17 @@
+build/
+__pycache__/
+*.o
+/active
+/clear
+/pg7
+/bench
+/plain
+/*.cubin
+/*.ndjson
+/main.cpp
+/circuit.inc
+/baseline.inc
+/*.json
+/*.ptx
+/compiled/
+/pkgs/

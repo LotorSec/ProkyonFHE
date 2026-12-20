@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="478" viewBox="0 0 1080 478" role="img" aria-labelledby="name detail">
+<title id="name">Single B300 refresh latency by implementation</title>
+<desc id="detail">Two separate comparison runs on 32,768 computed complex values. Lower is better.</desc>
+<rect width="1080" height="478" fill="#0e2033" rx="16"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#ecf6ff">
+<text x="34" y="48" font-size="30" fill="#ecf6ff" font-weight="700">One ciphertext on the B300</text>
+<text x="34" y="81" font-size="20" fill="#b7cfdf" font-weight="500">Median refresh time in milliseconds   /   32,768 complex slots   /   Lower is better</text>
+<text x="34" y="129" font-size="16" fill="#9cbfed" font-weight="700">RUN 1     ·     96 CALLS PER BUILD</text>
+<text x="34" y="170" font-size="21" fill="#ecf6ff" font-weight="500">Cheddar control</text>
+<rect x="267" y="152" width="614.54" height="22" rx="4" fill="#7291b7"/>
+<text x="914" y="171" font-size="22" fill="#7291b7" font-weight="700">11.595 ms</text>
+<text x="34" y="216" font-size="21" fill="#ecf6ff" font-weight="500">Earlier GPU tuning</text>
+<rect x="267" y="198" width="547.12" height="22" rx="4" fill="#80abe5"/>
+<text x="914" y="217" font-size="22" fill="#80abe5" font-weight="700">10.323 ms</text>
+<text x="34" y="262" font-size="21" fill="#ecf6ff" font-weight="500">Fused transforms</text>
+<rect x="267" y="244" width="394.53" height="22" rx="4" fill="#a4cbff"/>
+<text x="914" y="263" font-size="22" fill="#a4cbff" font-weight="700">7.444 ms</text>
+<path d="M34 295H1040" stroke="#36536c"/>
+<text x="34" y="329" font-size="16" fill="#71e3c4" font-weight="700">RUN 2     ·     256 CALLS PER BUILD</text>
+<text x="34" y="373" font-size="21" fill="#ecf6ff" font-weight="500">Parallel branches</text>
+<rect x="267" y="355" width="334.46" height="22" rx="4" fill="#51b8a7"/>
+<text x="914" y="374" font-size="22" fill="#51b8a7" font-weight="700">6.311 ms</text>
+<text x="34" y="419" font-size="21" fill="#ecf6ff" font-weight="500">Final schedule</text>
+<rect x="267" y="401" width="333.43" height="22" rx="4" fill="#66e7c3"/>
+<text x="914" y="420" font-size="22" fill="#66e7c3" font-weight="700">6.291 ms</text>
+<text x="34" y="455" font-size="18" fill="#b7cfdf" font-weight="500">Separate host sessions. Compare bars within each run. Both runs use computed inputs.</text>
+</g></svg>

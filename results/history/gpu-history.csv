@@ -1,0 +1,32 @@
+source_id,evidence,gpu,workload,variant,domain,input,shape,scope,n,sample_unit,statistic,value,unit,p95,p99
+AZ,archived samples,A100,Softmax + LayerNorm,staged,real,synthetic,32768 rows x 4,resident,576,calls,median,16.951500,ms,26.472000,
+AZ,archived samples,A100,Softmax + LayerNorm,fused,real,synthetic,32768 rows x 4,resident,576,calls,median,10.635000,ms,16.720750,
+AZ,archived samples,A100,Softmax + LayerNorm,FP64,real,synthetic,32768 rows x 4,resident,16,input medians,median,0.013886,ms,0.013919,
+AZ,archived samples,A100,Softmax + LayerNorm,fused vs FP64,real,synthetic,32768 rows x 4,resident,16,input pairs,median,788.098432,x,928.954321,
+AZ,archived samples,A100,Softmax + LayerNorm,fused,real,synthetic,32768 rows x 4,local round trip,16,requests,median,97.488335,ms,102.924711,
+AZ,archived summary,A100,BGV selector,endurance,integer,synthetic,4096 decisions x 28 lanes,verified service,1,run,sustained,15.871767,M selections/s,,
+AZ,archived summary,A100,BGV selector,endurance,integer,synthetic,4096 decisions x 28 lanes,verified service,114688,requests,median,5.449943,ms,5.686486,
+AZ,archived runs,A100,BGV selector,fresh inputs,integer,synthetic,4096 decisions x 28 lanes,verified service,5,runs,median,15.245936,M selections/s,,
+AZ,archived runs,A100,BGV selector,CPU plaintext vs GPU,integer,synthetic,4096 decisions x 28 lanes,verified service,5,runs,ratio of median rates,87.635745,x,,
+HZ,archived samples,H200,CKKS bootstrap,FIDESlib in-place,real,computed,16 slots,resident refresh,48,calls,median,19.012,ms,21.325,25.371
+HZ,archived samples,H200,CKKS bootstrap,FIDESlib in-place,real,direct,16 slots,resident refresh,48,calls,median,18.820,ms,20.371,21.473
+P5Z,archived samples,H200,CKKS bootstrap,Cheddar GPU,real,computed,32768 slots,resident refresh,96,calls,median,13.762,ms,13.794,13.796
+P5Z,archived samples,H200,CKKS bootstrap,Cheddar GPU,real,direct,32768 slots,resident refresh,96,calls,median,13.763,ms,13.786,13.792
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 full,real,computed,32768 slots,resident refresh,96,calls,median,12.649,ms,12.682,12.692
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 full,real,direct,32768 slots,resident refresh,96,calls,median,12.650,ms,12.678,12.685
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 real only,real,computed,32768 slots,resident refresh,96,calls,median,9.665,ms,9.687,9.698
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 real only,real,direct,32768 slots,resident refresh,96,calls,median,9.665,ms,9.697,9.714
+P5Z,archived samples,H200,CKKS bootstrap,Cheddar GPU,complex,computed,32768 slots,resident refresh,48,calls,median,13.764,ms,13.785,13.792
+P5Z,archived samples,H200,CKKS bootstrap,Cheddar GPU,complex,direct,32768 slots,resident refresh,48,calls,median,13.764,ms,13.793,13.799
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 full,complex,computed,32768 slots,resident refresh,48,calls,median,12.650,ms,12.671,12.679
+P5Z,archived samples,H200,CKKS bootstrap,Phase 5 full,complex,direct,32768 slots,resident refresh,48,calls,median,12.650,ms,12.684,12.690
+P6,report only,B300,CKKS bootstrap,Cheddar GPU,complex,computed,32768 slots,resident refresh,96,calls,median,11.595,ms,11.608,11.636
+P6,report only,B300,CKKS bootstrap,Phase 5,complex,computed,32768 slots,resident refresh,96,calls,median,10.323,ms,10.331,10.398
+P6,report only,B300,CKKS bootstrap,Phase 6,complex,computed,32768 slots,resident refresh,96,calls,median,7.444,ms,7.452,7.458
+P6,report only,B300,CKKS bootstrap,Cheddar GPU,complex,direct,32768 slots,resident refresh,96,calls,median,11.599,ms,11.607,11.616
+P6,report only,B300,CKKS bootstrap,Phase 5,complex,direct,32768 slots,resident refresh,96,calls,median,10.324,ms,10.332,10.334
+P6,report only,B300,CKKS bootstrap,Phase 6,complex,direct,32768 slots,resident refresh,96,calls,median,7.447,ms,7.459,7.505
+P6B,report only,B300,CKKS bootstrap,Phase 6 screen control,complex,computed,32768 slots,resident refresh,6,calls,median,7.450,ms,7.493,7.503
+P6B,report only,B300,CKKS bootstrap,Phase 6 screen control,complex,direct,32768 slots,resident refresh,6,calls,median,7.449,ms,7.452,7.452
+P6B,report only,B300,CKKS bootstrap,Phase 6B,complex,computed,32768 slots,resident refresh,8,calls,median,6.316,ms,6.327,6.329
+P6B,report only,B300,CKKS bootstrap,Phase 6B,complex,direct,32768 slots,resident refresh,8,calls,median,6.318,ms,6.340,6.347
