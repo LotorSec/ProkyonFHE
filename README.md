@@ -28,7 +28,7 @@ python -m pip install cmake ninja .
 
 ### Softmax and LayerNorm
 
-This example needs AVX-512 IFMA. For a machine without it, try [encrypted selection](#encrypted-selection).
+This example needs AVX-512 IFMA. On Linux, run `grep -m1 -ow avx512ifma /proc/cpuinfo`. If the command prints nothing, try [encrypted selection](#encrypted-selection) instead.
 
 ```bash
 python -m examples.activations
