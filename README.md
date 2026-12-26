@@ -54,22 +54,6 @@ prokyonfhe build-selector "$HOME/prokyon-selector"
 prokyonfhe select --build "$HOME/prokyon-selector" prokyonfhe/selector/example.csv
 ```
 
-To read CSV from standard input, use `-` for the file name. Include the header row.
-
-```bash
-printf 'left,right,flag\n7,42,1\n10,99,0\n' | prokyonfhe select --build "$HOME/prokyon-selector" -
-```
-
-The output is a single CSV column:
-
-```csv
-selected
-7
-99
-```
-
-The same two rows in Python:
-
 ```python
 from pathlib import Path
 from prokyonfhe import select_rows
