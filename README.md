@@ -16,7 +16,7 @@ Select between encrypted integers, compute Softmax and LayerNorm, or refresh a C
 
 ## Run your first encrypted calculation
 
-On Linux x86-64, install Python 3.10 or newer with venv, GCC with OpenMP, curl, tar, util-linux and zstd development headers. The first run downloads and verifies pinned dependencies before compiling the native worker.
+On Linux x86-64, install Git, Python 3.10 or newer with venv, GCC with OpenMP, curl, tar, util-linux and zstd development headers. The first run downloads and verifies pinned dependencies before compiling the native worker.
 
 ```bash
 git clone https://github.com/LotorSec/ProkyonFHE.git
