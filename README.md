@@ -4,7 +4,7 @@
 
 Select between encrypted integers, compute Softmax and LayerNorm, or refresh a CKKS ciphertext and keep computing. ProkyonFHE provides C++ kernels, Python APIs for the CPU operations and CUDA builds for three GPU generations.
 
-[Quick start](#run-your-first-encrypted-calculation) · [How it works](docs/ALGORITHMS.md) · [Faster builds](performance/README.md) · [Hardware tests](docs/VERIFICATION.md) · [Release notes](CHANGELOG.md)
+[Quick start](#run-your-first-encrypted-calculation) · [How it works](docs/ALGORITHMS.md) · [Faster builds](performance/README.md) · [Hardware tests](docs/VERIFICATION.md) · [Cite](#citation-and-authorship) · [Release notes](CHANGELOG.md)
 
 | Operation | What it does | Code |
 |---|---|---|
@@ -12,7 +12,7 @@ Select between encrypted integers, compute Softmax and LayerNorm, or refresh a C
 | CKKS Softmax and LayerNorm | Evaluates both functions on up to 32,768 four-value rows | [CPU](prokyonfhe/nonlinear/README.md) · [A100](ports/a100/README.md) |
 | CKKS bootstrapping | Refreshes 32,768 complex slots and checks two subsequent encrypted squares | [H200](ports/h200/README.md) · [B300](prokyonfhe/refresh/INTEGRATION.md) |
 
-> **v0.1.0-alpha.1** Use synthetic data on a trusted machine. The examples return decrypted, checked outputs. See [security and intended use](SECURITY.md).
+> **v0.1.0-alpha.2** Use synthetic data on a trusted machine. The examples return decrypted, checked outputs. See [security and intended use](SECURITY.md).
 
 ## Run your first encrypted calculation
 
@@ -118,6 +118,16 @@ bash performance/verify.sh
 ```
 
 The performance verifier checks the file digests, regenerates the selection fixtures and rebuilds the GPU timing tables from saved records. For fresh hardware measurements, see the [performance guide](performance/README.md).
+
+## Citation and authorship
+
+[LotorSec](https://github.com/LotorSec) created and maintains ProkyonFHE. To cite this version, use [CITATION.cff](CITATION.cff) or the following reference.
+
+> LotorSec (2026). *ProkyonFHE* (v0.1.0-alpha.2) [Computer software]. https://github.com/LotorSec/ProkyonFHE/tree/v0.1.0-alpha.2
+
+Please also credit the [upstream libraries and papers](THIRD_PARTY.md#research-references) used in your work. In particular, cite [Choi, Kim and Ahn’s Cheddar paper](https://doi.org/10.1145/3760250.3762223) when using the refresh implementation or its parameters.
+
+**Development and validation.** LotorSec directed the project and set the performance goals. OpenAI ChatGPT and Codex assisted with implementation, testing, analysis and documentation. The [December 26 CPU reruns](docs/replication/README.md) used fresh builds. The GPU checks in that review recomputed archived measurements. No external laboratory or upstream project has certified these results.
 
 ## License and contributions
 

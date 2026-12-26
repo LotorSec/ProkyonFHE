@@ -1,5 +1,6 @@
 """Guard against common mistakes when aggregating local measurements."""
 import re
+import subprocess
 import unittest
 from tools import verify as v
 
@@ -48,7 +49,17 @@ class TestObservations(unittest.TestCase):
         self.assertEqual(chart(), (v.ROOT / "docs/refresh.svg").read_text(encoding="utf-8"))
 
     def test_local_links(self):
-        for path in v.ROOT.rglob("*.md"):
+        if (v.ROOT / ".git").exists():
+            names = subprocess.check_output(
+                ["git", "ls-files", "-z", "--", "*.md"], cwd=v.ROOT
+            ).decode("utf-8").split("\0")
+            paths = (v.ROOT / name for name in names if name)
+        else:
+            # Source archives have no Git index. Skip generated dependency trees.
+            paths = (p for p in v.ROOT.rglob("*.md")
+                     if not {"deps-build", "deps", "build", ".venv"}.intersection(
+                         p.relative_to(v.ROOT).parts))
+        for path in paths:
             for target in re.findall(r'\]\(([^)\s]+)\)', path.read_text(encoding="utf-8")):
                 if target.startswith(("https://", "http://", "#", "mailto:")):
                     continue

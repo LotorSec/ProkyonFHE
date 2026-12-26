@@ -10,7 +10,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Check out the submitted revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -19,8 +19,14 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           git ls-files -z '*.sh' | xargs -0 -n1 bash -n
-          python3 -m compileall -q benchmarks tools tests
+          git ls-files -z '*.py' | xargs -0 python3 -m py_compile
       - name: Recompute benchmark results
         run: python3 -B tools/verify.py
       - name: Test malformed records and documentation links
         run: python3 -B -m unittest discover -s tests -v
+      - name: Check CPU and GPU records and regenerate the offline dashboard
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/verification"
+          source "$RUNNER_TEMP/verification/bin/activate"
+          python -m pip install --only-binary=:all: numpy==2.3.5
+          bash performance/verify.sh

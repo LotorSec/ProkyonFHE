@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Please cite the version of ProkyonFHE you used and the relevant upstream work listed in THIRD_PARTY.md."
+type: software
+title: ProkyonFHE
+authors:
+  - name: LotorSec
+    website: "https://github.com/LotorSec"
+version: "0.1.0-alpha.2"
+date-released: "2026-12-26"
+repository-code: "https://github.com/LotorSec/ProkyonFHE"
+license: MIT
+abstract: >-
+  CPU and CUDA implementations of packed BGV selection, bounded four-feature
+  CKKS Softmax and LayerNorm, and full-complex CKKS bootstrapping.
+  Includes matched benchmarks and offline checks of the archived measurements.
+keywords:
+  - homomorphic encryption
+  - BGV
+  - CKKS
+  - CUDA
+  - benchmarking

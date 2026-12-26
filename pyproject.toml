@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prokyonfhe"
-version = "0.1.0a1"
+version = "0.1.0a2"
 requires-python = ">=3.10"
 description = "Fully homomorphic encryption (FHE) on CPUs with BGV selection and CKKS activations."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "licenses/*.txt"]
 dependencies = ["numpy>=1.26,<3"]
-authors = [{name = "ProkyonFHE contributors"}]
+authors = [{name = "LotorSec"}]
 
 [project.urls]
 Repository = "https://github.com/LotorSec/ProkyonFHE"

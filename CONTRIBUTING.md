@@ -19,3 +19,16 @@ These checks cover the published data, chart, links and shell syntax. Also run t
 Keep the earlier implementation available as a control. Match the input domain, number of occupied slots, precision requirement and downstream work. Record warmups, measured calls, fresh keys, device and host models, dependency versions, thread counts and timing boundaries. Report errors alongside medians and tail latency. For refresh, check both complex components and the two subsequent products.
 
 Keep new results in a separate directory. Avoid overwriting earlier measurements. Use synthetic inputs and strip machine identifiers, paths, keys and tokens before sharing any logs. See [security notes](SECURITY.md) for sensitive reports.
+
+## Check the performance archive
+
+Run these checks from the repository root with Python 3.12 and a C++17 compiler. The [offline verifier](performance/verify.sh) checks the stored CPU and GPU evidence, parser tests, host models and dashboard without a GPU.
+
+```bash
+python3.12 -m venv .venv/verification
+. .venv/verification/bin/activate
+python -m pip install numpy==2.3.5
+bash performance/verify.sh
+```
+
+When reporting a rerun, include the exact revision and distinguish fresh hardware measurements from replaying a log or running a CPU model. Describe any AI assistance and how you checked the results.
