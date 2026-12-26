@@ -106,7 +106,12 @@ In a fresh checkout, choose the path for your hardware. The scripts build locall
 
 The original alpha records and the new comparisons have separate verification commands. For all checks, use Linux x86-64, Python 3.12 with NumPy 2.3.5, Bash, GNU coreutils and a C++17 compiler. No GPU or cloud account is needed.
 
+To keep the verification dependencies separate from your quick-start environment, run these commands from the repository root in a fresh shell.
+
 ```bash
+python3.12 -m venv .venv/verification
+source .venv/verification/bin/activate
+python -m pip install numpy==2.3.5
 python3 -B tools/verify.py
 python3 -B -m unittest discover -s tests -v
 bash performance/verify.sh
