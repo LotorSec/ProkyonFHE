@@ -1,4 +1,62 @@
-# ProkyonFHE
+# Prokyon Vault
+
+**Encrypted folders, recoverable backups and private computation for Linux.**
+
+[Build the desktop app](vault/docs/BUILD.md) · [Encryption explained](vault/docs/ENCRYPTION.md) · [Ninefold recovery](vault/docs/PROTECTION.md) · [Measured timings](vault/docs/TIMINGS.md) · [What changed](vault/docs/CHANGES.md) · [ProkyonFHE research](#prokyonfhe)
+
+> I built Prokyon because I want to use AI on my computer and still decide which files it can read. If I ask an assistant how much I spent last month, why should it need a copy of every invoice?
+>
+> — LotorSec
+
+Prokyon keeps everyday files in an encrypted folder on your computer or external drive. Give sensitive documents a second passphrase. Choose a signed **Ninefold** backup to restore your encrypted vault even if four of its nine pieces go missing.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="vault/docs/locked-dark.png">
+  <img src="vault/docs/locked-light.png" alt="Prokyon Personal on Linux showing a locked local vault and the steps to unlock, encrypt and lock again" width="100%">
+</picture>
+
+**Desktop preview 0.3.8 · In active development.** The launcher calls the app **Prokyon Personal**. The default source build targets Intel and AMD x86-64 Linux computers and works without a dedicated GPU. [See hardware requirements and test coverage](vault/docs/BUILD.md).
+
+### What an assistant should be able to see
+
+Our [owner approval prototype](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) demonstrates the invoice example with generated records. You review the question, approve a calculation and decide separately whether to release the checked answer. The preview runs locally with no live AI connection.
+
+**Homomorphic encryption** lets a worker do arithmetic on encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the worker’s answer. The [worked examples](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) show exactly which parts see plaintext.
+
+Today, the most important control is still **what you leave open**. An agent with your account’s filesystem access can read ordinary documents in an unlocked vault. Double lock lets you keep selected files encrypted until you need them. The project has no independent security audit. Test with disposable files and keep offline backups.
+
+| What you want to protect | Where to start |
+|---|---|
+| Working documents on your desktop or a USB drive | [Create a vault](vault/README.md#try-it-in-five-minutes-after-building) with encrypted contents and filenames |
+| A file that needs its own passphrase | [Choose a lock level](vault/README.md#choose-a-lock-level) and verify the new copy |
+| A backup that can survive missing pieces | [Understand the five-of-nine rule](vault/docs/ENCRYPTION.md#ninefold-recovery) and [practice a restore](vault/docs/RECOVERY-CARD.md) |
+| A portable archive with two independent recovery routes | [Explore experimental post-quantum files](vault/docs/PORTABLE.md) |
+
+### What we measured
+
+On one AMD Ryzen 9 5900X, using CPU execution and a memory-backed Linux filesystem, the desktop helpers produced these medians over seven measured runs.
+
+| Task | Median | What was checked |
+|---|---:|---|
+| Import 16 MiB into an open vault | 42 ms | Read back the staged copy and compare every byte through the vault view |
+| Save a Ninefold snapshot | 445 ms | Package the locked vault and verify its signed records |
+| Restore that snapshot | 158 ms | Verify the signed record and reconstructed vault. A separate unlock and byte comparison also passed. |
+| Protect a 16 MiB file with the post-quantum format | 851 ms | Reopen through both independent credential routes |
+| Select between 4,096 pairs of encrypted integers | 29 ms | Launch local processes, run diagnostics and verify every answer |
+
+[Read the timing breakdown and reproduce it](vault/docs/TIMINGS.md) · [Inspect the raw data](vault/bench/ryzen-5900x.jsonl)
+
+Recovery tests tried **every combination** at the threshold. All 126 five-piece sets recovered and all 126 four-piece sets were refused. Each snapshot stores all nine pieces on one device. Keep another copy elsewhere, the private recovery file separate and the original vault passphrase safe. The [test record](vault/docs/CHANGES.md) explains what still needs real hardware testing.
+
+### Help shape the preview
+
+Which step would you hesitate to take with your own files? We welcome [ideas and usability reports](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore or building on different Linux hardware. Use invented examples and leave private information out of public issues.
+
+[Vault source and user guide](vault/README.md) · [Terminal guide](vault/docs/TERMINAL.md) · [Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md#reporting-concerns)
+
+---
+
+## ProkyonFHE
 
 **Fully homomorphic encryption (FHE) for CPUs and NVIDIA GPUs.**
 

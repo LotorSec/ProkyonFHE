@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Build locally with the same CPU settings on AMD and Intel. Never installs.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+case "$*" in
+  "") pq=off ;;
+  --with-pq) pq=on ;;
+  *) echo "Usage: bash bin/build [--with-pq]" >&2; exit 2 ;;
+esac
+fail() { echo "$*" >&2; exit 1; }
+[[ "$(uname -sm)" == 'Linux x86_64' ]] || fail "This preview requires Linux x86-64."
+(( EUID != 0 )) || fail "Build as your desktop user."
+for tool in cmake ninja c++ pkg-config go python3 dbus-run-session; do
+  command -v "$tool" >/dev/null || fail "Missing $tool. See docs/BUILD.md."
+done
+engine=${ENGINE:-$(command -v gocryptfs || true)}
+[[ -n "$engine" && -x "$engine" && -f "$engine" ]] || fail "Install gocryptfs or set ENGINE to its absolute path."
+engine=$(realpath "$engine")
+if [[ "$pq" == on ]]; then
+  command -v uv >/dev/null || fail "The optional PQ build needs uv and Python 3.14."
+  /usr/bin/openssl list -signature-algorithms | grep -F 'SLH-DSA-SHA2-256s' >/dev/null || fail "Missing SLH-DSA-SHA2-256s provider."
+fi
+export PROKYON_CPU=portable GOAMD64=v1 CGO_ENABLED=0 GOWORK=off GOENV=off GOTOOLCHAIN=local
+mkdir -p build
+tmp=$(mktemp -d "$PWD/build/check.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+prefix="$PWD/build/portable/deps"
+if [[ ! -f "$prefix/lib/libseal-4.1.a" || ! -f "$prefix/include/SEAL-4.1/seal/seal.h" ]]; then
+  # Publish a complete dependency tree in one rename. Preserve any
+  # incomplete cache left by an earlier version of this build script.
+  bash compute/deps.sh "$tmp/portable"
+  if [[ -e build/portable ]]; then
+    old=$(mktemp -d "$PWD/build/partial.XXXXXXXX")
+    mv -T -- build/portable "$old/portable"
+    echo "Incomplete dependency cache preserved under $old"
+  fi
+  mv -T -- "$tmp/portable" build/portable
+fi
+# Recompile the diagnostic whenever this helper runs. Keep no half-built
+# executable if compilation or linking fails.
+bash circuits/build.sh "$tmp/owner" "$prefix"
+mv -f "$tmp/owner/bin/circuits" build/circuits
+(
+  cd filelock
+  go mod download
+  go mod verify
+  go build -trimpath -buildmode=pie -buildvcs=false -mod=readonly -o ../build/age-file .
+)
+python=
+if [[ "$pq" == on ]]; then
+  python="$PWD/pq/.venv/bin/python"
+  if [[ ! -x "$python" ]]; then uv venv --python 3.14 pq/.venv; fi
+  uv pip install --python "$python" --require-hashes -r pq/requirements.lock
+  SEAL_PREFIX="$prefix" bash pq/fhe/build.sh
+fi
+cmake -S . -B build/cpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DPROKYON_DEPS="$prefix" -DENGINE="$engine" -DWORKER="$PWD/build/circuits" \
+  -DFILE_HELPER="$PWD/build/age-file" -DUNIFIED_PYTHON="$python" -DUNIFIED_PACKAGED=OFF \
+  -DPROKYON_NATIVE_CPU=OFF -DPROKYON_CUDA=OFF -DPROKYON_SSH_TESTS=OFF
+cmake --build build/cpu --parallel "${JOBS:-4}"
+echo "CPU build complete. PQ support $pq. Run bash bin/test before using the preview."

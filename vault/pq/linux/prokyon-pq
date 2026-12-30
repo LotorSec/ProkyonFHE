@@ -1,0 +1,197 @@
+#!/usr/bin/python3 -I
+"""Isolated local Prokyon diagnostics. Never open a user's existing files."""
+
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PYTHON = ROOT / "runtime/bin/python3"
+# zfec 1.6.0.0 imports its optional filefec helper even when unused.
+COMMAND = [
+    str(PYTHON),
+    "-I",
+    "-B",
+    "-W",
+    "ignore:'return' in a 'finally' block:SyntaxWarning::252",
+]
+USAGE = """Prokyon PQ Lab 0.3.0   •   LotorSec
+
+  prokyon-pq check       Verify file recovery, rollback checks and encrypted count
+  prokyon-pq recovery    Run the five-piece recovery test
+  prokyon-pq demo        Check the owner approval workflow
+  prokyon-pq demo --review
+                         Preview and decide interactively in this terminal
+  prokyon-pq guide       Read the custody and receipts guide
+  prokyon-pq --version   Show this version
+
+Recovery options
+  --tpm                  Test a fresh disposable host-plus-TPM2 credential.
+                         systemd may initialize its host secret.
+  --receipt-parent DIR   Require a separate ext4 volume for temporary receipts.
+                         Run from a writable local working directory.
+  --measure              Time 30 recovery calls after three warmups.
+
+These checks use temporary test files. Existing vaults are unchanged.
+Use prokyon open for Prokyon Personal.
+"""
+
+
+def diagnostic_options(action, arguments):
+    """Validate this launcher's public interface independently of module parsers."""
+    if arguments in (["-h"], ["--help"]):
+        return ["--help"]
+    if action == "demo":
+        return arguments if arguments in ([], ["--review"]) else None
+    if action != "recovery":
+        return None
+    options = []
+    parent = None
+    tokens = iter(arguments)
+    for token in tokens:
+        if token in ("--measure", "--tpm") and token not in options:
+            options.append(token)
+        elif parent is None and token == "--receipt-parent":
+            parent = next(tokens, "")
+        elif parent is None and token.startswith("--receipt-parent="):
+            parent = token.partition("=")[2]
+        else:
+            return None
+    if parent is not None:
+        # Keep even a path with spaces in one argument. The drill independently
+        # checks the actual receipt volume and placement before using it.
+        if not parent or parent.startswith("-") or not parent.isprintable():
+            return None
+        if not Path(parent).is_dir():
+            return None
+        options.append("--receipt-parent=" + parent)
+    return options
+
+
+def child_environment(tpm=False):
+    env = {"LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"}
+    if tpm:
+        for key in ("HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+    return env
+
+
+def prepare_exec(*, interactive):
+    if not interactive:
+        fd = os.open(os.devnull, os.O_RDONLY)
+        if fd == 0:
+            os.set_inheritable(0, True)
+        else:
+            os.dup2(fd, 0)
+    # Include descriptors above a subsequently lowered soft file limit.
+    # This single-threaded launcher replaces itself immediately afterwards.
+    os.closerange(3, 2**31 - 1)
+
+
+def run_check(*args):
+    # The two fixed checks must run in separate interpreters. Give each its
+    # own process group so a terminal interrupt is delivered exactly once.
+    process = interrupted = None
+    forwarded = False
+
+    def interrupt(number, _frame):
+        nonlocal interrupted, forwarded
+        interrupted = interrupted or number
+        if process is not None and process.returncode is None and not forwarded:
+            forwarded = True
+            try:
+                os.killpg(process.pid, interrupted)
+            except ProcessLookupError:
+                pass
+
+    previous = {s: signal.signal(s, interrupt) for s in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        process = subprocess.Popen(
+            [*COMMAND, *args],
+            env=child_environment(),
+            close_fds=True,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        if interrupted:  # Interrupted while Popen was still starting.
+            interrupt(interrupted, None)
+        status = process.wait()  # Let the drill finish cleaning up its files.
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    if interrupted:
+        raise SystemExit(128 + interrupted)
+    if status:
+        raise subprocess.CalledProcessError(status, process.args)
+
+
+def main(args):
+    if not args or args in (["--help"], ["-h"], ["help"]):
+        print(USAGE)
+        return 0
+    if args == ["--version"]:
+        print("Prokyon PQ Lab 0.3.0")
+        return 0
+    if args == ["guide"]:
+        try:
+            guide = (ROOT / "TPM_RECEIPTS.md").read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            print("The offline guide requires a complete PQ Lab bundle.", file=sys.stderr)
+            return 1
+        print(guide)
+        return 0
+    if sys.version_info[:2] != (3, 14):
+        print(
+            "PQ Lab requires Python 3.14. Rebuild for this Python version.",
+            file=sys.stderr,
+        )
+        return 1
+    if args[0] in ("recovery", "demo"):
+        options = diagnostic_options(args[0], args[1:])
+        if options is None:
+            print(USAGE, file=sys.stderr)
+            return 2
+        module = "prokyon.recovery_drill" if args[0] == "recovery" else "prokyon.demo"
+        env = child_environment(tpm="--tpm" in options)
+        try:
+            # Preserve the launcher's PID and let the worker own signal cleanup.
+            prepare_exec(interactive="--review" in options)
+            os.execve(PYTHON, [*COMMAND, "-m", module, *options], env)
+        except OSError:
+            print("Could not start PQ Lab.", file=sys.stderr)
+            return 1
+    if args not in (["check"], ["desktop"]):
+        print(USAGE, file=sys.stderr)
+        return 2
+    print("Prokyon PQ Lab   /   Local verification\n", flush=True)
+    try:
+        run_check("-m", "prokyon.recovery_drill")
+        run_check(
+            "-c",
+            "from prokyon.compute import count_bits; "
+            "raise SystemExit(0 if count_bits([1,0,1,1], enabled=True)==3 else 1)",
+        )
+    except KeyboardInterrupt:
+        print("Verification interrupted.", file=sys.stderr)
+        return 130
+    except (OSError, subprocess.CalledProcessError):
+        print(
+            "Verification incomplete. No changes to personal vaults.", file=sys.stderr
+        )
+        result = 1
+    else:
+        print("Encrypted count verified. No personal vaults or TPM keys used.")
+        result = 0
+    if args == ["desktop"] and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to close. ")
+        except EOFError:
+            pass
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

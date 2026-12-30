@@ -1,0 +1,31 @@
+# Prokyon Personal 0.3.8
+
+**Linux desktop development preview** · [Build and reproduce](BUILD.md) · [How the layers work](ENCRYPTION.md) · [CPU timings](TIMINGS.md)
+
+This is the first desktop source preview in the ProkyonFHE repository. The [desktop guide](../README.md) covers encrypted folders, separate file locks, signed snapshots, Ninefold recovery and the optional post-quantum file format.
+
+## What changed
+
+- **Backup signing.** The [recovery store](../src/recoverystore.cpp) now reads and generates its Ed25519 signing secret directly in a [noncopyable buffer](../src/secretbuffer.h). The buffer requests memory locking and exclusion from dumps, then wipes the mapping before release. Locking is best effort. A malformed signing key stops signing and stays in place for inspection.
+- **Settings.** [Appearance and Compute settings](../src/privatepreferences.cpp) reject group- or world-writable preference files and directories, linked files and unsafe configuration roots. When access returns, [appearance settings](../src/theme.cpp) retry only the changes you made. Other saved preferences survive a failed read.
+- **Launcher.** The [desktop entry](../cmake/desktop.cmake.in) points to the quoted executable in the final installation directory. The [staging tests](../tests/launcher_install.py) exercise spaces, Unicode, user and system permissions, and refusal of unsupported path characters.
+- **CPU compatibility.** The default [build](../bin/build) uses generic x86-64 compiler settings, Go’s `GOAMD64=v1` and stock Microsoft SEAL. The encrypted [selector tests](../tests/selection.py) check results with only one or two logical CPUs available and with Ninefold both enabled and disabled.
+- **Build recovery.** The build prepares SEAL in a temporary directory, preserves an incomplete cache from an earlier run and moves the new dependency tree into place after a successful build. A clean build with an intentionally incomplete cache preserved the old contents and passed the desktop suite.
+
+## What passed
+
+The test machine ran Arch Linux on an AMD Ryzen 9 5900X. The builds used GCC 16.2.1, Qt 6.12.1, Go 1.27.5, Python 3.14.10, OpenSSL 4.1.1, libsodium 1.0.22 and SEAL 4.1.2. Tests used disposable data and CPU execution.
+
+| Check | Observed result |
+|---|---|
+| Clean source checkout, default build | 33 of 33 CTest suites passed. Six post-quantum file cases and four approval bridge cases skipped inside Qt suites because those features were disabled. |
+| CPU build with `--with-pq` | 33 of 33 CTest suites passed with no Qt cases skipped. |
+| Command-line self-check | Both builds reported a ready vault engine, known mount state and a successful encrypted arithmetic check. |
+| [Python archive, broker, computation and installer tests](BUILD.md#reproduce-the-python-checks) | 561 tests and 36 subtests passed, including replay of 134 selected positive [NIST ACVP cases](../pq/tests/test_vectors.py). |
+| [Vault backup](../tests/ninearchive_tests.cpp) and [in-memory selection recovery](../tests/ninefold_recovery.cpp) | Each recovered all 126 five-piece combinations and refused all 126 four-piece combinations. |
+
+The first clean run exposed a test setup error. The test placed a vault and its backup on the same mount. The [corrected fixture](../tests/recovery_tests.cpp) uses two mounts and stores the private recovery file away from the backup. The application still refuses the original arrangement.
+
+GCC reported a possible uninitialized value in a SEAL header. Python warned about a `return` in a `finally` block in zfec. Both warnings remain open.
+
+**Limits.** These results cover functional checks on one machine. They do not establish real device-loss recovery, independent security assurance or FIPS validation. Intel hardware, GPU execution and live SSH jobs were outside this run. Before relying on any backup, [practice restoring it](RECOVERY-CARD.md) with a separate copy of your credentials.

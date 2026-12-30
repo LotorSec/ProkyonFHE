@@ -1,0 +1,5 @@
+cryptography==50.0.2
+cbor2==6.3.0
+zfec==1.6.0.0
+pytest==9.2.0
+cbor==1.0.0

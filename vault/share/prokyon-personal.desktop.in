@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Prokyon Personal
+Name[da]=Prokyon Personal
+Name[ar]=Prokyon Personal
+Comment=Lock and open encrypted folders on this computer and external drives
+Comment[da]=Lås og åbn krypterede mapper på computeren og eksterne drev
+Comment[ar]=اقفل وافتح المجلدات المشفرة على هذا الجهاز والأقراص الخارجية
+Exec="@PROKYON_DESKTOP_EXEC@"
+Icon=prokyon-personal
+Terminal=false
+Categories=Utility;
+Keywords=vault;encryption;drive;usb;
+StartupWMClass=prokyon-personal

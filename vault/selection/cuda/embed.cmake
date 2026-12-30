@@ -1,0 +1,6 @@
+file(READ "${IMAGE}" bytes HEX)
+if(NOT bytes)
+  message(FATAL_ERROR "Empty pg7 image")
+endif()
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," data "${bytes}")
+file(WRITE "${HEADER}" "alignas(16) constexpr unsigned char image[] = {${data}};\n")

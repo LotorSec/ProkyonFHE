@@ -1,0 +1,73 @@
+#pragma once
+
+#include "storage.h"
+
+#include <QByteArrayView>
+#include <QString>
+#include <atomic>
+#include <memory>
+
+namespace IndividualFile {
+enum class Result { Ok, Exists, Invalid, Failed, Changed, Cancelled, NoSpace };
+
+struct Receipt {
+    QString path, output;
+private:
+    // Copies share a single use. Paths alone never authorize a removal.
+    struct Proof;
+    std::shared_ptr<Proof> proof;
+    friend Result process(const QString &, const QString &, bool, QByteArrayView,
+                          const std::atomic_bool *, Receipt &, const QString &);
+    friend Result processVault(const QString &, const QString &, const QString &, const QString &,
+                               bool, QByteArrayView, const std::atomic_bool *, Receipt &, const QString &,
+                               const Storage::Location &);
+    friend bool verifiedVaultCopy(const Receipt &);
+    friend Result removeVerified(const Receipt &, QString *);
+};
+
+bool identify(const QString &source, QString &token);
+
+// Immutable, standalone portable copies. Credentials are never embedded in the
+// archive. On restore either credential and its own passphrase are sufficient.
+struct PortableFile {
+    QString source, token, keyPath, keyToken;
+    Storage::Location keyFolder;
+    bool seal = false;
+    QString output() const;
+    QString recoveryPath() const;
+    bool ready() const;
+};
+bool portableAvailable();
+
+// One control per job. The caller requests a pause and the worker acknowledges
+// it at a safe point. Progress measures work in millionths, not file bytes.
+// Phases: 1 key setup, 2 seal, 3 owner check, 4 recovery check, 5 restore,
+// 6 independent file hashes, 7 publication (cannot pause).
+struct StreamControl {
+    std::atomic_bool pause{false}, paused{false};
+    std::atomic_int phase{0};
+    std::atomic<quint64> done{0}, total{0};
+};
+Result processPortable(const PortableFile &request, QByteArrayView password,
+                       QByteArrayView recovery, const std::atomic_bool *cancel,
+                       StreamControl *control = nullptr);
+// Worker only. A successful operation publishes a new sibling, preserving the input.
+Result process(const QString &helper, const QString &source, bool seal, QByteArrayView password,
+               const std::atomic_bool *cancel, Receipt &receipt, const QString &expectedToken = {});
+// Check the chosen local folder before requesting any passphrase or
+// reserving an unlock attempt. No named output is created here.
+bool exportReady(const QString &output, const Storage::Location &destination);
+// The caller supplies the mount ID of its authenticated, open gocryptfs view.
+bool identifyVault(const QString &source, const QString &vaultMountId, QString &token);
+// Seal a reviewed local or vault file directly into that view. Open a reviewed
+// vault .age file only into a new, explicitly chosen local output.
+Result processVault(const QString &helper, const QString &source, const QString &output,
+                    const QString &vaultMountId, bool seal, QByteArrayView password,
+                    const std::atomic_bool *cancel, Receipt &receipt, const QString &expectedToken,
+                    const Storage::Location &expectedDestination = {});
+// Worker only. Recheck both files before closing the view, without removing either.
+bool verifiedVaultCopy(const Receipt &receipt);
+// Only after explicit confirmation of a successful seal. If rollback cannot
+// restore the original name, recoveryPath identifies the temporary sibling.
+Result removeVerified(const Receipt &receipt, QString *recoveryPath = nullptr);
+} // namespace IndividualFile

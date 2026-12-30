@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Alternate one matched 4096-row request per GUI. No app settings or user files."""
+import argparse
+import contextlib
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import select
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MODES = ("direct", "serial", "lanes")
+
+
+def receive(process):
+    if not select.select([process.stdout], [], [], 25)[0]:
+        raise TimeoutError("Desktop timing exceeded its deadline")
+    line = process.stdout.readline()
+    if not line:
+        raise RuntimeError(f"Timing process stopped with status {process.wait()}")
+    return line
+
+
+@contextlib.contextmanager
+def start(build, root, mode, control, owner_control):
+    private = root / mode
+    binary = private / "bin"
+    data = private / "share/prokyon-personal"
+    binary.mkdir(parents=True)
+    data.mkdir(parents=True)
+    rows = [[(17*i) % 65536, (43*i) % 65536, i % 2] for i in range(4096)]
+    (data / "selection.prokyon").write_text(json.dumps({"selections": rows}))
+    shutil.copy2(build / "selection-bench", binary)
+    if control:
+        for name in ("prokyon-compute", "prokyon-worker"):
+            shutil.copy2((control if mode == "before" else build) / name, binary)
+        shutil.copy2(ROOT / "examples/linear.prokyon", data)
+    else:
+        source = owner_control if mode == "previous" else build / (
+            "selection-serial" if mode == "serial" else "prokyon-select")
+        shutil.copy2(source, binary / "prokyon-select")
+    runtime = private / "runtime"
+    runtime.mkdir(mode=0o700)
+    env = dict(os.environ, HOME=str(private), XDG_CONFIG_HOME=str(private),
+               XDG_RUNTIME_DIR=str(runtime), XDG_CACHE_HOME=str(private),
+               QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="generic",
+               QT_QUICK_BACKEND="software", QSG_RENDER_LOOP="basic")
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    kind = "linear" if control else {"direct": "standard", "cuda": "cuda"}.get(mode, "protected")
+    args = [str(binary / "selection-bench"), kind]
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as proc:
+        try:
+            if receive(proc) != b"ready\n":
+                raise RuntimeError("Unexpected GUI response")
+            yield proc
+        finally:
+            proc.stdin.close()
+            try:
+                status = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                raise
+            if status:
+                raise RuntimeError(f"Timing process failed with status {status}")
+
+
+def write_receipt(folder, profile, samples, rounds):
+    # Keep detailed timings in the private benchmark folder. Publish only
+    # the two metrics the desktop uses to choose a backend.
+    metrics = ("verified_ui", "end_to_end")
+    minimal = [{mode: {m: row[mode][m] for m in metrics} for mode in ("lanes", "cuda")}
+               for row in rounds]
+    receipt = dict(profile=profile, case="ninefold-bgv-4096-v1", samples=samples, rounds=minimal)
+    path = folder / "selection-profile.json"
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(json.dumps(receipt) + "\n")
+
+
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("build", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--samples", type=int, default=102)
+    p.add_argument("--trials", type=int, default=3)
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--gpu", action="store_true", help="Compare protected CPU and CUDA, write a calibration receipt")
+    group.add_argument("--linear-control", type=Path, help="Compare both versions of the CPU linear example")
+    group.add_argument("--owner-control", type=Path, help="Compare a previous protected CPU selector with this one")
+    args = p.parse_args()
+    if min(args.trials, args.samples) < 1:
+        p.error("Use positive sample and process counts")
+    args.output.mkdir(mode=0o700, exist_ok=False)
+    modes = ("before", "after") if args.linear_control else ("lanes", "cuda") if args.gpu else MODES
+    if args.owner_control:
+        modes = ("previous", "lanes")
+    binary = args.build / "prokyon-select"
+    files = [args.build / "selection-bench"]
+    if args.linear_control:
+        for directory in (args.build, args.linear_control):
+            files.extend(directory / f for f in ("prokyon-compute", "prokyon-worker"))
+    elif args.owner_control:
+        files += [binary, args.owner_control]
+    elif args.gpu:
+        files.append(binary)
+    else:
+        files += [binary, args.build / "selection-serial"]
+    host = {"mask": sorted(os.sched_getaffinity(0)), "kernel": os.uname().release,
+            "sha256": {str(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
+    if args.gpu:
+        host.update(json.loads(subprocess.check_output([binary, "--probe"], timeout=15)))
+    (args.output / "host.json").write_text(json.dumps(host, indent=2)+"\n")
+    data = []
+    for trial in range(args.trials):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack, \
+                (args.output / f"paired-{trial+1}.jsonl").open("x") as out:
+            workers = {m: stack.enter_context(start(args.build, Path(tmp), m, args.linear_control,
+                                                      args.owner_control)) for m in modes}
+            for i in range(-5, args.samples):
+                order = (i + trial) % len(modes)
+                ordered = modes[order:] + modes[:order]
+                if len(modes) == 3 and (i+trial) % 2:
+                    ordered = ordered[::-1]
+                for j, mode in enumerate(ordered):
+                    worker = workers[mode]
+                    worker.stdin.write(b"run\n")
+                    worker.stdin.flush()
+                    item = json.loads(receive(worker))
+                    if not item["verified"] or (not args.linear_control and item["ninefold"] != (mode != "direct")):
+                        raise RuntimeError("Backend verification failed")
+                    item.update(trial=trial+1, pair=i, order=j, mode=mode)
+                    print(json.dumps(item), file=out, flush=True)
+                    if i >= 0:
+                        data.append(item)
+    def percentiles(values):
+        v = sorted(values)
+        return [round(v[math.ceil(q*len(v))-1]/1e6, 6) for q in (0.5, 0.95, 0.99)]
+    def summarize(items):
+        metrics = {k: percentiles(r["timingNs"][k] for r in items) for k in items[0].get("timingNs", {})}
+        if not args.linear_control:
+            metrics["outside_owner"] = percentiles(r["verifiedNs"]-r["timingNs"]["owner"] for r in items)
+        metrics["verified_ui"] = percentiles(r["verifiedNs"] for r in items)
+        metrics["next_offscreen_frame"] = percentiles(r["renderedNs"]-r["verifiedNs"] for r in items)
+        metrics["end_to_end"] = percentiles(r["renderedNs"] for r in items)
+        return metrics
+    summary = dict(units="ms", percentiles=[50,95,99], warmups=5, samples=args.samples,
+                   trials=args.trials, renderer="Qt Quick software offscreen, single threaded")
+    for mode in modes:
+        rows = [r for r in data if r["mode"] == mode]
+        summary[mode] = summarize(rows)
+        summary[mode]["per_trial"] = [summarize([r for r in rows if r["trial"] == i+1])
+                                       for i in range(args.trials)]
+        print(mode, summary[mode]["end_to_end"])
+    base, candidate = modes[-2:]
+    rounds = [{mode: summary[mode]["per_trial"][i] for mode in [base, candidate]} for i in range(args.trials)]
+    margin = 0.95 if args.gpu else 1.0
+    summary["wins"] = [all(r[candidate][metric][i] < margin * r[base][metric][i]
+                           for metric in ("verified_ui", "end_to_end") for i in (0, 1)) for r in rounds]
+    if args.gpu and args.samples >= 101 and args.trials == 3:
+        if json.loads(subprocess.check_output([binary, "--probe"], timeout=15))["profile"] != host["profile"]:
+            raise RuntimeError("Hardware or executable changed during calibration")
+        write_receipt(args.output, host["profile"], args.samples, rounds)
+    (args.output / "summary.json").write_text(json.dumps(summary, indent=2)+"\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+build/
+.local/
+.venv*/
+*.pqkey
+*.prokyon-key
+*.pqk
+*.age
+.prokyon-vault/
+.prokyon-recovery/
+.pytest_cache/
+__pycache__/

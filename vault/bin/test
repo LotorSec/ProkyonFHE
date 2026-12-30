@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The desktop suite uses offscreen rendering and a private test session bus.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+export CUDA_VISIBLE_DEVICES='' QT_QUICK_BACKEND=software LIBGL_ALWAYS_SOFTWARE=1
+export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=generic PYTHONDONTWRITEBYTECODE=1
+cache=build/cpu/CMakeCache.txt
+grep -Fxq 'PROKYON_CUDA:BOOL=OFF' "$cache" || { echo 'Run bash bin/build for the CPU test suite.' >&2; exit 1; }
+if grep -qE '^UNIFIED_PYTHON:FILEPATH=.+' "$cache"; then
+  export PROKYON_TEST_UNIFIED_BRIDGE=1
+else
+  unset PROKYON_TEST_UNIFIED_BRIDGE
+fi
+trial=$(mktemp -d /tmp/prokyon-check-XXXXXXXX)
+mkdir -m 700 "$trial"/{config,data,runtime,tmp,cache}
+export HOME="$PWD/build" XDG_CONFIG_HOME="$trial/config" XDG_DATA_HOME="$trial/data"
+export XDG_RUNTIME_DIR="$trial/runtime" XDG_CACHE_HOME="$trial/cache" TMPDIR="$trial/tmp"
+ctest --test-dir build/cpu --no-tests=error --output-on-failure --timeout 180 -j"${TEST_JOBS:-2}"
+build/cpu/prokyon check --json
+# Leave any busy test mount for inspection rather than traversing it.
+if [[ -r /proc/self/mountinfo ]] && ! grep -Fq "$trial/" /proc/self/mountinfo; then
+  rm -rf --one-file-system -- "$trial"
+fi

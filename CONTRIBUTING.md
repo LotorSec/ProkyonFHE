@@ -1,4 +1,14 @@
-# Contributing to ProkyonFHE
+# Contributing to Prokyon
+
+## Vault and desktop
+
+You can help without writing code. [Open an issue](https://github.com/LotorSec/ProkyonFHE/issues) with one thing you tried, what you expected and where you got stuck. Please use made-up filenames and data. For security concerns, follow the [private reporting instructions](SECURITY.md#reporting-concerns).
+
+- **First use and recovery.** Try the [walkthrough](vault/README.md) and [restore checklist](vault/docs/RECOVERY-CARD.md) with a disposable folder. Tell us where an action, message or color left you unsure what was protected.
+- **Hardware coverage.** Try the [CPU build](vault/docs/BUILD.md) on an Intel or AMD computer. Include Linux distribution, CPU model, Qt version, build profile, test results and any skipped cases. Omit computer names, serial numbers, paths and personal data.
+- **Code changes.** Run `bash bin/test` from `vault/` after building. Include a regression test and list the profiles you exercised. Changes to file formats should include a recovery and backward-compatibility plan. Use the [timing fixtures](vault/docs/TIMINGS.md) for performance comparisons.
+
+## ProkyonFHE research
 
 A small, reproducible example is the fastest way to help. Start with the [selection interface](prokyonfhe/selector/README.md), [activation interface](prokyonfhe/nonlinear/README.md) or [CUDA build](prokyonfhe/refresh/INTEGRATION.md). For a correctness issue, include the revision, platform, command, a synthetic input and the expected and observed outputs.
 

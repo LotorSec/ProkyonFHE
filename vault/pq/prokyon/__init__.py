@@ -1,0 +1,1 @@
+"""Prokyon synthetic laboratory only."""

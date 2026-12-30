@@ -1,5 +1,11 @@
 # Release history
 
+## Prokyon Vault · Personal 0.3.8 preview
+
+The Linux desktop now lives in [vault/](vault/README.md). This source preview adds encrypted folders, file locks, signed versions, Ninefold recovery and an experimental post-quantum archive format. The portable build targets x86-64 CPUs and includes a local encrypted computation worker. The existing ProkyonFHE Python package and research benchmarks keep their own version history.
+
+See [desktop changes and verification](vault/docs/CHANGES.md) and the [encryption walkthrough](vault/docs/ENCRYPTION.md).
+
 ## v0.1.0-alpha.2 · December 26, 2026
 
 [Build and verification instructions](performance/README.md) · [Interactive results](performance/ProkyonFHE-Results.html)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Prokyon PQ Lab
+Comment=Check recovery and encrypted computation with disposable test files
+Exec="/__PROKYON_PREFIX__/bin/prokyon-pq" desktop
+Icon=prokyon-pq
+Terminal=true
+NoDisplay=true
+Categories=Utility;
+Keywords=Prokyon;recovery;diagnostics;verification;

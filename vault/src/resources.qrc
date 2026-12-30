@@ -1,0 +1,24 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="AnswerDialog.qml">AnswerDialog.qml</file>
+        <file alias="RecoveryGuide.qml">RecoveryGuide.qml</file>
+        <file alias="Glyph.qml">Glyph.qml</file>
+        <file alias="Navigation.qml">Navigation.qml</file>
+        <file alias="IconButton.qml">IconButton.qml</file>
+        <file alias="SlideSwitch.qml">SlideSwitch.qml</file>
+        <file alias="ProtectionPanel.qml">ProtectionPanel.qml</file>
+        <file alias="UnifiedPanel.qml">UnifiedPanel.qml</file>
+        <file alias="FilesView.qml">FilesView.qml</file>
+        <file alias="VaultLibrary.qml">VaultLibrary.qml</file>
+        <file alias="VaultStatus.qml">VaultStatus.qml</file>
+        <file alias="Terminal.qml">Terminal.qml</file>
+        <file alias="prokyon-personal.png">../share/prokyon-personal.png</file>
+        <file alias="prokyon-personal-locked.svg">../share/prokyon-personal-locked.svg</file>
+        <file alias="prokyon-personal-open.svg">../share/prokyon-personal-open.svg</file>
+        <file alias="prokyon-personal-unknown.svg">../share/prokyon-personal-unknown.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="i18n/ar.json">i18n/ar.json</file>
+    </qresource>
+</RCC>

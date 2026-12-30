@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="64" height="64" viewBox="0 0 64 64">
+  <title>Prokyon Personal</title>
+  <!-- The compact orbital badge from Brand, with a keyline for light and dark desktops. -->
+  <defs>
+    <path id="rim" d="M32 2A30 30 0 1 1 32 62A30 30 0 1 1 32 2Z
+                      M32 6.5A25.5 25.5 0 1 0 32 57.5A25.5 25.5 0 1 0 32 6.5Z"/>
+    <path id="orbit" d="M49 27.5A17.6 17.6 0 1 1 36.5 15A1.7 1.7 0 0 1 35.6 18.3
+                        A14.2 14.2 0 1 0 45.7 28.4A1.7 1.7 0 0 1 49 27.5Z"/>
+    <path id="tilt" d="M53.9 32.5A18.2 18.2 0 1 1 31.5 10.1A1.7 1.7 0 0 1 32.5 13.35
+                       A14.8 14.8 0 1 0 50.65 31.5A1.7 1.7 0 0 1 53.9 32.5Z"/>
+    <path id="star" d="M43.5 10.5C45.1 17.3 46.7 18.9 53.5 20.5
+                       C46.7 22.1 45.1 23.7 43.5 30.5C41.9 23.7 40.3 22.1 33.5 20.5
+                       C40.3 18.9 41.9 17.3 43.5 10.5Z"/>
+  </defs>
+  <g stroke="#102337" stroke-width="3.5" stroke-linejoin="round" fill="#102337">
+    <use xlink:href="#rim"/>
+    <use xlink:href="#tilt"/>
+    <use xlink:href="#orbit"/>
+  </g>
+  <g fill="#d5e4f5">
+    <use xlink:href="#rim"/>
+    <use xlink:href="#tilt"/>
+    <use xlink:href="#orbit"/>
+  </g>
+  <use xlink:href="#star" stroke="#102337" stroke-width="2.6" stroke-linejoin="round"/>
+  <use xlink:href="#star" fill="#ffc247"/>
+</svg>

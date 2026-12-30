@@ -1,0 +1,5 @@
+# Optional CPython 3.14 Linux x86_64 wheels for the local storage trials only.
+pyfastcdc==0.3.2 --hash=sha256:c5864b8275d2df70f791e3b6cb9567d125a096a11455b2cfa8123c62bb8bfbd2
+typing_extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+brotli==1.2.1 --hash=sha256:a998857af4fcd19920bdf5f30f0f1a23f38472a703d33e49168cd4fd32438377
+lz4==4.4.5 --hash=sha256:0bba042ec5a61fa77c7e380351a61cb768277801240249841defd2ff0a10742f

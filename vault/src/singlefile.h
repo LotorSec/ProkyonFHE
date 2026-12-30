@@ -1,0 +1,134 @@
+#pragma once
+
+#include "individualfile.h"
+#include "picker.h"
+#include "storage.h"
+
+#include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QTimer>
+
+class Backend;
+class SecretBuffer;
+
+// The desktop owns the confirmation and the short-lived receipt. The CLI
+// can request a review, but cannot submit a secret or confirm removal.
+class SingleFile final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int level READ level NOTIFY changed)
+    Q_PROPERTY(QString description READ description NOTIFY changed)
+    Q_PROPERTY(bool pqAvailable READ pqAvailable CONSTANT)
+    Q_PROPERTY(bool recoveryPrompt READ recoveryPrompt NOTIFY changed)
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool failed READ failed NOTIFY changed)
+    Q_PROPERTY(bool sealing READ sealing NOTIFY changed)
+    Q_PROPERTY(QString phase READ phase NOTIFY changed)
+    Q_PROPERTY(QString path READ path NOTIFY changed)
+    Q_PROPERTY(QString note READ note NOTIFY changed)
+    Q_PROPERTY(QString lockNotice READ lockNotice NOTIFY changed)
+    Q_PROPERTY(bool lowSpace READ lowSpace NOTIFY changed)
+    Q_PROPERTY(int waitSeconds READ waitSeconds NOTIFY changed)
+    Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
+    Q_PROPERTY(QString progressText READ progressText NOTIFY progressChanged)
+    Q_PROPERTY(QString timeRemaining READ timeRemaining NOTIFY progressChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY progressChanged)
+    Q_PROPERTY(bool pausePending READ pausePending NOTIFY progressChanged)
+    Q_PROPERTY(bool canPause READ canPause NOTIFY progressChanged)
+
+public:
+    SingleFile(Backend *backend, const QString &runtime);
+    ~SingleFile() override;
+    int level() const { return m_level; }
+    QString description() const;
+    bool pqAvailable() const { return available() && m_pqAvailable; }
+    bool recoveryPrompt() const { return m_step == Prompt && bool(m_primary); }
+    bool available() const { return !m_helper.isEmpty(); }
+    bool busy() const { return m_step != Idle; }
+    bool failed() const { return m_failed; }
+    bool sealing() const { return m_seal; }
+    QString phase() const;
+    QString path() const { return m_path; }
+    QString note() const { return m_note; }
+    QString lockNotice() const { return m_interrupted && !busy() ? m_note : QString{}; }
+    bool lowSpace() const { return m_lowSpace; }
+    int waitSeconds() const { return m_wait; }
+    double progress() const { return m_stream.fraction; }
+    QString progressText() const;
+    QString timeRemaining() const;
+    bool paused() const { return m_stream.paused; }
+    bool pausePending() const { return m_stream.pending; }
+    bool canPause() const { return m_stream.stage >= 0 && m_stream.stage < 7 && !m_stream.cancelling; }
+    bool review(const QString &path, bool seal, bool postQuantum = false);
+    Q_INVOKABLE void choose(bool seal);
+    Q_INVOKABLE void choosePostQuantum();
+    Q_INVOKABLE void applyLevel(int index, int level);
+    Q_INVOKABLE bool submit(const QString &passphrase, const QString &repeat);
+    Q_INVOKABLE void keepBoth();
+    Q_INVOKABLE void removeOriginal();
+    Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void clearNotice();
+
+signals:
+    void changed();
+    void progressChanged();
+    void settled();
+
+private:
+    friend class Backend;
+    friend class Protection;
+    enum Step { Idle, Picking, Destination, Credential, Prompt, Working, Confirm, Removing, Saving };
+    enum Level { Unlock, FileLock, DoubleLock, WithRecovery, PostQuantum };
+    struct Work {
+        IndividualFile::Receipt receipt;
+        QString recovery;
+        QByteArray tree;
+        bool pending = false;
+        std::atomic_bool cancel{false};
+        IndividualFile::StreamControl control;
+    };
+    struct StreamProgress {
+        int stage = -1;
+        bool paused = false, pending = false, cancelling = false;
+        bool lockRequested = false;
+        double fraction = -1, firstFraction = -1;
+        QElapsedTimer clock;
+        qint64 activeMs = 0;
+        int samples = 0;
+    };
+    void cancelForLock();
+    void updateStreamPhase();
+    void pollProgress();
+    void finish(const QString &text, bool error, bool interrupted = false);
+    void completed();
+    void checkDelay();
+    bool reviewPortable(const QString &path, bool seal);
+    void chooseCredential(const QString &path);
+    void chooseDestination(const QString &path);
+    bool preparePrompt();
+    bool sameVault(bool open) const;
+    void startSnapshot();
+    void snapshotFinished(bool saved, bool externalFailed = false);
+    Backend *m_backend;
+    Step m_step = Idle;
+    Level m_level = FileLock;
+    const bool m_pqAvailable = IndividualFile::portableAvailable();
+    IndividualFile::PortableFile m_portable;
+    std::shared_ptr<SecretBuffer> m_primary;
+    qsizetype m_primarySize = 0;
+    Storage::Location m_destination;
+    QString m_view, m_mount, m_key, m_output;
+    QByteArray m_recipient;
+    bool m_inside = false;
+    bool m_seal = true, m_failed = false;
+    bool m_lowSpace = false, m_interrupted = false;
+    int m_wait = 0;
+    QString m_path, m_token, m_note, m_helper, m_runtime;
+    Picker m_picker;
+    QTimer m_tick;
+    QTimer m_progressTimer;
+    StreamProgress m_stream;
+    std::shared_ptr<Work> m_work;
+    QFutureWatcher<IndividualFile::Result> m_job;
+};

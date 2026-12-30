@@ -1,0 +1,11 @@
+# Local BGV evaluator on CUDA
+
+This optional worker uses `pg7.cu` verbatim from [ProkyonFHE](https://github.com/LotorSec/ProkyonFHE/tree/86d11776fc7c88757809bd37669075eaa1874b43/ports/a100), copyright 2026 ProkyonFHE contributors, under the [MIT license](../../licenses/ProkyonFHE.txt). The copy matches [the repository kernel](../../../ports/a100/pg7.cu). Source SHA-256 is `d48690fe386f9150419b62136b6db97ee3bcdbcdf35f141e3ea67244ee8a33a5`.
+
+The [desktop build](../../docs/BUILD.md) is CPU-only. This experimental evaluator has no GPU performance or compatibility result for the public preview. In a separate CUDA-enabled CMake configuration, `-DPROKYON_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86` targets SM86. Numeric architecture lists and native builds are supported. Reconfigure and rebuild from a new directory when changing architecture. CMake embeds a device binary from the local toolkit. There is no runtime kernel path. The CPU-only build omits this subdirectory.
+
+The standalone probe calls `selection_cuda::device()`. For jobs, only the already forked worker may call `selection_cuda::evaluate`. Its first call loads the NVIDIA driver, selects visible device zero, confirms that the compiled module can be loaded, and creates a stream and pinned buffers. Later calls reuse that state within the same worker. `WorkerScope` releases it before a normal child exit. A missing driver, incompatible image, unavailable device, failed transfer or kernel failure throws. An explicitly requested GPU operation has no CPU fallback here.
+
+The owner and child retain their existing frame36 request and response. After the CPU validates each frame in the worker, the device receives the three ciphertext arrays and two public modulus descriptions. The worker repacks the result with the same checked frame encoder. The owner independently repeats the operation with SEAL, compares the complete reply, opens only its own verified product and checks every decoded choice. The evaluator receives no file contents, secret keys or Ninefold secrets. Storage and restoration stay on the trusted CPU.
+
+This path is experimental. The evaluator clock includes staging, transfers, execution and synchronization. First use also includes CUDA setup. Assess complete verified jobs including startup and teardown before choosing acceleration.

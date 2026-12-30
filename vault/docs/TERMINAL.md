@@ -1,0 +1,181 @@
+# Prokyon Personal terminal guide
+
+If you are running from a [source build](BUILD.md), replace `prokyon` in each command with the absolute path to `vault/build/cpu/prokyon`.
+
+Run `prokyon --help` or open **Settings → Terminal commands**. Both show the same command list. The older `prokyon-personal` executable name remains available to existing scripts. Run commands as the desktop user in the same Linux login session. No root access is needed.
+
+Run `prokyon connect` in a foreground terminal. If the desktop is closed, this opens it. Match the number shown in the terminal with the one in Prokyon, then click **Allow this terminal**. Deny unexpected prompts. Approval applies to the current terminal and shell only. Commands use the selected drive or folder and update the same desktop controls, activity and results.
+
+**Opening the window.** `prokyon` or `prokyon open` brings a running window forward and exits without printing JSON. If the desktop is closed, the app runs in that terminal, which stays occupied until you quit. `prokyon open --json` starts a closed desktop separately, returns a JSON reply and frees the terminal. Opening the window does not approve the terminal.
+
+Use `prokyon disconnect`, the terminal icon in the top bar, or **Settings → Disconnect terminal** to revoke access. A vault lock request, shell exit, five minutes without a new protected command, or 30 minutes total also end the grant. A running copy, backup or restore can finish after access expires. In that case the terminal receives only the verification outcome and pairing state, with a generic message if verification failed. Reconnect before the next protected command.
+
+Commands launched by a different shell, a background process or with redirected standard input cannot use the approval. Do not run untrusted programs in an approved shell. There is no always-on service. **Lock** and **quit** require a running window. **Status** and **check** can also run independently when the app is closed. Without approval, a running desktop accepts basic status, opening the window, connection requests and lock requests. It withholds drive names, folder paths, file lists and job details. If you upgraded an open copy, lock it and reopen the app before using the CLI.
+
+**Worker diagnostic.** Use `prokyon check --json` to check the local ProkyonFHE worker. With the desktop running, lock any open vault first, then pair the shell again before running the command. With the desktop closed, the check runs independently. Look for `"ok": true` and `"fheSelfCheckPassed": true`. The diagnostic reads no vault files and verifies no backups. To run your own file, use [Compute](#run-encrypted-jobs).
+
+## Check a drive
+
+In an approved shell, run `prokyon refresh`, then `prokyon vaults --json`. Wait for `scanning` to be `false`. Each external drive row has a [`driveStatus`](DRIVE_PAIRING.md#drive-status) for recognition and a separate `status` for the vault. For the selected external drive, `prokyon status --json` also reports `driveStatus`.
+
+A value of `"driveStatus": "paired"` means the volume is recognized on this PC. The separate `paired` flag in a status reply refers to terminal approval. Use **Pair drive** or **Forget drive** in the desktop app to change drive recognition. Neither action unlocks the vault or authorizes a shell.
+
+## Try a complete workflow
+
+Use a test file first. Check the selected location in the output before creating or unlocking. Create an empty vault once per location. Skip the create command for an existing vault.
+
+```bash
+prokyon connect
+prokyon vaults
+prokyon select home
+prokyon create
+prokyon label "Home archive" Personal --pin
+prokyon unlock
+prokyon copy "./example.txt"
+prokyon files vault
+prokyon lock
+prokyon status --json
+```
+
+**Create** asks for a new passphrase twice. Use at least 15 characters, at most 255 UTF-8 bytes, on one line. **Unlock** asks once. Both require a foreground terminal with echo disabled during entry. Cancel with Ctrl+C. Keep your passphrase somewhere safe. Never pass it as a command argument, file, environment variable or pipe. There is no reset feature.
+
+**Copy** saves and verifies a separate encrypted copy. The original stays where it was. **Lock** can fail if a file or folder is in use. Close open documents and file manager windows, retry and check for `"openViews": 0` and `"mountKnown": true` before leaving. Eject removable media separately in your file manager.
+
+**Retry a busy lock.** `prokyon lock retry` locks once. If the vault is still in use, the running desktop then tries the same unforced lock every 5 seconds for up to 10 minutes. The command does not wait for those retries. Its reply reports the first attempt as failed (nonzero exit), with `"lockState": "busy"` and `"retrying": true`. Close whatever is using the vault. Retrying stops once the desktop sees the vault is no longer mounted, when the time runs out, or when you cancel. A timeout leaves the vault open, so check the state before leaving.
+
+The lock request ends terminal approval even if the vault stays open. To stop retrying, run `prokyon connect` again, then `prokyon lock cancel`. If `connect` reports an operation in progress, try it again. Cancel does not lock the vault. It is unavailable while terminal control is suspended.
+
+Check `lockState` in the lock or status reply before leaving the computer.
+
+| Value | Meaning |
+| --- | --- |
+| `locked` | No vault view is mounted |
+| `open` | A vault view is mounted |
+| `locking` | A requested lock is still in progress |
+| `busy` | A lock attempt failed and the view remains mounted |
+| `unknown` | The mount state could not be verified. Do not assume it is locked |
+
+With the desktop closed, `status` reports only `locked`, `open` or `unknown`. Paired status also includes `lockRetry`, which is `true` while retries are scheduled.
+
+## When terminal control is suspended
+
+- **Per vault**, the desktop and terminal share a five-attempt limit. After attempts 3, 4 and 5 the waits are 5 seconds, 30 seconds and 15 minutes. Success or 15 minutes without another attempt resets this count. It lives in the private login runtime directory and survives reopening Prokyon during that login. Paired status reports `unlockAttemptsRemaining` and any `unlockWaitSeconds`.
+- **Across approved terminals**, five unsuccessful terminal unlocks suspend protected commands and new pairing, even across vault changes and app restarts. Before the threshold, a successful unlock resets the streak. At the threshold, wait out any delay, select the vault from the last terminal attempt in **Drive** and unlock it in the desktop app. Reconnect a removed drive first if necessary. Unlocking a different vault cannot clear suspension. Run `prokyon connect` again to approve a new session. Basic status, window activation and emergency locking stay available.
+- Attempts are recorded before the helper starts, so interrupted unlocks and helper errors can count. A canceled prompt, a denied connection or a command from an unapproved shell is not an unlock attempt. The private settings file `prokyon-personal/terminal-guard.json` stores a count and a vault identifier. No password, vault name or path is stored in that record. Malformed state or unsafe permissions disable terminal control. A missing drive does not prevent opening other vaults in the desktop app.
+
+These controls protect the app’s normal workflow. They cannot enforce an offline limit on a copy of the encrypted directory or protect against an actor controlling your login. Keep an offline backup and a unique, high-entropy passphrase.
+
+## Lock a single file
+
+The terminal file commands always request a review of a single local file. To use **Double lock** or **With recovery**, select the level on the file row in [Files](../README.md#choose-a-lock-level) and confirm on the desktop. No shell command submits a file passphrase, approves original removal, or chooses a destination for exporting a vault file.
+
+From an approved shell, run `prokyon lock-file "./notes.txt"`. Confirm the displayed path, enter the passphrase **on the desktop** and choose **Encrypt and verify**. A successful command means the desktop received the request. Wait for **Encrypted copy verified** before deciding what to do with the original. Keeping both leaves a readable file. Closing the prompt also keeps both. Only the desktop offers removal, which skips Trash.
+
+Making a [post-quantum copy](PORTABLE.md) requires a [PQ-enabled build](BUILD.md#add-post-quantum-files). Run `prokyon lock-file --post-quantum "./notes.txt"`. Select the separate key folder and set the two passphrases on the desktop. The original stays. New copies stream automatically. Use **Ctrl+P** in the desktop dialog to pause or resume. Closing the application or locking cancels unfinished work. Run `prokyon unlock-file "./notes.txt.pqk"` to request a restore. Choose a key and enter its matching passphrase on the desktop.
+
+Use `prokyon unlock-file "./notes.txt.age"` to request a readable copy in the same directory. Move or rename any existing `notes.txt` first. The encrypted file remains. A vault lock cancels an outstanding prompt and revokes pairing. It cannot hide a readable copy you have already created. Neither file command accepts a password or removal flag. Paths can appear in shell history.
+
+An ordinary shell reading the encrypted file sees its visible name, size and encrypted bytes. Direct filesystem reads, copies or deletions do not go through Prokyon. They cannot trigger a pairing alert or enforce an attempt counter. Linux permissions still apply. See the [file workflow](../README.md#lock-one-file-in-its-current-folder).
+
+## Protect a folder
+
+**Files → Preview folder** and `prokyon files folder PATH` only show what is there. To protect a copy of an existing folder, choose where the encrypted vault will live, unlock it, and explicitly copy the folder. For example, with the vault locked, use this sequence for a new vault inside an existing `My files` folder.
+
+```bash
+prokyon connect
+prokyon select folder "./My files"
+prokyon create
+prokyon unlock
+prokyon copy-folder "./My files"
+prokyon files vault
+prokyon lock
+```
+
+**Check the full path at the passphrase prompt.** Select a local directory directly. Symbolic links in any part of its path are refused. Creating the vault adds a hidden `.prokyon-vault` directory. Existing files stay outside it. Skip `create` if the selected location already has a vault. To use a different destination, select and unlock that vault first, then run `copy-folder` with the source path.
+
+**Copy starts immediately in an approved terminal.** It creates a folder named `My files` at the root of the unlocked view. Hidden files are included, even though Files hides them. Prokyon skips the source root's `.prokyon-vault` directory and refuses nested vaults, symbolic links, files with multiple hard links, special files and nested mounts. The command refuses to overwrite a matching name. Leave the source unchanged while copying and wait for `"verified": true`. Lock and reopen to check the result. **Originals remain in place and unprotected by this vault.** Locking closes only the vault view.
+
+After you create or select a folder vault, use `prokyon vaults` to find its `folder-` ID. While locked, use `prokyon select FOLDER_ID` to reopen that location or `prokyon forget-folder FOLDER_ID` to remove its saved path. Replace `FOLDER_ID` with the complete ID. Forgetting preserves the vault, its label and the originals. Select the folder by path again to remember it. Saved paths are plaintext in the current user's private `prokyon-personal/folders.json` under the configuration directory. Folder names and paths can also appear in shell history and terminal output.
+
+## Command reference
+
+Prefix each line with `prokyon`. Square brackets mark optional arguments. A vertical bar separates choices. Quote paths, labels and backup names containing spaces. Most commands print JSON. Append `--json` for compact output. A nonzero exit means the command failed. Inspect the resulting state before retrying after a timeout or disconnect.
+
+| Command | Effect |
+| --- | --- |
+| `help`, `--help`, `-h` | List commands with examples |
+| `--version` | Print the app version |
+| `open` | Open the window or bring it forward. See [opening behavior](#prokyon-personal-terminal-guide) |
+| `connect`, `disconnect` | Request or revoke access for the current terminal and shell |
+| `status` | Report engine and mount state. A paired session includes the selected drive, view, settings and job state |
+| `refresh` | Refresh drives and request an updated backup inventory |
+| `vaults` | List home, mounted drives and pairing status, folder paths and IDs, saved offline labels and available backup information |
+| `select home`, `select MOUNT_ID` or `select FOLDER_ID` | Choose a listed location while locked. A location change clears Compute |
+| `select folder PATH` | Choose an existing folder to hold a new vault or select its existing vault while locked |
+| `forget-folder FOLDER_ID` | Remove a saved folder path while locked. Keep all files |
+| `create`, `unlock`, `lock` | Create an empty vault, open the selected vault, or request a lock and clear private views |
+| `lock retry`, `lock cancel` | Lock and retry if busy, or stop retrying. Cancel requires approval |
+| `label NAME [GROUP] [--pin]` | Replace the selected vault's name, optional group and pin on this computer |
+| `unlabel` | Forget that display information. All vault files stay in place |
+| `copy FILE` | Encrypt and verify one regular file, with no replacement of an existing name |
+| `lock-file PATH` | Request a desktop prompt to encrypt one file beside its original |
+| `lock-file --post-quantum PATH` | Start the desktop workflow for a separate .pqk file and two encrypted keys |
+| `unlock-file PATH` | Request a desktop prompt to save a readable copy beside an .age or .pqk file |
+| `copy-folder PATH` | Encrypt and verify a separate folder in the unlocked vault. Includes hidden files. Keeps originals |
+| `browse` | Open the unlocked view in the system file manager |
+| `files` or `files vault` | List the displayed folder, or open the current vault's root |
+| `files folder PATH` | Preview a local folder in Files. This does not select a vault or encrypt files |
+| `files enter INDEX` or `files up` | Enter a directory by its zero-based row position or return to its parent within the chosen root |
+| `files refresh` or `files clear` | Rescan or discard the current listing |
+| `backup MOUNT_ID` | Copy the locked desktop vault to a new, verified backup on the selected external drive |
+| `restore MOUNT_ID "BACKUP_NAME"` | Restore the latest recognized backup to an empty desktop location. Use the exact name from `vaults` |
+| `snapshot` | Create and verify a local version of the selected locked vault. Also check any approved drive |
+| `history` | List signed versions with their IDs, times, vault identifiers, formats and destinations |
+| `recover VERSION_ID` | Open the desktop recovery flow for the exact ID returned by history. Choose the key if requested and a new destination on the desktop |
+| `show drive`, `show vaults`, `show files`, `show protection`, `show compute`, `show activity`, `show settings` | Open a page. Opening Compute enables it for this session |
+| `theme light`, `theme dark` | Save the light or dark appearance for this app, independently of the desktop |
+| `motion reduced`, `motion normal` | Reduce animations or restore normal motion, subject to desktop accessibility preferences |
+| `sidebar expand`, `sidebar collapse` | Slide the sidebar and resize the workspace |
+| `activity`, `activity show`, `activity hide`, `activity clear` | Read the session log, expand or collapse the tray, or clear the log |
+| `check` | Run the local ProkyonFHE worker diagnostic and report `fheSelfCheckPassed` |
+| `compute on`, `compute off`, `compute cancel` | Enable Compute, clear and turn off, or stop a running job |
+| `ninefold on`, `ninefold off` | Switch to Selection and enable or disable local recovery |
+| `run linear JOB [MODE]`, `run selection JOB [MODE]` | Enable Compute first. Supply a path to a regular `.prokyon` file for every run. Choose `auto`, `cpu` or `gpu` |
+| `quit` | Exit the live app after the vault is locked |
+
+After pairing, `prokyon status --json` distinguishes the displayed activity panel (`activityVisible`) from its saved preference (`activityPreference`). A short window can start with the panel collapsed. A false `appearanceSaved` or `computePreferenceSaved` means a write failed. Check the Settings or Compute message before quitting. Wait for `linearProbing` to be false and check `linearGpu` before requesting local GPU execution. Use the row indices in the terminal's own listing for `files enter`. The desktop filter and sort order only affect the desktop.
+
+Use `prokyon connect` again after locking. With the vault selected, run `prokyon show protection`, `prokyon snapshot` and `prokyon history --json`. Pass a full version ID to `prokyon recover VERSION_ID`. A `reviewRequested` reply means the app requested a desktop choice. Wait for the completed restore message and open the separate copy to verify it. The recovery command receives no private key. Select the matching recovery file on the desktop for Ninefold. It contains an **unencrypted private key**. Keep it offline and separate from your backups. You still need the original passphrase to open the restored vault.
+
+Only the desktop can approve destinations, configure the guard or select a snapshot format. The `ninefold on|off` command controls in-memory recovery for encrypted selection jobs. It leaves snapshot settings unchanged.
+
+Paired `prokyon status --json` includes `deletionGuard` (last confirmed for this lock), `autoSnapshots`, `ninefoldSnapshots` and `externalBackups` (drive enrolled). Enrollment alone cannot confirm a recent copy. Check **Protection → Version history** with the drive attached. See the [restore guide](PROTECTION.md).
+
+Wait for `scanning` to become `false` in `prokyon vaults` before relying on backup information. Use the current mount ID from `vaults` each time you connect a drive. Double-check the physical drive name. A pin or a familiar label is a convenience, never proof of a device's identity. After selecting a drive, let the asynchronous inventory finish and check `canBackup`, `canRestore` and `backupName` before transferring anything. Keep a separate working backup. Test restoration with disposable data first.
+
+## Run encrypted jobs
+
+Prepare a [linear job](COMPUTE.md#prepare-a-linear-job) or a [selection job](NINEFOLD.md#prepare-a-selection-job) first. Every `prokyon run` command needs a file path, even if a file is already selected in the desktop. The following sequence assumes both files are in your current directory. Skip the operations you do not need. Use only non-sensitive inputs in this preview. The job files contain plaintext.
+
+```bash
+prokyon connect
+prokyon compute on
+prokyon run linear "./linear.prokyon" cpu
+prokyon ninefold on
+prokyon run selection "./selection.prokyon" auto
+prokyon compute off
+```
+
+Check for `"ok": true` and `"verified": true` inside the job reply. Results appear in plaintext in the terminal. Automatic selection follows the local calibration policy. GPU selection requires an experimental CUDA build. In that build, enable Ninefold and let detection finish before choosing the GPU. Use `prokyon ninefold off` before running a standard selection on CPU. Prokyon remembers that switch. A linear job uses CPU by default.
+
+The synchronized terminal commands here run jobs locally. Use the desktop's **Remote** control for a reviewed SSH destination with live GUI feedback. The [standalone program](COMPUTE.md#a-second-linux-computer) can send a job over SSH independently of the desktop.
+
+## Compatibility for scripts
+
+The former `example` shortcut for `run` has been retired. Pass the path to your job file. The diagnostic field formerly named `syntheticFhePassed` is now `fheSelfCheckPassed` in both standalone and paired replies. The desktop has no diagnostic keyboard shortcut.
+
+## Privacy and scope
+
+The CLI and GUI communicate over a local user socket in the private runtime directory. Both ends check the operating system user and executable. Passphrases travel separately from the JSON request. OS and Qt buffers may retain copies. The desktop user and host must be trusted. Access checks cannot protect a compromised operating system or an attacker who controls your approved shell. Terminal scrollback can contain file names, drive labels and computation results. Keep those outputs private.
+
+The file listing is a snapshot of up to 500 visible entries. It skips hidden paths and avoids following symbolic links or crossing nested mounts. The location labels only describe this Prokyon view. A file inside the vault is readable while unlocked. A file outside may have other protection. Unverified items have no location guarantee.

@@ -1,5 +1,13 @@
 # Security and intended use
 
+## Vault desktop preview
+
+The [Linux desktop](vault/README.md) is in development. Keep independent offline backups and practice a restore with disposable data. Review the [trust boundaries](vault/docs/ENCRYPTION.md#what-an-ai-agent-can-still-do) before using automation around a vault. A tool running as you can read ordinary files through an open vault. Neither a locked folder nor a signed snapshot can prevent someone with write access from deleting data.
+
+There has been no independent professional security audit of this preview. Please keep reports private and identify the affected feature, build profile and revision. Do not attach real documents, recovery files or credentials.
+
+## ProkyonFHE research
+
 The [performance builds](performance/README.md) are opt-in. The CPU variant changes how independent random generator output blocks are computed and scheduled. Byte comparisons on fixed fixtures cover compatibility only. The B300 diagnostic and fused split have yet to run on hardware. Keep sensitive inputs out of all three test paths.
 
 This alpha is intended for local development with synthetic inputs. It has not undergone an independent security review. The included accuracy checks measure numerical correctness on the inputs tested. They do not establish confidentiality, authenticity or resistance to side channels.
