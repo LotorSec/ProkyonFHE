@@ -13,11 +13,11 @@ Linux desktop preview **0.3.8** · In active development · [MIT](LICENSE) · [L
 
 The app appears in your launcher as **Prokyon Personal**. The screenshot shows the installed preview running with a disposable profile.
 
-## Why we’re building it
+## What the vault protects
 
-A folder of invoices might contain customer names, account numbers and the one figure you want an assistant to calculate. Giving the assistant every invoice just to get a total exposes far more than the task requires.
+Prokyon protects files on a lost or stolen drive and helps limit what software running under your account can read. A locked vault encrypts the contents and names of files stored inside it. A separate file passphrase lets you open the vault while keeping selected documents locked.
 
-Prokyon takes two approaches. **Keep files closed until you need them.** Files you double lock stay encrypted even while the rest of the vault is open. **Make it possible to approve a calculation separately from releasing its answer.** The [Compute preview](docs/ENCRYPTION.md#giving-an-assistant-one-answer) demonstrates that second idea on generated records. It has no general document reader or live AI connection.
+The experimental [Compute preview](docs/ENCRYPTION.md#giving-an-assistant-one-answer) explores a narrower way to share information with AI tools. You can approve one calculation and decide separately whether to release its answer. The preview uses generated records and has no general document reader or live AI connection.
 
 > [!IMPORTANT]
 > The goal is to reduce what a mistaken or manipulated agent can access. An agent running with your account’s permissions may still read an unlocked folder or an exported document. Keep untrusted tools outside that account and keep secrets out of prompts. This preview has no independent security audit. Use disposable files and keep verified offline backups.

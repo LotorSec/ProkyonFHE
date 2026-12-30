@@ -4,11 +4,9 @@
 
 [Build the desktop app](vault/docs/BUILD.md) · [Encryption explained](vault/docs/ENCRYPTION.md) · [Ninefold recovery](vault/docs/PROTECTION.md) · [Measured timings](vault/docs/TIMINGS.md) · [What changed](vault/docs/CHANGES.md) · [ProkyonFHE research](#prokyonfhe)
 
-> I built Prokyon because I want to use AI on my computer and still decide which files it can read. If I ask an assistant how much I spent last month, why should it need a copy of every invoice?
->
-> — LotorSec
+Prokyon Vault is built to protect personal files as the threats to them change. A stolen drive is one risk. Malware, a compromised account or an AI agent with broad file access can also expose documents while you’re using your computer.
 
-Prokyon keeps everyday files in an encrypted folder on your computer or external drive. Give sensitive documents a second passphrase. Choose a signed **Ninefold** backup to restore your encrypted vault even if four of its nine pieces go missing.
+Prokyon encrypts folders on your computer or external drive. You can keep sensitive files locked behind a second passphrase while you work in the rest of the folder. Signed **Ninefold** backups give you a way to recover an encrypted vault even if four of the nine backup pieces are lost.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="vault/docs/locked-dark.png">
@@ -17,13 +15,11 @@ Prokyon keeps everyday files in an encrypted folder on your computer or external
 
 **Desktop preview 0.3.8 · In active development.** The launcher calls the app **Prokyon Personal**. The default source build targets Intel and AMD x86-64 Linux computers and works without a dedicated GPU. [See hardware requirements and test coverage](vault/docs/BUILD.md).
 
-### What an assistant should be able to see
+### What stays protected
 
-Our [owner approval prototype](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) demonstrates the invoice example with generated records. You review the question, approve a calculation and decide separately whether to release the checked answer. The preview runs locally with no live AI connection.
+While a vault is locked, its stored file contents and names are encrypted. Once you unlock it, software with your account’s permissions can read ordinary files through the open vault. **Double lock** keeps selected files encrypted until you enter their separate passphrase.
 
-**Homomorphic encryption** lets a worker do arithmetic on encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the worker’s answer. The [worked examples](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) show exactly which parts see plaintext.
-
-Today, the most important control is still **what you leave open**. An agent with your account’s filesystem access can read ordinary documents in an unlocked vault. Double lock lets you keep selected files encrypted until you need them. The project has no independent security audit. Test with disposable files and keep offline backups.
+Malware that controls your computer may capture a passphrase or copy an open document. Anyone with write access may still delete encrypted files. Keep independent offline backups and practice restoring them. This preview has no independent security audit. Test it with disposable files.
 
 | What you want to protect | Where to start |
 |---|---|
@@ -31,6 +27,12 @@ Today, the most important control is still **what you leave open**. An agent wit
 | A file that needs its own passphrase | [Choose a lock level](vault/README.md#choose-a-lock-level) and verify the new copy |
 | A backup that can survive missing pieces | [Understand the five-of-nine rule](vault/docs/ENCRYPTION.md#ninefold-recovery) and [practice a restore](vault/docs/RECOVERY-CARD.md) |
 | A portable archive with two independent recovery routes | [Explore experimental post-quantum files](vault/docs/PORTABLE.md) |
+
+### Private computation
+
+**Homomorphic encryption** lets a worker do arithmetic on encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the worker’s answer. The [worked examples](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) show which parts see plaintext.
+
+The experimental [owner approval flow](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) explores how an assistant could request a calculation without gaining access to the underlying files. You approve the calculation, inspect the result and decide whether to share it. The preview uses 4,096 generated records and runs locally without a live AI connection.
 
 ### What we measured
 
@@ -50,7 +52,7 @@ Recovery tests tried **every combination** at the threshold. All 126 five-piece 
 
 ### Help shape the preview
 
-Which step would you hesitate to take with your own files? We welcome [ideas and usability reports](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore or building on different Linux hardware. Use invented examples and leave private information out of public issues.
+We welcome [suggestions, bug reports and usability feedback](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore or building on different Linux hardware. Use invented examples and leave private information out of public issues.
 
 [Vault source and user guide](vault/README.md) · [Terminal guide](vault/docs/TERMINAL.md) · [Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md#reporting-concerns)
 
