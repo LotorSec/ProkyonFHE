@@ -1,14 +1,14 @@
 # What the protection costs
 
-[Desktop guide](../README.md) · [Encryption explained](ENCRYPTION.md) · [Test record](CHANGES.md) · [Raw measurements](../bench/ryzen-5900x.jsonl)
+[Desktop guide](../README.md) · [Encryption explained](ENCRYPTION.md) · [Test record](CHANGES.md) · [Raw measurements](../bench/ryzen-cpu.jsonl)
 
-On this Ryzen desktop, importing a 16 MiB file into an open vault and verifying it took **42.2 ms** at the median. Restoring a Ninefold snapshot of that vault took **158.1 ms**. The owner still needs the vault passphrase to open the restored files.
+On an AMD Ryzen CPU, importing a 16 MiB file into an open vault and verifying it took **42.2 ms** at the median. Restoring a Ninefold snapshot of that vault took **158.1 ms**. The owner still needs the vault passphrase to open the restored files.
 
 The most useful distinction for private computation is the time between starting a job and receiving a checked answer. For 4,096 private choices, the worker spent **0.135 ms** on the arithmetic. Launching the processes, preparing fresh keys, running diagnostics, computing and checking the answer took **29.2 ms** in total. This is why the desktop timings differ from [research measurements](../../docs/VERIFICATION.md) made with other timing boundaries.
 
 **How to read the tables.** Values are milliseconds, with one complete warmup excluded and seven measured passes. Each row reports its own distribution. Some steps overlap or are included in larger steps. Adding the medians would count work twice. Seven passes show the observed spread on this computer and are too few to estimate p95 or p99 reliably.
 
-A [second seven-pass run](../bench/ryzen-5900x-repeat.jsonl) after the portability and packaging fixes measured 41.4 ms for verified import, 443.3 ms for Ninefold save, 158.2 ms for restore and 27.5 ms for the complete selection job. The tables below retain the first run. Differences between these short runs should not be interpreted as speedups.
+A [second seven-pass run](../bench/ryzen-cpu-repeat.jsonl) after the portability and packaging fixes measured 41.4 ms for verified import, 443.3 ms for Ninefold save, 158.2 ms for restore and 27.5 ms for the complete selection job. The tables below retain the first run. Differences between these short runs should not be interpreted as speedups.
 
 ## A 16 MiB file
 
@@ -71,7 +71,7 @@ A checked data batch starts after setup and diagnostics. It includes packing, op
 
 ## Reproduce locally
 
-The reference run used the portable x86-64 Release build on an AMD Ryzen 9 5900X with 20 logical CPUs available to the process, Arch Linux and [these software versions](CHANGES.md#what-passed). The test directory was on tmpfs. These numbers include local CPU and filesystem processing in memory. They omit external-drive latency, power loss, display rendering and GPU performance.
+The reference run used the portable x86-64 Release build on an AMD Ryzen CPU with 20 logical CPUs available to the process, Arch Linux and [these software versions](CHANGES.md#what-passed). The test directory was on tmpfs. These numbers include local CPU and filesystem processing in memory. They omit external-drive latency, power loss, display rendering and GPU performance.
 
 From `vault/`, follow the [post-quantum build](BUILD.md#add-post-quantum-files), run `bash bin/test`, then run the following as a normal user. Use a temporary filesystem with room for several complete copies. Do not supply personal files or passphrases.
 
@@ -82,4 +82,4 @@ TMPDIR=/tmp pq/.venv/bin/python -B bench/run.py --runs 7 > "$out" &&
   python3 -B bench/summary.py "$out"
 ```
 
-The runner accepts no user file inputs. It creates temporary data and credentials and stops on a failed check. Run 0 is the warmup. Raw counters use nanoseconds except the two explicitly labeled PQ durations in seconds. Input generation is repeatable. Keys, ciphertexts and observed timings vary. [Summarize the published run](../bench/summary.py) with `python3 -B bench/summary.py bench/ryzen-5900x.jsonl`.
+The runner accepts no user file inputs. It creates temporary data and credentials and stops on a failed check. Run 0 is the warmup. Raw counters use nanoseconds except the two explicitly labeled PQ durations in seconds. Input generation is repeatable. Keys, ciphertexts and observed timings vary. [Summarize the published run](../bench/summary.py) with `python3 -B bench/summary.py bench/ryzen-cpu.jsonl`.

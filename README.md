@@ -36,7 +36,7 @@ The experimental [owner approval flow](vault/docs/ENCRYPTION.md#giving-an-assist
 
 ### What we measured
 
-On one AMD Ryzen 9 5900X, using CPU execution and a memory-backed Linux filesystem, the desktop helpers produced these medians over seven measured runs.
+These are median times from seven runs on an AMD Ryzen CPU using a memory-backed Linux filesystem.
 
 | Task | Median | What was checked |
 |---|---:|---|
@@ -46,7 +46,7 @@ On one AMD Ryzen 9 5900X, using CPU execution and a memory-backed Linux filesyst
 | Protect a 16 MiB file with the post-quantum format | 851 ms | Reopen through both independent credential routes |
 | Select between 4,096 pairs of encrypted integers | 29 ms | Launch local processes, run diagnostics and verify every answer |
 
-[Read the timing breakdown and reproduce it](vault/docs/TIMINGS.md) · [Inspect the raw data](vault/bench/ryzen-5900x.jsonl)
+[Read the timing breakdown and reproduce it](vault/docs/TIMINGS.md) · [Inspect the raw data](vault/bench/ryzen-cpu.jsonl)
 
 Recovery tests tried **every combination** at the threshold. All 126 five-piece sets recovered and all 126 four-piece sets were refused. Each snapshot stores all nine pieces on one device. Keep another copy elsewhere, the private recovery file separate and the original vault passphrase safe. The [test record](vault/docs/CHANGES.md) explains what still needs real hardware testing.
 

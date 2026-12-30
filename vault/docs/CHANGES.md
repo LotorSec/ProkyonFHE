@@ -14,7 +14,7 @@ This is the first desktop source preview in the ProkyonFHE repository. The [desk
 
 ## What passed
 
-The test machine ran Arch Linux on an AMD Ryzen 9 5900X. The builds used GCC 16.2.1, Qt 6.12.1, Go 1.27.5, Python 3.14.10, OpenSSL 4.1.1, libsodium 1.0.22 and SEAL 4.1.2. Tests used disposable data and CPU execution.
+The test machine ran Arch Linux on an AMD Ryzen CPU. The builds used GCC 16.2.1, Qt 6.12.1, Go 1.27.5, Python 3.14.10, OpenSSL 4.1.1, libsodium 1.0.22 and SEAL 4.1.2. Tests used disposable data and CPU execution.
 
 | Check | Observed result |
 |---|---|
