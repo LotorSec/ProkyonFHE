@@ -14,6 +14,11 @@ using namespace Storage;
 using Result = RecoveryStore::Result;
 namespace {
 Location location(const QTemporaryDir &dir) { return {dir.path(), identity(dir.path())}; }
+Location pinnedFolder(const QString &path) {
+    struct stat info{};
+    if (::lstat(QFile::encodeName(path),&info) || !S_ISDIR(info.st_mode)) return {};
+    return {path,identity(path),info.st_ino,info.st_dev};
+}
 bool put(const QString &path, const QByteArray &bytes) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly|QIODevice::Truncate) && file.write(bytes) == bytes.size();
@@ -279,31 +284,182 @@ private slots:
         Backend app(tools,profile.path());
         auto *p = app.protection();
         QVERIFY(!p->checkRecovery("absent"));
-        // Feed the picker selections directly. Both attempts use the real worker
+        // Feed the picker selections directly. All attempts use the real worker
         // and a new profile with no locally saved verification key.
-        const auto check = [&](const QByteArray &signer) {
-            p->m_drill = true;
-            p->m_drillSigner = signer;
+        const auto check = [&](const QByteArray &signer, const QString &credential) {
+            p->m_drill = version;
+            p->m_drill.verifiedBy = signer;
             p->m_expected = version.id;
             p->m_package = version.path;
-            p->m_kit = keyFile;
+            p->m_kit = credential;
             p->m_pick = Protection::Destination;
             p->picked(out.path());
             QTRY_VERIFY(!app.busy());
         };
-        check(QByteArray(32,'x'));
+        check(version.verifiedBy,{});
+        QVERIFY(p->failed() && p->checkedVersion().isEmpty() && p->restored().isEmpty());
+        check(QByteArray(32,'x'),keyFile);
         QVERIFY(p->failed() && p->checkedVersion().isEmpty() && p->restored().isEmpty());
         QVERIFY(QDir(out.path()).isEmpty());
-        check(version.verifiedBy);
+        check(version.verifiedBy,keyFile);
         QVERIFY(!p->failed());
         QCOMPARE(p->checkedVersion(),version.id);
-        QVERIFY(unlock(tools,{p->restored(),identity(p->restored())},pass));
-        QCOMPARE(read(view(tools).path+"/Document"),QByteArray("portable contents"));
+        const auto when = p->checkedAt();
+        QVERIFY(!when.isEmpty() && !p->checkedUnlock() && !p->checkedDocument());
+        // The original even has the same catalog key and encrypted bytes.
+        app.submit(false,QString::fromUtf8(pass),{});
+        QTRY_VERIFY(app.canBrowse());
+        p->documentVerified(pinnedFolder(view(tools).path));
+        QVERIFY(!p->checkedUnlock() && !p->checkedDocument() && !p->checkingRestore());
+        app.lock();
+        QTRY_VERIFY(!app.busy() && !app.mounted());
+        QVERIFY(p->openRestored());
+        QCOMPARE(p->checkedVersion(),version.id);
+        QCOMPARE(p->checkedAt(),when);
+        QVERIFY(!p->checkedUnlock() && !p->checkedDocument());
+        // Seeing a view mounted by another session is not an app unlock.
+        QVERIFY(unlock(tools,app.m_selected,pass));
+        app.refresh();
+        QVERIFY(app.mounted() && !app.canBrowse() && !p->checkingRestore() && !p->checkedUnlock());
         QVERIFY(lock(tools));
-        p->m_drill = true;
+        app.refresh();
+        app.submit(false,"incorrect test passphrase",{});
+        QTRY_VERIFY(!app.busy() && app.failed());
+        QVERIFY(!p->checkedUnlock() && !p->checkingRestore());
+        app.submit(false,QString::fromUtf8(pass),{});
+        QTRY_VERIFY(app.canBrowse() && p->checkedUnlock());
+        QCOMPARE(read(view(tools).path+"/Document"),QByteArray("portable contents"));
+        p->documentVerified(pinnedFolder(keys.path()));
+        QVERIFY(!p->checkingRestore() && !p->checkedDocument());
+        const auto previous = pinnedFolder(view(tools).path);
+        app.lock();
+        QTRY_VERIFY(!app.busy() && !app.mounted());
+        p->documentVerified(previous);
+        QVERIFY(p->checkedUnlock() && !p->checkingRestore() && !p->checkedDocument());
+        app.select({});
+        QVERIFY(p->checkedVersion().isEmpty() && p->checkedAt().isEmpty() && !p->checkedUnlock());
+
+        // Replace the restored root with another copy of the same signed
+        // backup. Reopening by path or trusting just the key would accept it.
+        check(version.verifiedBy,keyFile);
+        const auto path = p->restored();
+        QVERIFY(QDir().rename(path,path + "-moved"));
+        QString replacement;
+        QCOMPARE(store.recover(version.path,keyFile,location(out),replacement),Result::Saved);
+        QVERIFY(QDir().rename(replacement,path));
+        QVERIFY(!p->openRestored() && p->checkedVersion().isEmpty());
+        QVERIFY(app.m_selected.root == source.root);
+        check(version.verifiedBy,keyFile);
+        QVERIFY(!p->checkRecovery("absent"));
+        QVERIFY(p->checkedVersion().isEmpty() && p->restored().isEmpty());
+        p->m_drill = version;
         p->m_pick = Protection::Secret;
         p->cancelPicker();
         QVERIFY(!p->busy() && p->note().contains("cancelled"));
+    }
+
+    void fivePieceDocumentCheck() {
+        if (!IndividualFile::portableAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        using FileResult = IndividualFile::Result;
+        QTemporaryDir profile, keys, kit, out;
+        QVERIFY(profile.isValid() && keys.isValid() && kit.isValid() && out.isValid());
+        const auto source = location(profile);
+        QVERIFY(initialize(tools,source,pass));
+        const auto id = VaultCatalog::keyFor(source);
+        RecoveryStore store(profile.path());
+        const auto cleanup = qScopeGuard([&] {
+            (void)Storage::lock(tools);
+            for (const auto &v : store.history(id)) (void)VaultGuard::allowWrites(v.path);
+        });
+        const QByteArray owner = "synthetic owner credential", recovery = "separate recovery credential";
+        const QString note = "Disposable test document";
+        QVERIFY(unlock(tools,source,pass));
+        QVERIFY(QDir(view(tools).path).mkdir("Nested"));
+        IndividualFile::PortableFile draft;
+        draft.vaultFolder = pinnedFolder(view(tools).path + "/Nested");
+        draft.keyFolder = Backend::folderAt(keys.path(),runtime.path());
+        draft.keyPath = keys.filePath("Note.txt.pqkey");
+        QVERIFY(draft.setDocument("Note.txt","txt",note));
+        QCOMPARE(IndividualFile::processPortable(draft,owner,recovery,nullptr), FileResult::Ok);
+        QVERIFY(lock(tools));
+
+        RecoveryStore::Policy policy;
+        const auto privateKey = store.makeKit(location(kit),policy.recipient);
+        QVERIFY(!privateKey.isEmpty());
+        QCOMPARE(store.save(source,id,policy,{},false),Result::Saved);
+        const auto version = store.history(id).first();
+        QVERIFY(VaultGuard::allowWrites(version.path));
+        for (int n = 1; n <= 4; ++n) {
+            QVERIFY(QFile::remove(version.path + "/data/store-" + QString::number(n)));
+            QVERIFY(QFile::remove(version.path + "/record-" + QString::number(n)));
+        }
+        Backend app(tools,profile.path());
+        auto *p = app.protection();
+        p->m_drill = version;
+        p->m_expected = version.id;
+        p->m_package = version.path;
+        p->m_kit = privateKey;
+        p->m_pick = Protection::Destination;
+        p->picked(out.path());
+        QTRY_VERIFY(!app.busy() && !p->restored().isEmpty());
+        QVERIFY(p->openRestored());
+        app.submit(false,QString::fromUtf8(pass),{});
+        QTRY_VERIFY(app.canBrowse() && p->checkedUnlock());
+        QCOMPARE(p->checkedVersion(),version.id);
+        QVERIFY(!p->checkedDocument());
+
+        IndividualFile::PortableFile file;
+        file.sourceInVault = true;
+        file.vaultFolder = pinnedFolder(view(tools).path + "/Nested");
+        file.source = file.vaultFolder.root + "/Note.txt.pqk";
+        QVERIFY(IndividualFile::identifyVault(file.source,file.vaultFolder.mountId,file.token));
+        file.keyFolder = draft.keyFolder;
+        const auto check = [&](const QString &keyPath, const QByteArray &password, bool success) {
+            p->documentCheckStarted();
+            file.keyPath = keyPath;
+            file.keyToken.clear();
+            (void)IndividualFile::identify(keyPath,file.keyToken);
+            IndividualFile::Snapshot snapshot;
+            const auto result = IndividualFile::readPrivate({},file,password,true,nullptr,nullptr,snapshot);
+            QCOMPARE(snapshot.fd,-1);
+            QCOMPARE(result == FileResult::Ok, success);
+            if (result == FileResult::Ok) p->documentVerified(file.vaultFolder);
+        };
+        // A renamed owner key must never earn the independent recovery result.
+        const auto renamed = keys.filePath("Owner.recovery.pqkey");
+        QVERIFY(QFile::rename(draft.keyPath,renamed));
+        check(renamed,owner,false);
+        check(draft.recoveryPath(),owner,false);
+        QVERIFY(!p->checkedDocument() && !p->checkingRestore());
+        check(draft.recoveryPath(),recovery,true);
+        QTRY_VERIFY(p->checkedDocument());
+        QVERIFY(p->checkedUnlock() && p->checkedVersion() == version.id);
+        QCOMPARE(QDir(file.vaultFolder.root).entryList(QDir::Files | QDir::Hidden),QStringList{"Note.txt.pqk"});
+        // Independently compare the recovered bytes without publishing a file.
+        IndividualFile::Snapshot memory;
+        QCOMPARE(IndividualFile::readPrivate({},file,recovery,false,nullptr,nullptr,memory),FileResult::Ok);
+        QFile plaintext;
+        QVERIFY(plaintext.open(memory.fd,QIODevice::ReadOnly));
+        QCOMPARE(plaintext.readAll(),note.toUtf8());
+        plaintext.close();
+
+        QVERIFY(QFile::rename(draft.recoveryPath(),keys.filePath("Offline")));
+        check(draft.recoveryPath(),recovery,false);
+        QVERIFY(p->checkedUnlock() && !p->checkedDocument() && !p->checkingRestore());
+        QVERIFY(QFile::rename(keys.filePath("Offline"),draft.recoveryPath()));
+        check(draft.recoveryPath(),recovery,true);
+        // A second selection invalidates a still-pending success.
+        p->documentCheckStarted();
+        QVERIFY(!p->checkedDocument() && !p->checkingRestore());
+        const auto copy = file.vaultFolder.root + "/Added.pqk";
+        QVERIFY(put(copy,read(file.source)));
+        file.source = copy;
+        QVERIFY(IndividualFile::identifyVault(copy,file.vaultFolder.mountId,file.token));
+        check(draft.recoveryPath(),recovery,true);
+        QTRY_VERIFY(p->failed() && !p->checkingRestore());
+        QVERIFY(p->checkedVersion().isEmpty() && !p->checkedDocument() && !p->checkedUnlock());
+        app.lock();
+        QTRY_VERIFY(!app.busy() && !app.mounted());
     }
 
     void scheduledGuardAndRestore() {
@@ -426,8 +582,7 @@ private slots:
         const auto keyNames = QDir(kit.path()).entryList({"*.prokyon-key"},QDir::Files);
         QCOMPARE(keyNames.size(),1);
         const auto version = store.history(id,drive).first();
-        p->m_drill = true;
-        p->m_drillSigner = version.verifiedBy;
+        p->m_drill = version;
         p->m_expected = version.id;
         p->m_package = version.path;
         p->m_kit = kit.filePath(keyNames.first());
@@ -443,12 +598,16 @@ private slots:
         QCOMPARE(p->note(), restoredNote);
         QVERIFY(p->openRestored());
         QVERIFY(app.folderVault() && app.folderRoot()==restored);
+        QCOMPARE(p->checkedVersion(),version.id);
+        QVERIFY(!p->checkedUnlock() && !p->checkedDocument());
         app.submit(false,QString::fromUtf8(pass),{});
-        QTRY_VERIFY(app.canBrowse());
+        QTRY_VERIFY(app.canBrowse() && p->checkedUnlock());
+        QVERIFY(!p->checkedDocument());
         QCOMPARE(read(view(tools).path+"/Private.txt"),QByteArray("version two"));
         app.autoLock();
         QTRY_VERIFY(!app.busy() && !app.mounted());
         app.select({});
+        QVERIFY(p->checkedVersion().isEmpty() && !p->checkedUnlock() && !p->checkedDocument());
         QVERIFY(p->enabled() && p->ninefold());
         p->forgetDrive();
         p->standard();

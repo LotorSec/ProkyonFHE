@@ -47,6 +47,12 @@ mv -f "$tmp/owner/bin/circuits" build/circuits
   go mod verify
   go build -trimpath -buildmode=pie -buildvcs=false -mod=readonly -o ../build/age-file .
 )
+(
+  cd macos/engine
+  go mod download
+  go mod verify
+  go build -tags without_openssl -mod=readonly -buildvcs=false -trimpath -buildmode=pie -o ../../build/private-view .
+)
 python=
 if [[ "$pq" == on ]]; then
   python="$PWD/pq/.venv/bin/python"
@@ -58,7 +64,7 @@ if [[ "$pq" == on ]]; then
 fi
 cmake -S . -B build/cpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DPROKYON_DEPS="$prefix" -DENGINE="$engine" -DWORKER="$PWD/build/circuits" \
-  -DFILE_HELPER="$PWD/build/age-file" -DUNIFIED_PYTHON="$python" -DUNIFIED_PACKAGED=OFF \
+  -DPRIVATE_ENGINE="$PWD/build/private-view" -DFILE_HELPER="$PWD/build/age-file" -DUNIFIED_PYTHON="$python" -DUNIFIED_PACKAGED=OFF \
   -DPROKYON_NATIVE_CPU=OFF -DPROKYON_CUDA=OFF -DPROKYON_SSH_TESTS=OFF
 cmake --build build/cpu --parallel "${JOBS:-4}"
 echo "CPU build complete. PQ support $pq. Run bash bin/test before using the preview."

@@ -2,7 +2,7 @@
 
 ## Vault desktop preview
 
-The [Linux](vault/README.md) and [Apple silicon](vault/macos/README.md) previews are in development. Keep independent offline backups and practice a restore with disposable data. Review the [trust boundaries](vault/docs/ENCRYPTION.md#what-an-ai-agent-can-still-do) before using automation around a vault. On Linux, a tool running as you can read ordinary files through an unlocked mount. [Shield](vault/docs/SHIELD.md) limits only the process it starts. On both platforms, readable originals and exports remain accessible after locking. Neither a locked folder nor a signed snapshot can prevent someone with write access from deleting data.
+The [Linux](vault/README.md), [Apple silicon](vault/macos/README.md) and [Windows x64](vault/windows/README.md) previews are in development. The Windows preview is unsigned and awaits native testing. Keep independent offline backups and practice a restore with disposable data. Review the [trust boundaries](vault/docs/ENCRYPTION.md#what-an-ai-agent-can-still-do) before using automation around a vault. On Linux, a tool running as you can read ordinary files through an unlocked mount. [Shield](vault/docs/SHIELD.md) limits only the process it starts. On all three platforms, readable originals and exports remain accessible after locking. Neither a locked folder nor a signed snapshot can prevent someone with write access from deleting data.
 
 There has been no independent professional security audit of this preview. Please keep reports private and identify the affected feature, build profile and revision. Do not attach real documents, recovery files or credentials.
 

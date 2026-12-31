@@ -4,8 +4,10 @@ There is no on-disk plaintext index or resume token. Independent extents are
 processed concurrently, committed in order, and covered by one signed footer.
 """
 import errno
+import fcntl
 import itertools
 import os
+import resource
 import stat
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -99,6 +101,19 @@ def _aligned(size):
 
 def _space(fd, required):
     fs = os.fstatvfs(fd)
+    if not fs.f_blocks:
+        # Linux memfd reports zero total and available blocks. The desktop
+        # supplies an anonymous sealable file and limits private read size.
+        try:
+            seals = fcntl.fcntl(fd, fcntl.F_GET_SEALS)
+        except OSError:
+            pass
+        else:
+            if not seals & (fcntl.F_SEAL_SEAL | fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW):
+                limit = resource.getrlimit(resource.RLIMIT_FSIZE)[0]
+                if limit != resource.RLIM_INFINITY and required > limit:
+                    raise OSError(errno.EFBIG, "private read too large")
+                return
     if fs.f_bavail * fs.f_frsize < required:
         raise OSError(errno.ENOSPC, "not enough space")
 
@@ -176,9 +191,16 @@ def _footer(package):
                                             package.fragments, strict=True))
 
 
-def _read_footer(fd, credential, password, complete):
-    version = touch.MAGIC if credential.startswith(touch.MAGIC) else KEY_MAGIC
-    receipt, device, width, hashes = _unlock(password, credential, Path("."), magic=version)
+def _read_footer(fd, credential, password, complete, *, slot=None, recovery_only=False):
+    version = credential[:len(KEY_MAGIC)]
+    require(version in (KEY_MAGIC, touch.MAGIC, touch.VERIFIED_MAGIC))
+    # A recovery rehearsal must never prompt for a device or accept an owner
+    # credential. Check the format first, then the authenticated role.
+    require(not recovery_only or version == KEY_MAGIC)
+    require(slot is None or version == touch.VERIFIED_MAGIC)
+    receipt, device, width, hashes = _unlock(password, credential, Path("."), magic=version,
+                                            slot=slot)
+    require(not recovery_only or device.role == b"recovery")
     integer(width, SECTOR, META_LIMIT)
     require(width % SECTOR == 0)
     end = _size(fd) - 9 * width
@@ -230,13 +252,18 @@ def _ordered(jobs):
             yield job.result()
 
 
-def _restore(fd, credential, password, progress, phase, *, source=None, target=None):
+def _restore(fd, credential, password, progress, phase, *, source=None, target=None,
+             slot=None, recovery_only=False):
     require((source is None) != (target is None))
     complete = source is not None
     anchor, size, count, end, footer, index_key, plain, ordered = _read_footer(
-        fd, credential, password, complete
+        fd, credential, password, complete, slot=slot, recovery_only=recovery_only
     )
     start, stop = PHASES[phase]
+    if slot is not None:
+        # The spare is still connected after enrollment. Verify it first.
+        middle = (start + stop) // 2
+        start, stop = (start, middle) if slot == 1 else (middle, stop)
     progress(phase, start)
     if not complete:
         _space(target, size)
@@ -284,14 +311,16 @@ def _restore(fd, credential, password, progress, phase, *, source=None, target=N
     return plain_hash.hexdigest(), blob_hash.hexdigest()
 
 
-def open_file(fd, target, key, password, progress):
+def open_file(fd, target, key, password, progress, *, recovery_only=False):
     _check_output(target)
-    return _restore(fd, _read(key, MAX_KEY), password, progress, 5, target=target)
+    return _restore(fd, _read(key, MAX_KEY), password, progress, 5, target=target,
+                    recovery_only=recovery_only)
 
 
-def seal_file(source, target, keys, passwords, progress, *, hardware=False):
+def seal_file(source, target, keys, passwords, progress, *, hardware=False, verified=False):
     """Write one generation, then read back every byte with each separate credential."""
     _check_passwords(passwords)
+    require(not (hardware and verified))
     require(len(keys) == 2 and len({target, *keys}) == 3)
     for fd in (target, *keys):
         _check_output(fd)
@@ -347,8 +376,17 @@ def seal_file(source, target, keys, passwords, progress, *, hardware=False):
     require(_size(target) == offset)
     expected = plain_hash.hexdigest(), blob_hash.hexdigest()
     for phase, (fd, password, device) in enumerate(zip(keys, passwords, devices, strict=True), 3):
-        version = touch.MAGIC if hardware and device.role == b"owner" else KEY_MAGIC
+        version = KEY_MAGIC
+        if device.role == b"owner" and (hardware or verified):
+            version = touch.VERIFIED_MAGIC if verified else touch.MAGIC
         credential = _credential(password, anchor, package.head, device, width, hashes, magic=version)
         stored = _stage(fd, credential)
-        require(_restore(target, stored, password, progress, phase, source=source) == expected)
+        if version == touch.VERIFIED_MAGIC:
+            require(_restore(target, stored, password, progress, phase, source=source,
+                             slot=1) == expected)
+            touch.wait_swap(back=True)
+            require(_restore(target, stored, password, progress, phase, source=source,
+                             slot=0) == expected)
+        else:
+            require(_restore(target, stored, password, progress, phase, source=source) == expected)
     return expected

@@ -13,7 +13,7 @@ Imagine a file called `Invoices.pdf`. You work on it most days, want a backup if
 
 ## One document, two locks
 
-On Linux, select `Invoices.pdf` in Workspace and choose **Send to…**. The default **Post-quantum** transfer creates `Invoices.pdf.pqk` inside the open vault. The filesystem encrypts the archive again when writing it to storage. The file and recovery keys go to a separate private folder outside the vault. Each key has its own passphrase.
+On Linux, select `Invoices.pdf` in Workspace and choose **Send to…**. The default **Post-quantum** transfer creates `Invoices.pdf.pqk` inside the open vault. The filesystem encrypts the archive again when writing it to storage. The file and recovery keys go to a separate private folder outside the vault. Each key has its own [passphrase](PASSPHRASES.md).
 
 ```mermaid
 flowchart TD
@@ -23,13 +23,16 @@ flowchart TD
     C --> D["Locked vault • encrypted names and contents"]
     D --> E["Unlock the vault"]
     E --> F["Invoices.pdf.pqk • still locked"]
-    F --> G["Unlock file"]
-    K --> H["File key + passphrase + optional touch, or recovery key + recovery passphrase"]
-    H --> G
-    G --> I["Restored Invoices.pdf • private local destination"]
+    F --> G["Unlock file…"]
+    K --> H["File key + passphrase + any required USB verification, or recovery key + recovery passphrase"]
+    G --> X["Export readable copy…"]
+    H --> X
+    X --> I["Restored Invoices.pdf • private local destination"]
 ```
 
 **The original and export matter.** If a readable `Invoices.pdf` remains in Downloads, locking the copy in the vault cannot protect that original. Check for copies in sync folders, editors, thumbnails, backups and Trash. An exported file stays readable after the vault closes.
+
+In Workspace, **Unlock file…** opens a choice of actions. **Export readable copy…** writes the document outside the vault. **Read privately in Prokyon** displays up to 1 MiB of UTF-8 text for five minutes. **[Open once in Shield…](SHIELD.md#use-a-locked-file-without-exporting-it)** offers a supported tool up to 64 MiB after approval. **[Check recovery](RECOVERY-READINESS.md)** verifies a streaming version 2 `.pqk` of up to 64 MiB of readable content with its independent recovery key and passphrase. These last three actions save no readable file. **Export .pqk…** in the vault pane copies the encrypted archive unchanged.
 
 **Where the default applies.** Linux file transfers in Workspace, **Drive → Encrypt a copy**, [Auto-protect](EXPERIENCE.md#auto-protect) and new notes default to the [archive layer](#post-quantum-file-archives). Locking an individual file in its current folder creates a separate `.pqk` beside it, inside or outside a vault. Standalone archives have no outer vault layer. Missing tools stop the post-quantum action. Classic locks and vault-only saves require a deliberate choice.
 
@@ -37,14 +40,16 @@ flowchart TD
 
 [Drive](../src/storage.cpp) uses [gocryptfs forward mode](https://nuetzlich.net/gocryptfs/forward_mode_crypto/) through Linux FUSE. The entry in your file manager is a temporary readable view of encrypted storage. Unlocking creates that view. Locking unmounts it. File data is encrypted on writes through the view, so closing a vault does not require encrypting the entire directory again.
 
+For an ordinary vault note, [Open in Prokyon](PRIVATE-VIEW.md) starts a separate five-minute viewer while the vault is closed. It reads notes through a private helper without creating a filesystem mount. The desktop still sees the selected note and its name.
+
 1. **Passphrase.** A fresh vault has a random master key. The passphrase and a 32-byte salt feed scrypt with `N = 131072`, `r = 8`, `p = 1`. The derived key protects the master key in `gocryptfs.conf`. The reader also accepts earlier `N = 65536` configurations. A long, unique passphrase matters because someone who copies the encrypted storage can try guesses offline.
 2. **Key separation.** HKDF-SHA-256 derives separate working keys for file content and filenames. The vault passphrase stays on the owner’s computer and reaches the filesystem helper over a pipe.
-3. **File contents.** AES-256-GCM protects 4 KiB blocks. Each rewrite gets a fresh random 128-bit IV. The block number and file identifier are authenticated alongside the ciphertext, with a 128-bit tag. See the [GCM specification](https://csrc.nist.gov/pubs/sp/800/38/d/final).
+3. **File contents.** The default [AES-256-GCM](https://csrc.nist.gov/pubs/sp/800/38/d/final) profile uses a fresh random 128-bit IV per encrypted 4 KiB block. New Linux vaults can also use [XChaCha20-Poly1305](CIPHERS.md) with a 192-bit nonce. Both authenticate the block number and file identifier alongside the ciphertext with a 128-bit tag.
 4. **Names.** AES-EME transforms names with a per-directory IV. File counts, approximate sizes, directory shape and change times can remain observable. Local labels and saved folder paths can remain readable while locked.
 
 Authentication of an individual block cannot establish the freshness of a whole filesystem. Maintain signed backups and a trusted independent record of which version you expect. See the [upstream threat model](https://nuetzlich.net/gocryptfs/threat_model/).
 
-Existing vaults keep this format. **Vault only**, direct writes through the mount and whole-folder imports use this outer layer. An ordinary document stored this way becomes readable on unlock. Existing files gain no additional protection automatically. The macOS preview shares this filesystem format and cannot open inner `.pqk` archives.
+Existing vaults keep this format. **Vault only**, direct writes through the mount and whole-folder imports use this outer layer. An ordinary document stored this way becomes readable on unlock. Existing files gain no additional protection automatically. The [macOS](../macos/README.md) and [Windows x64](../windows/README.md) previews open the outer vault only. The Windows app and installer were cross-compiled on Linux and still need native testing.
 
 ### Classic passphrase locks
 
@@ -77,7 +82,7 @@ With the matching signed record and private recovery file, stores **1, 3, 5, 7 a
 
 ## Post-quantum file archives
 
-Every new `.pqk` is a streaming archive with two independent access routes. Both routes require the matching key file and its own passphrase. The file key can also [require a FIDO2 touch](PORTABLE.md#require-a-usb-security-key). The separate recovery route works without a security key. The weaker credential can determine the practical protection of the whole archive. A batch or Auto-protect session shares two passphrases, but each archive receives fresh keys. During a protected watch, the desktop holds those passphrases in locked memory until you stop watching or lock the vault. The watch cannot start if that memory cannot be locked.
+Every new `.pqk` is a streaming archive with two independent access routes. Both routes require the matching key file and its own passphrase. A file key can additionally require [a FIDO2 touch](PORTABLE.md#require-a-usb-security-key) or [verification on either of two enrolled devices](VERIFIED-USB.md). The separate recovery route works without a security key. The weaker credential can determine the practical protection of the whole archive. A batch or Auto-protect session shares two passphrases, but each archive receives fresh keys. During a protected watch, the desktop holds those passphrases in locked memory until you stop watching or lock the vault. The watch cannot start if that memory cannot be locked.
 
 | Component | Role in a new v2 copy |
 |---|---|
@@ -130,7 +135,7 @@ Ordinary [Compute jobs](COMPUTE.md) are separate. Their local inputs and results
 | If the agent can… | What to expect |
 |---|---|
 | Read the encrypted storage directory | It sees encrypted files and some metadata. Write access may allow deletion or replacement. Keep offline versions. |
-| Read your open vault | It can read ordinary files and see archive names. A `.pqk` still needs the matching credentials, including a touch for a hardware-protected file key. A double-locked file still requires its own passphrase. |
+| Read your open vault | It can read ordinary files and see archive names. A `.pqk` still needs the matching credentials, including any required USB touch or device verification for a hardware-protected file key. A double-locked file still requires its own passphrase. |
 | Control your account, editor or keyboard | It may obtain plaintext, approve actions or capture secrets. Use a separate restricted account or sandbox. |
 | See the result of a query | It can retain or combine that answer with other information. Review the disclosure itself before approving. |
 

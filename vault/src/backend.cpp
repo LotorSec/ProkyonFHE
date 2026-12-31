@@ -29,7 +29,7 @@ QString lastBackup(const QString &root) {
 }
 
 Backend::Backend(Tools tools, QString home)
-    : m_tools(std::move(tools)), m_compute(&m_activity, home), m_catalog(home), m_files(m_tools), m_desk(this, m_tools), m_single(this, m_tools.runtime),
+    : m_tools(std::move(tools)), m_compute(&m_activity, home), m_catalog(home), m_files(m_tools), m_desk(this, m_tools), m_single(this, m_tools.runtime), m_privateView(this),
       m_protection(this, home) {
     if (home.isEmpty())
         home = QDir::homePath();
@@ -70,6 +70,7 @@ Backend::Backend(Tools tools, QString home)
         }
     });
     connect(this, &Backend::clearFields, &m_files, &FileBrowser::clear);
+    connect(&m_privateView, &PrivateView::changed, this, &Backend::changed);
     connect(&m_single, &SingleFile::changed, this, &Backend::changed);
     connect(&m_single, &SingleFile::settled, this, [this] {
         if (m_lockAfter) {
@@ -411,15 +412,19 @@ QString Backend::terminalNotice() const {
     return tr("Terminal access suspended. Select the vault used for the last terminal attempt and unlock it here.");
 }
 
-void Backend::submit(bool create, const QString &password, const QString &repeat) {
-    submitPassphrase(create, password, repeat, false);
+QString Backend::vaultCipher() const {
+    return exists() && m_connected ? cipherName(cipherProfile(m_selected.cipher())) : QString{};
+}
+
+void Backend::submit(bool create, const QString &password, const QString &repeat, bool xchacha) {
+    submitPassphrase(create, password, repeat, false, xchacha);
 }
 
 void Backend::submitFromTerminal(bool create, const QString &password) {
     if (!terminalBlocked()) submitPassphrase(create, password, password, true);
 }
 
-void Backend::submitPassphrase(bool create, const QString &password, const QString &repeat, bool terminal) {
+void Backend::submitPassphrase(bool create, const QString &password, const QString &repeat, bool terminal, bool xchacha) {
     if (!acceptsActions()) return;
     refresh();
     if (!ready() || create == exists()) return;
@@ -451,10 +456,11 @@ void Backend::submitPassphrase(bool create, const QString &password, const QStri
         m_attemptKey = m_selectedKey;
     }
     m_writeIssue = std::make_shared<bool>(false);
-    launch(create ? Init : Open, [tools=m_tools, target=m_selected, create, bytes, length,
+    launch(create ? Init : Open, [tools=m_tools, target=m_selected, create, bytes, length, xchacha,
                                   issue=m_writeIssue, guarded=m_protection.enabled()]() mutable {
         auto pw = QByteArray::fromRawData(bytes->data(), length);
-        const bool ok = create ? initialize(tools, target, std::move(pw)) : unlock(tools, target, std::move(pw), guarded,issue.get());
+        const bool ok = create ? initialize(tools, target, std::move(pw), xchacha ? Cipher::XChaCha20Poly1305 : Cipher::Aes256Gcm)
+                               : unlock(tools, target, std::move(pw), guarded,issue.get());
         ::explicit_bzero(bytes->data(), SecretBuffer::Capacity);
         return ok;
     });

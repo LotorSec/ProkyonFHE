@@ -20,6 +20,7 @@ class ShieldController final : public QObject {
     Q_PROPERTY(bool error READ error NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString document READ document NOTIFY changed)
+    Q_PROPERTY(bool fromLockedFile READ fromLockedFile NOTIFY changed)
     Q_PROPERTY(QString program READ program NOTIFY changed)
     Q_PROPERTY(QString result READ result NOTIFY changed)
 
@@ -34,9 +35,14 @@ public:
     bool canGrant() const;
     bool error() const { return m_error; }
     QString status() const;
-    QString document() const { return m_document.path; }
+    QString document() const { return fromLockedFile() ? m_snapshotLabel : m_document.path; }
+    bool fromLockedFile() const { return !m_snapshotLabel.isEmpty(); }
     QString program() const;
     QString result() const;
+
+    // Desktop only. The caller authenticates the contents and owns fd on
+    // both success and failure. The label is display text, never a path to open.
+    [[nodiscard]] bool offerSnapshot(int fd, const QString &label);
 
     Q_INVOKABLE void pick(bool program);
     Q_INVOKABLE void selectRow(QObject *browser, int index);
@@ -57,6 +63,7 @@ private:
     struct Grant;
     void setDeadline(Phase phase, int seconds);
     void expire();
+    bool hasInput() const;
     bool beginSelection();
     void choose(const QString &path, bool program, const QString &stamp = {});
     void start();
@@ -73,7 +80,7 @@ private:
     QFutureWatcherBase *m_read = nullptr;
     std::unique_ptr<Grant> m_grant;
     Choice m_document, m_program;
-    QString m_counterStamp;
+    QString m_snapshotLabel, m_counterStamp;
     bool m_lockdown = false, m_selecting = false, m_choosingProgram = false, m_error = false;
     QString m_status, m_result;
     QByteArray m_stdout;

@@ -1,6 +1,6 @@
 # Credits and licenses
 
-The [Vault desktop](vault/README.md) includes LotorSec’s original Ninefold recovery code under the [MIT license](vault/LICENSE). The earlier Ninefold Compute selector attribution is preserved separately. See [desktop dependencies and notices](vault/docs/BUILD.md#licenses-and-attribution) for gocryptfs, age, zfec and other components.
+The [Vault desktop](vault/README.md) includes LotorSec’s original Ninefold recovery code under the [MIT license](vault/LICENSE). The earlier Ninefold Compute selector attribution is preserved separately. See [desktop dependencies and notices](vault/docs/BUILD.md#licenses-and-attribution) for gocryptfs, age, zfec and other components. The [Linux private viewer](vault/licenses/private-view.txt) and [Windows vault engine](vault/windows/engine/THIRD_PARTY.txt) include separate dependency notices.
 
 ProkyonFHE's original code is available under the [MIT license](LICENSE). The project combines existing homomorphic encryption libraries with its own circuit implementations, worker scheduling, GPU integration, host conversion routines and validation tools.
 

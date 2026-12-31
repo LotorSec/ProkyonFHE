@@ -1,10 +1,10 @@
 # <img src="vault/share/prokyon-personal.svg" width="34" height="34" align="middle" alt=""> Prokyon Vault
 
-Prokyon is an **encrypted file vault for Linux and macOS** designed to reduce the risk of file theft in AI-assisted attacks. Keep sensitive folders locked while an AI agent works on other files.
+Prokyon is an **encrypted file vault** designed to reduce the risk of file theft in AI-assisted attacks. Keep sensitive folders locked while an AI agent works on other files.
 
-The vault encrypts file contents with AES-256-GCM. **On Linux, sending files to the vault and locking individual files default to [post-quantum archives](#post-quantum-file-protection).** Each experimental `.pqk` archive stays encrypted when the vault opens. Manual locks can also require a [USB security key](vault/docs/PORTABLE.md#require-a-usb-security-key) to use the file key.
+The outer vault defaults to AES-256-GCM. New Linux vaults can also use [XChaCha20-Poly1305](vault/docs/CIPHERS.md). **On Linux, sending files to the vault and locking individual files default to [post-quantum archives](#post-quantum-file-protection).** Each experimental `.pqk` archive stays encrypted when the vault opens. Manual locks can also require a [USB security key](vault/docs/PORTABLE.md#require-a-usb-security-key) to use the file key.
 
-[Build on Linux](vault/docs/BUILD.md) · [Build on macOS](vault/macos/README.md#local-build) · [AI access controls](#limiting-what-ai-agents-can-read) · [How encryption works](vault/docs/ENCRYPTION.md) · [FHE research](#prokyonfhe)
+[Build on Linux](vault/docs/BUILD.md) · [Build on macOS](vault/macos/README.md#local-build) · [Windows x64 preview](vault/windows/README.md) · [AI access controls](#limiting-what-ai-agents-can-read) · [How encryption works](vault/docs/ENCRYPTION.md) · [FHE research](#prokyonfhe)
 
 ![Linux workspace with local files on the left, the open vault on the right and a vault list in the sidebar](vault/docs/workspace-preview.png)
 
@@ -18,8 +18,9 @@ Create a vault on your computer or an external drive. Pick the folders you want,
 |---|---|---|
 | **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, post-quantum file protection by default, sharing, Shield, Ninefold recovery and private computation |
 | **macOS 14+** · Apple silicon | [Set up the workspace](vault/macos/README.md#create-and-organize) | The same vault format, multiple vaults, private notes and Auto-protect inside the app |
+| **Windows 10/11** · x64 preview | [Build and install](vault/windows/README.md) | Outer vault, file and folder transfers, automatic lock. Cross-compiled on Linux. Unsigned, awaiting native Windows tests. |
 
-Both previews work without an account or a dedicated GPU. To move a vault between systems, [follow the transfer guide](vault/macos/README.md#moving-a-vault-between-linux-and-macos).
+These previews work without an account or a dedicated GPU. Before moving a vault, follow the transfer instructions for [macOS](vault/macos/README.md#moving-a-vault-between-linux-and-macos) or [Windows](vault/windows/README.md#copy-a-vault-between-platforms).
 
 > [!IMPORTANT]
 > **Sending a file keeps the original.** [Auto-protect](vault/docs/EXPERIENCE.md#auto-protect) also copies new files while your vault is open. Locking protects the vault copy. Files left outside are still readable.
@@ -41,6 +42,7 @@ On Linux, an unlocked vault appears as a regular folder. An agent running with y
 
 | Linux feature | What you control |
 |---|---|
+| [Private view](vault/docs/PRIVATE-VIEW.md) | Read a text note without mounting the vault. Check an inner document separately using its own credentials. |
 | [File locks](vault/README.md#choose-a-lock-level) | Use the default post-quantum archive or explicitly choose a classic passphrase lock for a document. |
 | [Shield](vault/docs/SHIELD.md) | Approve one file and one tool per run. You have 60 seconds to approve. Only the tool launched through Shield is restricted. |
 | [Encrypted sharing](vault/docs/SHARING.md) | Verify a recipient’s key and make an encrypted package to deliver yourself. |
@@ -63,12 +65,14 @@ In the [default Linux build](vault/docs/BUILD.md#add-post-quantum-files), **Send
 
 Prokyon creates two encrypted key files per archive and verifies the entire document with each one before saving.
 
-- **File key** — Use the matching `.pqkey` and its passphrase. If you opted into USB protection, also touch the enrolled FIDO2 key. This experimental option requires a compatible touch-only device and still needs physical hardware testing.
+- **File key** — Use the matching `.pqkey` and its passphrase. If you enabled USB protection, touch the enrolled FIDO2 key or verify your identity on either device in a [main and spare pair](vault/docs/VERIFIED-USB.md). Both options are experimental and await physical hardware testing.
 - **Recovery key** — Use `.recovery.pqkey` and its own passphrase, even if the USB key is lost. **Move the recovery key offline.** A vault backup omits both external keys.
 
-If the required tools are missing, the post-quantum action stops. **Vault only** and classic `.age` locks are explicit choices. The shared vault format stays the same. Existing files, whole-folder imports, direct writes to the Linux mount and macOS saves do not automatically gain a file lock. The macOS preview opens the outer vault only.
+If the required tools are missing, the post-quantum action stops. **Vault only** and classic `.age` locks are explicit choices. The shared vault format stays the same. Existing files, whole-folder imports, direct writes to the Linux mount and files added on macOS or Windows do not automatically gain a file lock. The macOS and Windows previews open the outer vault only.
 
 [Archive format and recovery steps](vault/docs/PORTABLE.md) · [How the layers fit together](vault/docs/ENCRYPTION.md#post-quantum-file-archives)
+
+[Generate independent passphrases](vault/docs/PASSPHRASES.md) and [test a restored document](vault/docs/RECOVERY-READINESS.md) before relying on your backup.
 
 ## Recover a backup with five of nine pieces
 

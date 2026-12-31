@@ -184,6 +184,7 @@ def test_refuse_changed_source_and_named_output(tmp_path):
 
 def test_desktop_dispatch_reads_v1_and_writes_v2():
     """Exercise the actual -IB helper over its inherited descriptor protocol."""
+    import fcntl
     import subprocess
     import sys
 
@@ -220,6 +221,28 @@ os.execv(sys.executable, [sys.executable, '-IB', sys.argv[1], sys.argv[2]])
         result = invoke("open", (target, _fd(stack), key), PASSWORDS[1:])
         assert result.returncode == 2
 
+        def check(archive, selected, password, success, action="check-recovery"):
+            fd = os.memfd_create("pq-test", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+            stack.callback(os.close, fd)
+            os.fchmod(fd, 0o600)
+            result = invoke(action, (archive, fd, selected), [password])
+            fcntl.fcntl(fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_SHRINK
+                        | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SEAL)
+            assert result.returncode == (0 if success else 2)
+            assert _bytes(fd) == (data if success else b"")
+            assert b"T " not in result.stdout and not result.stderr
+            if success:
+                assert result.stdout.splitlines()[-1] == (
+                    sha256(data).hexdigest() + " " + sha256(_bytes(archive)).hexdigest()
+                ).encode()
+
+        check(src, key, PASSWORDS[1], False)  # Legacy recovery uses ordinary open only.
+        check(target, first, PASSWORDS[0], False)  # An authentic owner is still not recovery.
+        check(target, second, PASSWORDS[0], False)
+        check(target, second, PASSWORDS[1], True)
+        check(target, first, PASSWORDS[0], True, "open")
+
+
 def test_single_sector_damage_and_alignment(small):
     data, blob, keys = small
     assert len(blob) % s.SECTOR == 0
@@ -246,7 +269,23 @@ def test_space_check_before_restore(monkeypatch, small):
     from types import SimpleNamespace
 
     _, blob, keys = small
-    monkeypatch.setattr(os, "fstatvfs", lambda _: SimpleNamespace(f_bavail=0, f_frsize=4096))
+    monkeypatch.setattr(os, "fstatvfs",
+                        lambda _: SimpleNamespace(f_blocks=100, f_bavail=0, f_frsize=4096))
     with pytest.raises(OSError) as exc:
         _open(blob, keys[1], PASSWORDS[1])
     assert exc.value.errno == errno.ENOSPC
+
+
+def test_private_read_size_checked_before_write(monkeypatch, small):
+    import errno
+
+    _, blob, keys = small
+    monkeypatch.setattr(s.resource, "getrlimit", lambda _: (4, 4))
+    with ExitStack() as stack:
+        target = os.memfd_create("pq-test", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+        stack.callback(os.close, target)
+        os.fchmod(target, 0o600)
+        with pytest.raises(OSError) as exc:
+            s.open_file(_fd(stack, blob), target, _fd(stack, keys[1]), PASSWORDS[1],
+                        lambda *_: None, recovery_only=True)
+        assert exc.value.errno == errno.EFBIG and os.fstat(target).st_size == 0

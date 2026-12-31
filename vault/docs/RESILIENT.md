@@ -15,7 +15,7 @@ If a requirement is missing, Prokyon stops and says why. It never substitutes a 
 
 ## What happens
 
-1. Choose a private folder for the keys, different from the folder holding the file. Enter a file passphrase, then a different recovery passphrase. Each needs at least 15 characters. You can also [require a USB security key](PORTABLE.md#require-a-usb-security-key) for the file key.
+1. Choose a private folder for the keys, different from the folder holding the file. Choose or [generate](PASSPHRASES.md) a file passphrase, then a different recovery passphrase. Each needs at least 15 characters. For the file key, you can also require [one touch-only USB key](PORTABLE.md#require-a-usb-security-key) or [verification on either of two devices](VERIFIED-USB.md).
 2. Prokyon encrypts the file and opens the result with each key. It saves the `.pqk` beside the original and writes both passphrase-protected keys to the separate folder you chose.
 3. It copies that exact `.pqk` into the selected vault folder, reads it back and compares it with the local one.
 4. It records a fingerprint of the encrypted vault, locks the vault and takes a Ninefold snapshot of **everything in it**. The snapshot must match the fingerprint.
@@ -47,11 +47,11 @@ You can pause until the final local save starts. Copying to the vault cannot be 
 
 ## Opening it again
 
-If you enabled USB protection, touch the enrolled device when opening either copy with the file key. To restore without the device, select the `.recovery.pqkey` and enter its own passphrase.
+In either Workspace pane, select the `.pqk` and choose **Unlock file…**. For private reading, choose **Read privately in Prokyon** to display up to 1 MiB of UTF-8 text for five minutes. To test the independent recovery key without exporting, choose **Check recovery** for a streaming version 2 document up to 64 MiB. Use the `.recovery.pqkey` and its own passphrase. This route works with all USB keys disconnected.
 
-- For the **local copy**, choose **Unlock** beside the `.pqk`, select either key and enter its passphrase.
-- For the **vault copy**, unlock the vault, select the `.pqk` and choose **Unlock file…**. Choose a private folder outside the vault for the readable copy, then select either matching key and enter its passphrase. **Export .pqk…** copies the archive unchanged.
-- For a **Ninefold backup**, restore the vault with the Ninefold recovery file, unlock it with the vault passphrase, then follow the vault copy step.
+- For a readable **local copy**, choose **Export readable copy…**. Supply a matching key and its passphrase. Touch or verify on the enrolled device if prompted. Prokyon saves `Restored Notes.pdf` beside `Notes.pdf.pqk`.
+- For the **vault copy**, first unlock the vault. Choose **Unlock file… → Export readable copy…**, then a private folder outside the vault and the matching credentials. The exported document stays readable after locking. **Export .pqk…** copies the encrypted archive unchanged.
+- For a **Ninefold backup**, restore the vault with the Ninefold recovery file, unlock it with the vault passphrase, then follow the vault copy step. See [Test recovery](RECOVERY-READINESS.md) to verify one document in a restored vault without exporting it.
 
 ## Limits
 

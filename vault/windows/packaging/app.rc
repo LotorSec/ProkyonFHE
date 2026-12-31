@@ -1,0 +1,61 @@
+#include "common.rc"
+
+// Dialog units adapt to the user's system DPI. No Windows SDK headers required.
+100 DIALOGEX 0, 0, 418, 285
+STYLE 0x80CA0840
+CAPTION "Prokyon  |  Windows preview"
+FONT 10, "Segoe UI"
+BEGIN
+  ICON 1, -1, 13, 11, 22, 22
+  LTEXT "Prokyon", 10, 39, 6, 230, 18
+  LTEXT "Locked", 11, 40, 25, 273, 11
+  CONTROL "", -1, "Static", 0x10, 0, 41, 418, 1
+
+  LTEXT "Your vault is locked", 20, 27, 63, 362, 20
+  LTEXT "Choose the folder that contains .prokyon-vault, or create a vault in a private folder on this computer.", 21, 28, 87, 348, 29
+  PUSHBUTTON "&Open vault...", 22, 28, 120, 103, 22
+  PUSHBUTTON "&Create vault...", 23, 138, 120, 103, 22
+  GROUPBOX "Windows preview", 24, 27, 164, 364, 76
+  LTEXT "Work on a separate, backed-up copy. Keep the entire .prokyon-vault folder together and use it on only one device at a time.", 25, 38, 179, 341, 27
+  LTEXT "This app opens the outer vault only. To unlock a .pqk archive, use Prokyon on Linux with its separate key and passphrase.", 26, 38, 207, 341, 27
+
+  PUSHBUTTON "&Lock   Ctrl+L", 30, 331, 13, 75, 19
+  PUSHBUTTON "&Up", 31, 12, 49, 38, 17
+  LTEXT "", 32, 56, 52, 289, 13, 0x00004080
+  PUSHBUTTON "&Refresh", 33, 351, 49, 55, 17
+  PUSHBUTTON "&New folder...", 34, 12, 72, 75, 18
+  PUSHBUTTON "Import &file...", 35, 92, 72, 76, 18
+  PUSHBUTTON "Import fol&der...", 36, 173, 72, 87, 18
+  PUSHBUTTON "&Open", 37, 265, 72, 54, 18
+  PUSHBUTTON "&Export...", 38, 324, 72, 82, 18
+  CONTROL "", 39, "SysListView32", 0x5081800d, 12, 96, 394, 132, 0x200
+  LTEXT "Imports leave readable originals. Exported copies stay outside the vault after it locks.", 40, 13, 234, 392, 22
+  CONTROL "", -1, "Static", 0x10, 0, 258, 418, 1
+  LTEXT "", 50, 13, 266, 392, 13, 0x00004080
+END
+
+101 DIALOGEX 0, 0, 303, 176
+STYLE 0x80c80840
+CAPTION "Open vault"
+FONT 10, "Segoe UI"
+BEGIN
+  LTEXT "", 60, 12, 10, 279, 14, 0x00004080
+  LTEXT "&Passphrase", -1, 12, 31, 276, 11
+  EDITTEXT 61, 12, 45, 279, 17, 0xa0
+  LTEXT "&Confirm passphrase", 62, 12, 70, 275, 11
+  EDITTEXT 63, 12, 84, 279, 17, 0xa0
+  LTEXT "Use at least 15 characters, up to 255 UTF-8 bytes. Save your passphrase separately. There is no reset.", 64, 12, 110, 279, 29
+  DEFPUSHBUTTON "Open vault", 1, 143, 145, 79, 20
+  PUSHBUTTON "Cancel", 2, 227, 145, 64, 20
+END
+
+102 DIALOGEX 0, 0, 274, 82
+STYLE 0x80c80840
+CAPTION "New folder"
+FONT 10, "Segoe UI"
+BEGIN
+  LTEXT "&Folder name", -1, 12, 9, 240, 12
+  EDITTEXT 61, 12, 23, 250, 17, 0x80
+  DEFPUSHBUTTON "Create", 1, 129, 51, 64, 20
+  PUSHBUTTON "Cancel", 2, 198, 51, 64, 20
+END

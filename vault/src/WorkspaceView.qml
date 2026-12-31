@@ -16,7 +16,7 @@ Rectangle {
     readonly property string vaultName: backend.currentVault.name || (backend.selectedId ? backend.label : qsTr("Personal"))
     readonly property string target: vaultName + (desk.vault.breadcrumb ? "  /  " + desk.vault.breadcrumb : "")
     readonly property bool modalOpen: editor.visible || review.visible || folders.visible || protect.visible || switcher.visible
-        || privateEditor.visible || security.visible || shieldPanel.visible || watch.visible || intake.visible
+        || archive.visible || privateNote.visible || privateEditor.visible || privateViewer.visible || security.visible || shieldPanel.visible || watch.visible || intake.visible
     readonly property bool compact: width < 920
     readonly property bool resumeReview: !!desk.requestPath && backend.canBrowse && shell.canNavigate
     onResumeReviewChanged: if (resumeReview) Qt.callLater(function() {
@@ -36,6 +36,7 @@ Rectangle {
     Component.onDestruction: if (desk) desk.activate(false)
 
     VaultEditor { id: privateEditor; shell: page.shell }
+    PrivateView { id: privateViewer; shell: page.shell }
     ShieldPanel { id: shieldPanel; shell: page.shell }
     readonly property var sharingPanel: shell.sharingPanel
     SecurityCenter {
@@ -66,13 +67,24 @@ Rectangle {
             return
         }
         if (row.name.endsWith(".age") || row.name.endsWith(".pqk")) {
-            desk.protect(inside, index, 0)
+            archive.inside = inside
+            archive.index = index
+            archive.fileName = row.name
+            archive.stamp = row.stamp
+            archive.open()
             return
         }
         protect.inside = inside
         protect.index = index
         protect.fileName = row.name
         protect.open()
+    }
+    function shieldRow(inside: bool, index: int) {
+        const browser = inside ? desk.vault : desk.local
+        const name = browser.rows[index]?.name || ""
+        if (!name.endsWith(".share.age") && (name.endsWith(".age") || name.endsWith(".pqk"))) {
+            backend.singleFile.openPrivate(inside, index, false, true)
+        } else shieldPanel.openFor(browser, index)
     }
     function preview(indices: var, exporting: bool) {
         feedback.text = ""
@@ -320,7 +332,7 @@ Rectangle {
                 id: localPane
                 Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 315; Layout.fillHeight: true
                 shell: page.shell; browser: page.desk.local; inside: false; vaultName: page.vaultName; matches: page.desk.matches
-                onShieldFile: index => shieldPanel.openFor(browser, index)
+                onShieldFile: index => page.shieldRow(false, index)
                 onShareFile: index => sharingPanel.openFor(browser, index)
                 onProtectFile: index => page.protectItem(false, index)
                 onProtectSelection: page.desk.protectSelection(false, selected)
@@ -333,11 +345,12 @@ Rectangle {
                 shell: page.shell; browser: page.desk.vault; inside: true; vaultName: page.vaultName; matches: page.desk.matches
                 onEditFile: index => privateEditor.openRow(index)
                 onNewItem: type => page.newItem(type)
-                onShieldFile: index => shieldPanel.openFor(browser, index)
+                onShieldFile: index => page.shieldRow(true, index)
                 onShareFile: index => sharingPanel.openFor(browser, index)
                 onProtectFile: index => page.protectItem(true, index)
                 onProtectSelection: page.desk.protectSelection(true, selected)
                 onTransfer: page.preview(selected, true)
+                onOpenPrivate: privateViewer.begin()
                 onUnlockVault: page.shell.requestVaultAccess()
                 onCreateVault: page.setupVault()
                 onChooseVault: page.chooseVault()
@@ -572,6 +585,121 @@ Rectangle {
             }
         }
     }
+    Connections {
+        target: backend.singleFile
+        function onPrivateTextReady(title, text) {
+            if (!page.visible || !page.shell.visible || backend.lockdown) return
+            privateNote.title = title
+            readOnlyText.text = text
+            privateNote.open()
+        }
+        function onPrivateShieldReady() {
+            if (page.visible && page.shell.visible && !backend.lockdown) shieldPanel.open()
+            else if (typeof shield !== "undefined") shield.stop()
+        }
+    }
+    Connections {
+        target: backend
+        function onAccessEnding() { privateNote.close(); archive.close() }
+        function onClearFields() { privateNote.close(); archive.close() }
+    }
+    Sheet {
+        id: privateNote
+        objectName: "privateNote"
+        property string title
+        width: Math.min(740, page.width - 36)
+        height: Math.min(590, page.height - 36)
+        exit: Transition {}
+        onAboutToHide: { readOnlyText.text = ""; title = "" }
+        Connections {
+            target: page.shell
+            function onVisibleChanged() { if (!page.shell.visible) privateNote.close() }
+        }
+        Timer { interval: 300000; running: privateNote.visible; onTriggered: privateNote.close() }
+        contentItem: SheetContents {
+            Heading { text: privateNote.title; maximumLineCount: 1; elide: Text.ElideMiddle }
+            Hint { text: qsTr("Private preview · Closes after five minutes") }
+            ScrollView {
+                id: privateScroll
+                Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                Text {
+                    id: readOnlyText
+                    objectName: "privateText"
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: page.shell.ink
+                    width: privateScroll.availableWidth - 16
+                    font.family: page.shell.mono
+                    font.pixelSize: 14
+                }
+            }
+            RowLayout {
+                Tool {
+                    visible: backend.canBrowse && backend.singleFile.pqAvailable
+                    text: qsTr("Edit as new locked note…")
+                    onClicked: {
+                        if (!page.desk.beginDraft()) return
+                        editor.type = privateNote.title.endsWith(".md") ? "md" : "txt"
+                        body.text = readOnlyText.text
+                        privateNote.close()
+                        editor.open()
+                        editor.protectedRevision = true
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Tool { text: qsTr("Close"); onClicked: privateNote.close() }
+            }
+        }
+    }
+    Sheet {
+        id: archive
+        objectName: "archiveActions"
+        property bool inside: false
+        property int index: -1
+        property string fileName
+        property string stamp
+        function choose(action: string) {
+            const row = (inside ? page.desk.vault : page.desk.local).rows[index]
+            const valid = row && row.name === fileName && row.stamp === stamp
+            close()
+            if (!valid || backend.lockdown) return
+            if (action === "export") page.desk.protect(inside, index, 0)
+            else backend.singleFile.openPrivate(inside, index, action === "check", action === "shield")
+        }
+        onClosed: { fileName = ""; stamp = "" }
+        contentItem: SheetContents {
+            Heading { text: archive.fileName }
+            Tool {
+                objectName: "privateRead"
+                text: qsTr("Read privately in Prokyon"); glyph: "eye"
+                primary: true; Layout.fillWidth: true
+                onClicked: archive.choose("read")
+            }
+            Hint { text: qsTr("UTF-8 text up to 1 MiB. The preview closes after five minutes.") }
+            Tool {
+                objectName: "archiveShield"
+                visible: typeof shield !== "undefined" && shield.available
+                text: qsTr("Open once in Shield…"); glyph: "shield"; Layout.fillWidth: true
+                onClicked: archive.choose("shield")
+            }
+            Tool {
+                objectName: "checkRecovery"
+                visible: archive.fileName.endsWith(".pqk")
+                text: qsTr("Check recovery"); glyph: "key"; Layout.fillWidth: true
+                onClicked: archive.choose("check")
+            }
+            Hint { text: qsTr("Shield and recovery checks support up to 64 MiB without exporting a readable file.") }
+            Tool {
+                objectName: "archiveExport"
+                text: qsTr("Export readable copy…"); glyph: "unlock"; Layout.fillWidth: true
+                onClicked: archive.choose("export")
+            }
+            Hint { text: qsTr("An exported copy stays readable after locking.") }
+            Tool { text: qsTr("Cancel"); onClicked: archive.close() }
+        }
+    }
     Sheet {
         id: protect
         objectName: "singleProtection"
@@ -686,6 +814,7 @@ Rectangle {
         id: editor
         objectName: "vaultEditor"
         property string type: "txt"
+        property bool protectedRevision: false
         readonly property bool folder: type === "folder"
         readonly property bool writing: type === "txt" || type === "md"
         readonly property bool hasDraft: writing && body.length > 0
@@ -693,7 +822,7 @@ Rectangle {
         readonly property string suffix: folder || filename.text.endsWith("." + type) ? "" : "." + type
         function save() {
             if (!filename.text.length || backend.busy) return
-            if (folder || plainDocument.checked)
+            if (folder || (!protectedRevision && plainDocument.checked))
                 page.desk.save(filename.text + suffix, type, writing ? body.text : "")
             else if (backend.singleFile.pqAvailable)
                 page.desk.saveProtected(filename.text + suffix, type, writing ? body.text : "")
@@ -701,6 +830,7 @@ Rectangle {
         onAboutToShow: { plainDocument.checked = false; backend.singleFile.clearNotice() }
         onOpened: filename.forceActiveFocus()
         onAboutToHide: {
+            protectedRevision = false
             filename.text = " "; filename.text = ""
             body.text = " "; body.text = ""
         }
@@ -741,7 +871,7 @@ Rectangle {
             }
             CheckBox {
                 id: plainDocument; objectName: "documentVaultOnly"
-                visible: !editor.folder
+                visible: !editor.folder && !editor.protectedRevision
                 text: qsTr("Vault only, without post-quantum file locks")
             }
             Hint {
@@ -853,6 +983,14 @@ Rectangle {
                     : qsTr("The vault encrypts these copies. The originals stay on this computer. Existing files are never replaced.")
                 color: review.exporting ? page.shell.danger : page.shell.quiet
             }
+            PassphraseChoice {
+                id: batchChoice
+                objectName: "batchPassphrase"
+                shell: page.shell
+                field: batchPass.item
+                confirmation: batchRepeat.item
+                creating: batchPass.active
+            }
             Loader {
                 property var field: item
                 id: batchPass; active: review.extra && review.visible; visible: active; Layout.fillWidth: true
@@ -875,6 +1013,7 @@ Rectangle {
                     objectName: "confirmTransfer"; primary: true
                     text: review.exporting ? qsTr("Export copies (%1)").arg(review.levels.length) : qsTr("Send and verify (%1)").arg(review.levels.length)
                     enabled: review.levels.length && (!review.exporting || approved.checked) && !backend.busy
+                        && (!review.extra || batchChoice.ready)
                         && !review.hasArchive && (!review.postQuantum || backend.singleFile.pqAvailable)
                     onClicked: review.postQuantum ? page.desk.sendProtected(lockAfter.checked)
                         : page.desk.transfer(review.levels, lockAfter.checked, batchPass.field?.text ?? "", batchRepeat.field?.text ?? "")

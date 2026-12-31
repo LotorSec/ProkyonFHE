@@ -71,20 +71,25 @@ def _credential(password, anchor, head, device, width, hashes, *, magic=KEY_MAGI
     if magic == touch.MAGIC:
         require(device.role == b"owner")
         payload = touch.protect(payload, prefix)
+    elif magic == touch.VERIFIED_MAGIC:
+        require(device.role == b"owner")
+        payload = touch.protect_verified(payload, prefix)
     credential = prefix + _cipher(password, salt).encrypt(nonce, payload, prefix)
     require(len(credential) <= MAX_KEY)
     return credential
 
 
-def _unlock(password, credential, directory, *, magic=KEY_MAGIC):
+def _unlock(password, credential, directory, *, magic=KEY_MAGIC, slot=None):
     n = len(magic)
     require(credential.startswith(magic) and n + 44 <= len(credential) <= MAX_KEY)
     salt, nonce = credential[n:n + 16], credential[n + 16:n + 28]
     payload = _cipher(password, salt).decrypt(nonce, credential[n + 28:], credential[:n + 28])
     if magic == touch.MAGIC:
         payload = touch.recover(payload, credential[:n + 28])
+    elif magic == touch.VERIFIED_MAGIC:
+        payload = touch.recover_verified(payload, credential[:n + 28], slot=slot)
     vault, file, root, head, role, seed, width, hashes = array(decode(payload, MAX_KEY), 8)
-    require(magic != touch.MAGIC or role == b"owner")
+    require(magic not in (touch.MAGIC, touch.VERIFIED_MAGIC) or role == b"owner")
     require(role in ROLES and type(root) is bytes and 0 < len(root) < 256)
     anchor = Anchor(fixed(vault, 16), fixed(file, 16), root)
     receipt = Receipt(anchor, fixed(head, 48), directory / "receipt")
@@ -202,8 +207,10 @@ def main():
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     require(ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) == 0)
-    require(sys.argv[1:] in (["seal"], ["seal-touch"], ["open"]))
-    seal = sys.argv[1] != "open"
+    require(len(sys.argv) == 2)
+    action = sys.argv[1]
+    seal = action in ("seal", "seal-touch", "seal-verified")
+    require(seal or action in ("open", "check-recovery"))
     raw = sys.stdin.buffer.read(513)
     require(raw.endswith(b"\n") and len(raw) <= 512)
     passwords = raw[:-1].split(b"\n")
@@ -215,8 +222,9 @@ def main():
     progress = Progress()
     progress(1, 0)
     if seal:
-        hashes = seal_file(3, 4, (5, 6), passwords, progress, hardware=sys.argv[1] == "seal-touch")
-    elif os.pread(5, len(KEY_MAGIC), 0) == KEY_MAGIC:
+        hashes = seal_file(3, 4, (5, 6), passwords, progress, hardware=action == "seal-touch",
+                           verified=action == "seal-verified")
+    elif action == "open" and os.pread(5, len(KEY_MAGIC), 0) == KEY_MAGIC:
         # Only v1 permits this bounded, whole-file compatibility path.
         blob = _read(3, MAX_FILE)
         plain = recover(blob, _read(5, MAX_KEY), passwords[0])
@@ -225,7 +233,8 @@ def main():
         hashes = sha256(plain).hexdigest(), sha256(blob).hexdigest()
         progress(5, 800000)
     else:
-        hashes = open_file(3, 4, 5, passwords[0], progress)
+        hashes = open_file(3, 4, 5, passwords[0], progress,
+                           recovery_only=action == "check-recovery")
     print(*hashes)
 
 

@@ -1,9 +1,11 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="PrivateView.qml">PrivateView.qml</file>
         <file alias="SecurityCenter.qml">SecurityCenter.qml</file>
         <file alias="VaultEditor.qml">VaultEditor.qml</file>
         <file alias="ShieldPanel.qml">ShieldPanel.qml</file>
         <file alias="SharingPanel.qml">SharingPanel.qml</file>
+        <file alias="PassphraseChoice.qml">PassphraseChoice.qml</file>
         <file alias="WorkspaceView.qml">WorkspaceView.qml</file>
         <file alias="WorkspacePane.qml">WorkspacePane.qml</file>
         <file alias="Main.qml">Main.qml</file>

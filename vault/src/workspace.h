@@ -53,7 +53,7 @@ public:
     Q_INVOKABLE bool validSetup(const QString &label, const QStringList &folders);
     bool setup(const QString &label, const QStringList &folders);
     Q_INVOKABLE void createVault(const QString &label, const QStringList &folders,
-                                 const QString &password, const QString &repeat);
+                                 const QString &password, const QString &repeat, bool xchacha = false);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void activate(bool active);

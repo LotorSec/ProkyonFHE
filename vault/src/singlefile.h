@@ -22,6 +22,9 @@ class SingleFile final : public QObject {
     Q_PROPERTY(bool pqAvailable READ pqAvailable CONSTANT)
     Q_PROPERTY(bool resilient READ resilient NOTIFY changed)
     Q_PROPERTY(bool watchSetup READ watchSetup NOTIFY changed)
+    Q_PROPERTY(bool privateRead READ privateRead NOTIFY changed)
+    Q_PROPERTY(bool verifiedPair READ verifiedPair WRITE setVerifiedPair NOTIFY changed)
+    Q_PROPERTY(bool canPairKeys READ canPairKeys NOTIFY changed)
     Q_PROPERTY(bool requireTouch READ requireTouch WRITE setRequireTouch NOTIFY changed)
     Q_PROPERTY(bool recoveryPrompt READ recoveryPrompt NOTIFY changed)
     Q_PROPERTY(bool available READ available CONSTANT)
@@ -53,6 +56,12 @@ public:
     bool resilient() const { return m_resilient; }
     bool requireTouch() const { return m_portable.requireTouch; }
     void setRequireTouch(bool value);
+    bool verifiedPair() const { return m_portable.verifiedPair; }
+    bool canPairKeys() const { return m_more.isEmpty() && !watchSetup(); }
+    void setVerifiedPair(bool value);
+    bool privateRead() const { return m_readMode != Export; }
+    Q_INVOKABLE void openPrivate(bool inside, int index, bool recovery, bool isolate);
+    void setShield(class ShieldController *shield) { m_shield = shield; }
     bool recoveryPrompt() const { return m_step == Prompt && bool(m_primary); }
     bool available() const { return !m_helper.isEmpty(); }
     bool busy() const { return m_step != Idle; }
@@ -87,6 +96,8 @@ public:
 signals:
     void changed();
     void progressChanged();
+    void privateTextReady(const QString &title, const QString &text);
+    void privateShieldReady();
     void settled();
 
 private:
@@ -96,12 +107,14 @@ private:
     friend class WorkspaceTests;
     void applyFrom(FileBrowser *files, int index, int level, const Storage::Location &target = {});
     friend class Protection;
+    enum ReadMode { Export, Text, Check, Isolate };
     enum Step { Idle, Picking, Destination, Credential, Prompt, Working, Confirm, Removing, Saving };
     enum Level { Unlock, FileLock, DoubleLock, WithRecovery, PostQuantum, Resilient };
     // Continue the portable helper's phases 1 to 7.
     enum Stage { Publishing = 7, Importing, Binding };
     struct Work {
         IndividualFile::Receipt receipt;
+        IndividualFile::Snapshot snapshot;
         QString recovery;
         QByteArray tree;
         bool pending = false;
@@ -128,6 +141,7 @@ private:
     void pollProgress();
     void finish(const QString &text, bool error, bool interrupted = false);
     void completed();
+    void completePrivate(IndividualFile::Result result);
     void checkDelay();
     bool reviewPortable(const QString &path, bool seal);
     bool reviewCopies(QList<IndividualFile::PortableFile> files, bool lockAfter);
@@ -149,6 +163,8 @@ private:
     void startSnapshot();
     void snapshotFinished(bool saved, bool externalFailed = false);
     Backend *m_backend;
+    class ShieldController *m_shield = nullptr;
+    ReadMode m_readMode = Export;
     Step m_step = Idle;
     Level m_level = FileLock;
     const bool m_pqAvailable = IndividualFile::portableAvailable();

@@ -1655,7 +1655,7 @@ ApplicationWindow {
             text: field.revealed ? qsTr("Hide passphrase") : qsTr("Show passphrase")
             onClicked: {
                 field.forceActiveFocus()
-                field.revealed = !field.revealed
+                field.revealed = field.length > 0 && !field.revealed
             }
         }
     }
@@ -1664,13 +1664,15 @@ ApplicationWindow {
         objectName: "password"
         property bool creating: false
         function send() {
-            if (!first.length || (creating && !second.length)) return
+            if (!first.length || (creating && !vaultChoice.ready)) return
             if (creating && win.inDesk)
-                backend.desk.createVault(deskPage.item.newLabel, deskPage.item.newFolders, first.text, second.text)
-            else backend.submit(creating, first.text, second.text)
+                backend.desk.createVault(deskPage.item.newLabel, deskPage.item.newFolders, first.text, second.text, cipherChoice.currentIndex === 1)
+            else backend.submit(creating, first.text, second.text, creating && cipherChoice.currentIndex === 1)
             close()
         }
+        onAboutToShow: cipherChoice.currentIndex = 0
         onOpened: first.forceActiveFocus()
+        padding: win.height < 660 ? 12 : 22
         onClosed: {
             if (!win.inDesk) workspace.forceActiveFocus()
             else {
@@ -1683,14 +1685,36 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: win.rtl
             LayoutMirroring.childrenInherit: true
-            spacing: 12
+            spacing: win.height < 660 ? 5 : 10
             Label { Layout.fillWidth: true; font.pixelSize: 21; font.bold: true; wrapMode: Text.Wrap; text: password.creating ? qsTr("Create vault") : qsTr("Unlock vault") }
             Note { text: backend.location; font.pixelSize: 13; maximumLineCount: 3; elide: Text.ElideMiddle }
+            ComboBox {
+                id: cipherChoice
+                objectName: "vaultCipher"
+                visible: password.creating
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Vault encryption")
+                model: [qsTr("AES-256-GCM · Recommended"), "XChaCha20-Poly1305"]
+            }
+            Note {
+                visible: password.creating ? cipherChoice.currentIndex === 1 : !!backend.vaultCipher
+                text: password.creating ? qsTr("New vault only. Earlier Prokyon builds cannot open this format.")
+                                        : qsTr("%1 · Unlocking exposes ordinary files to apps with your permissions.").arg(backend.vaultCipher)
+                font.pixelSize: 13
+            }
             Note { visible: !password.creating; text: qsTr("Five failed attempts pause unlocking for 15 minutes. A successful unlock resets the counter.") }
             Note { visible: backend.folderVault; text: qsTr("The vault list remembers this folder path on this computer. Existing files are unchanged.") }
             Note {
                 visible: password.creating
                 text: qsTr("Use at least 15 characters. Choose a unique passphrase and save it separately. There is no password reset.")
+            }
+            PassphraseChoice {
+                id: vaultChoice
+                objectName: "vaultPassphrase"
+                shell: win
+                field: first
+                confirmation: second
+                creating: password.creating
             }
             Passphrase {
                 id: first
@@ -1709,9 +1733,10 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Action { text: qsTr("Cancel"); flat: true; onClicked: password.close() }
                 Action {
+                    objectName: "submitVault"
                     text: password.creating ? qsTr("Create vault") : qsTr("Unlock vault")
                     highlighted: true
-                    enabled: first.length > 0 && (!password.creating || second.length > 0)
+                    enabled: first.length > 0 && (!password.creating || vaultChoice.ready)
                     onClicked: password.send()
                 }
             }
@@ -1755,7 +1780,7 @@ ApplicationWindow {
         }
         function submit() {
             if (!asking || !filePassword.length || operation.waitSeconds) return
-            if (operation.sealing && !fileRepeat.length) {
+            if (operation.sealing && !fileChoice.ready) {
                 fileRepeat.forceActiveFocus()
                 return
             }
@@ -1790,7 +1815,8 @@ ApplicationWindow {
                     color: win.ink
                     font.pixelSize: 21
                     font.weight: Font.DemiBold
-                    text: fileDialog.verified ? qsTr("Encrypted copy verified")
+                    text: fileDialog.operation.privateRead ? qsTr("Private access")
+                        : fileDialog.verified ? qsTr("Encrypted copy verified")
                         : fileDialog.postQuantum && !fileDialog.operation.sealing ? qsTr("Unlock post-quantum file")
                         : fileDialog.asking && fileDialog.recovery ? qsTr("Set a recovery passphrase")
                         : fileDialog.operation.resilient ? qsTr("Resilient · Post-quantum and Ninefold")
@@ -1843,7 +1869,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Note {
                     id: touchLabel
-                    text: fileDialog.operation.requireTouch
+                    text: fileDialog.operation.verifiedPair
+                        ? qsTr("Connect only your main biometric USB key. Keep a second key ready. Recovery works without either.")
+                        : fileDialog.operation.requireTouch
                         ? qsTr("USB key required for the file key. Touch three times per file during setup. Recovery stays separate.")
                         : qsTr("Require a FIDO2 USB key as well as the file passphrase")
                     font.pixelSize: 13
@@ -1858,12 +1886,37 @@ ApplicationWindow {
                     onToggled: fileDialog.operation.requireTouch = checked
                 }
             }
+            RowLayout {
+                visible: fileDialog.asking && fileDialog.operation.requireTouch && fileDialog.operation.canPairKeys
+                Layout.fillWidth: true
+                Note {
+                    id: pairLabel
+                    text: qsTr("Verify on two biometric keys · Experimental")
+                    font.pixelSize: 13
+                }
+                SlideSwitch {
+                    objectName: "verifiedPair"
+                    shell: win
+                    enabled: !fileDialog.recovery
+                    checked: fileDialog.operation.verifiedPair
+                    Accessible.name: pairLabel.text
+                    onToggled: fileDialog.operation.verifiedPair = checked
+                }
+            }
             Note {
                 objectName: "fileSpaceWarning"
                 visible: fileDialog.asking && fileDialog.operation.lowSpace
                 text: qsTr("Low disk space. The encrypted copy may not fit unless the file compresses well.")
                 color: win.gold
                 font.pixelSize: 13
+            }
+            PassphraseChoice {
+                id: fileChoice
+                objectName: "filePassphrase"
+                shell: win
+                field: filePassword
+                confirmation: fileRepeat
+                creating: fileDialog.asking && fileDialog.operation.sealing
             }
             Passphrase {
                 id: filePassword
@@ -1963,8 +2016,9 @@ ApplicationWindow {
                     visible: fileDialog.asking
                     highlighted: true
                     enabled: !fileDialog.operation.waitSeconds && !!filePassword.length
-                             && (!fileDialog.operation.sealing || !!fileRepeat.length)
-                    text: fileDialog.operation.level === 3 || (fileDialog.operation.resilient && fileDialog.recovery) ? qsTr("Encrypt, lock vault and back up")
+                             && (!fileDialog.operation.sealing || fileChoice.ready)
+                    text: fileDialog.operation.privateRead ? qsTr("Verify and continue")
+                        : fileDialog.operation.level === 3 || (fileDialog.operation.resilient && fileDialog.recovery) ? qsTr("Encrypt, lock vault and back up")
                         : fileDialog.postQuantum && fileDialog.operation.sealing && !fileDialog.recovery ? qsTr("Continue to recovery key")
                         : fileDialog.operation.watchSetup ? qsTr("Start watching")
                         : fileDialog.operation.sealing ? qsTr("Encrypt and verify") : qsTr("Unlock file")
@@ -2227,10 +2281,10 @@ ApplicationWindow {
                         text: qsTr("For Ninefold, choose Selection, open a .prokyon job and turn on recovery. This protects the current calculation in memory.")
                     }
                     Note { text: qsTr("A vault hides file names and contents when locked. Unlock it to read or edit your files.") }
-                    Note { text: qsTr("Vault-only copies use vault encryption. Double lock adds a classic .age file passphrase. Unlock file creates a readable copy outside the vault.") }
+                    Note { text: qsTr("Double lock adds a separate .age passphrase to vault encryption. In Workspace, choose Unlock file to read text privately or export a readable copy.") }
                     Note {
                         visible: backend.singleFile.pqAvailable
-                        text: qsTr("Each .pqk archive has separate file and recovery keys. Originals stay readable. Keep the recovery key offline. If you added a USB key, touch it to use the file key. Recovery needs only its key and passphrase.")
+                        text: qsTr("Each .pqk has separate file and recovery keys. Originals stay readable. If prompted, touch your USB key or verify on either enrolled key. Keep the recovery key offline. Recovery needs only that key and its passphrase.")
                     }
                     Note { text: qsTr("Compute uses FHE to calculate with encrypted numbers. Leave it off if you only want to store files.") }
                     Note { text: qsTr("Open one vault at a time. Use copies until you have tested unlock and recovery. Lock before ejecting a drive.") }

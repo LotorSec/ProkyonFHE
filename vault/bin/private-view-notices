@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""After bin/build, run bin/private-view-notices > licenses/private-view.txt."""
+import os
+from pathlib import Path
+import subprocess
+
+
+engine = Path(__file__).resolve().parents[1] / "macos" / "engine"
+os.environ.update(GOOS="linux", GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0",
+                  GOPROXY="off", GOENV="off", GOWORK="off", GOTOOLCHAIN="local", GOFLAGS="")
+
+
+def go(*args):
+    return subprocess.check_output(["go", *args], cwd=engine, encoding="utf-8").strip()
+
+
+go("mod", "verify")
+root = Path(go("env", "GOROOT"))
+packages = set(go(
+    "list", "-deps", "-tags", "without_openssl", "-mod=readonly", "-buildvcs=false",
+    "-buildmode=pie", "-f", '{{if .Standard}}{{.ImportPath}}{{else if not .Module.Main}}'
+    '{{.Module.Path}}{{"\t"}}{{.Module.Version}}{{"\t"}}{{.Module.Dir}}{{end}}', "."
+).splitlines())
+
+# Go's own vendored packages are classified as standard library by go list.
+modules = {f"Go runtime and standard library ({go('env', 'GOVERSION')})": root}
+vendor = root / "src/vendor"
+for line in (vendor / "modules.txt").read_text().splitlines():
+    if line.startswith("# "):
+        _, name, version, *_ = line.split()
+    elif "vendor/" + line in packages:
+        modules[f"{name} {version} (vendored by Go)"] = vendor / name
+for row in sorted(packages):
+    if "\t" in row:
+        name, version, directory = row.split("\t")
+        modules[f"{name} {version}"] = Path(directory)
+
+# Group modules whose upstream license and patent grant texts are identical.
+groups = {}
+for label, directory in modules.items():
+    files = sorted(p for p in directory.iterdir() if p.is_file() and
+                   p.name.upper().startswith(("LICENSE", "NOTICE", "COPYING", "PATENTS")))
+    if not any(p.name.upper().startswith(("LICENSE", "COPYING")) for p in files):
+        raise SystemExit(f"Missing license for {label}")
+    texts = [p.read_text().rstrip() for p in files]
+    if label.startswith("github.com/aperturerobotics/jacobsa-crypto "):
+        texts.insert(0, (directory / "siv/encrypt.go").read_text().splitlines()[0].removeprefix("// "))
+    groups.setdefault("\n\n".join(texts), []).append(label)
+
+sections = ["Prokyon Personal private-view third-party notices (Linux amd64)"]
+for body, names in groups.items():
+    sections.append("\n".join(names) + "\n\n" + body)
+
+# The amd64 runtime and logarithm constants have additional source notices.
+for path, start, end in [
+    ("runtime/memmove_amd64.s", "// Derived from Inferno", "\n\n"),
+    ("math/log.go", "// Copyright (C) 1993", "\n// ==="),
+]:
+    source = (root / "src" / path).read_text()
+    offset = source.index(start)
+    notice = source[offset:source.index(end, offset)]
+    sections.append(f"Go {path}\n\n" + "\n".join(line[2:].lstrip() for line in notice.splitlines()))
+
+print(("\n\n" + "-" * 72 + "\n\n").join(sections))

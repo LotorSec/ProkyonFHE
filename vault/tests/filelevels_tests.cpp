@@ -263,6 +263,137 @@ private slots:
         QVERIFY(!app->exists());
     }
 
+    void oversizedPrivateReadPreservesAttempts() {
+        const auto path = source + ".age";
+        QFile archive(path);
+        QVERIFY(archive.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QVERIFY(archive.resize(IndividualFile::maxPrivateAgeSize + 1));
+        archive.close();
+        QString token;
+        QVERIFY(IndividualFile::identify(path, token));
+        app->desk()->activate(true);
+        files = app->desk()->local();
+        files->chooseLocalFolder(QFileInfo(path).path());
+        QTRY_VERIFY(row(name + ".age") >= 0);
+        single->openPrivate(false, row(name + ".age"), false, false);
+        QVERIFY(!single->busy() && single->failed());
+        QVERIFY(single->note().contains("64 MiB"));
+        QCOMPARE(UnlockLimit::check(runtime.path(), token).failures, 0);
+    }
+
+    void authenticatedClassicReadOverLimit() {
+        QVERIFY(QFile::resize(source, IndividualFile::snapshotLimit + 1));
+        QString token;
+        QVERIFY(IndividualFile::identify(source, token));
+        IndividualFile::Receipt receipt;
+        QCOMPARE(IndividualFile::process(Storage::fileHelper(), source, true, filePass.toUtf8(),
+                                         nullptr, receipt, token), IndividualFile::Result::Ok);
+        QVERIFY(QFileInfo(receipt.output).size() <= IndividualFile::maxPrivateAgeSize);
+        QVERIFY(IndividualFile::identify(receipt.output, token));
+        app->desk()->activate(true);
+        files = app->desk()->local();
+        files->chooseLocalFolder(QFileInfo(source).path());
+        QTRY_VERIFY(row(name + ".age") >= 0);
+        single->openPrivate(false, row(name + ".age"), false, false);
+        QCOMPARE(single->phase(), QString("prompt"));
+        QVERIFY(single->submit(filePass, {}));
+        QTRY_VERIFY_WITH_TIMEOUT(!single->busy(), 30000);
+        QVERIFY2(single->failed() && single->note().contains("64 MiB"), qPrintable(single->note()));
+        QCOMPARE(UnlockLimit::check(runtime.path(), token).failures, 0);
+    }
+
+    void authenticatedPrivateReadOverLimit() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid());
+        // Only the authenticated length reveals the size of this compressed document.
+        QVERIFY(QFile::resize(source, IndividualFile::snapshotLimit + 1));
+        picker.source = keys.path();
+        QVERIFY(single->review(source, true, true));
+        QTRY_COMPARE(single->phase(), QString("prompt"));
+        QVERIFY(single->submit(filePass, filePass));
+        QVERIFY(single->submit(recoveryPass, recoveryPass));
+        QTRY_VERIFY_WITH_TIMEOUT(!single->busy(), 30000);
+        QVERIFY2(!single->failed(), qPrintable(single->note()));
+        QString token;
+        QVERIFY(IndividualFile::identify(source + ".pqk", token));
+        app->desk()->activate(true);
+        files = app->desk()->local();
+        files->chooseLocalFolder(QFileInfo(source).path());
+        QTRY_VERIFY(row(name + ".pqk") >= 0);
+        // Force the helper to finish before the first progress poll.
+        single->m_progressTimer.setInterval(60000);
+        picker.source = keys.filePath(name + ".recovery.pqkey");
+        single->openPrivate(false, row(name + ".pqk"), true, false);
+        QTRY_COMPARE(single->phase(), QString("prompt"));
+        QVERIFY(single->submit(recoveryPass, {}));
+        QTRY_VERIFY_WITH_TIMEOUT(!single->busy(), 30000);
+        QVERIFY2(single->failed() && single->note().contains("64 MiB"), qPrintable(single->note()));
+        QCOMPARE(UnlockLimit::check(runtime.path(), token).failures, 0);
+        QVERIFY(!QFileInfo::exists(QFileInfo(source).path() + "/Restored " + name));
+    }
+
+    void privateDocument_data() {
+        QTest::addColumn<bool>("pq");
+        QTest::newRow("classic") << false;
+        QTest::newRow("post-quantum") << true;
+    }
+
+    void privateDocument() {
+        QFETCH(bool, pq);
+        if (pq && !single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid());
+        const QString title = "Journal.txt";
+        const QString note = "Résumé <i>literal markup</i>\nSecond line";
+        const auto folder = QFileInfo(source).path();
+        const auto path = folder + '/' + title;
+        const auto archive = title + (pq ? ".pqk" : ".age");
+        QVERIFY(put(path, note.toUtf8()));
+        picker.source = keys.path();
+        QVERIFY(single->review(path, true, pq));
+        QTRY_COMPARE(single->phase(), QString("prompt"));
+        QVERIFY(single->submit(filePass, filePass));
+        if (pq) {
+            QVERIFY(single->recoveryPrompt());
+            QVERIFY(single->submit(recoveryPass, recoveryPass));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!single->busy() || single->phase() == "confirm", 30000);
+        if (single->phase() == "confirm") single->keepBoth();
+        QTRY_VERIFY(!single->busy());
+        QVERIFY2(!single->failed(), qPrintable(single->note()));
+        QVERIFY(QFileInfo::exists(folder + '/' + archive));
+        QCOMPARE(read(path), note.toUtf8());
+        app->desk()->activate(true);
+        files = app->desk()->local();
+        files->chooseLocalFolder(folder);
+        QTRY_VERIFY(row(archive) >= 0);
+        const auto before = QDir(folder).entryList(QDir::AllEntries | QDir::Hidden);
+        QSignalSpy viewed(single, &SingleFile::privateTextReady);
+        QSignalSpy offered(single, &SingleFile::privateShieldReady);
+        for (const bool verify : {false, true}) {
+            if (verify && !pq) continue;
+            picker.source = keys.filePath(title + (verify ? ".recovery.pqkey" : ".pqkey"));
+            single->openPrivate(false, row(archive), verify, false);
+            QTRY_COMPARE(single->phase(), QString("prompt"));
+            QVERIFY(single->privateRead() && !single->sealing());
+            QVERIFY(single->submit(verify ? recoveryPass : filePass, {}));
+            QTRY_VERIFY_WITH_TIMEOUT(!single->busy(), 30000);
+            QVERIFY2(!single->failed(), qPrintable(single->note()));
+            QVERIFY(!single->privateRead());
+            if (!verify) {
+                QCOMPARE(viewed.size(), 1);
+                const auto shown = viewed.takeFirst();
+                QCOMPARE(shown[0].toString(), title);
+                QCOMPARE(shown[1].toString(), note);
+            }
+            QVERIFY(viewed.isEmpty() && offered.isEmpty());
+            QCOMPARE(QDir(folder).entryList(QDir::AllEntries | QDir::Hidden), before);
+            QCOMPARE(read(path), note.toUtf8());
+            QVERIFY(!app->exists());
+        }
+    }
+
     void postQuantumPortableCredentials() {
         if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
         QTemporaryDir keys;
@@ -391,14 +522,23 @@ private slots:
         QVERIFY(!single->requireTouch());
         QVERIFY(single->review(source, true, true));
         QTRY_COMPARE(single->phase(), QString("prompt"));
+        single->setVerifiedPair(true);
+        QVERIFY(!single->verifiedPair());
         single->setRequireTouch(true);
         QVERIFY(single->requireTouch());
+        single->setVerifiedPair(true);
+        QVERIFY(single->verifiedPair());
+        single->setRequireTouch(false);
+        QVERIFY(!single->verifiedPair());
+        single->setRequireTouch(true);
+        single->setVerifiedPair(true);
         QVERIFY(single->submit(filePass, filePass));
         QVERIFY(single->recoveryPrompt());
         single->setRequireTouch(false);
-        QVERIFY(single->requireTouch());
+        single->setVerifiedPair(false);
+        QVERIFY(single->requireTouch() && single->verifiedPair());
         single->cancel();
-        QVERIFY(!single->requireTouch());
+        QVERIFY(!single->requireTouch() && !single->verifiedPair());
         QVERIFY(untouched(keys.path()));
     }
 

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rfjakob/gocryptfs/v2/internal/configfile"
+	"github.com/rfjakob/gocryptfs/v2/internal/cryptocore"
 	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
 	"golang.org/x/sys/unix"
 )
@@ -22,6 +24,46 @@ func TestMain(m *testing.M) {
 	log.SetOutput(io.Discard)
 	unix.Umask(0077)
 	os.Exit(m.Run())
+}
+
+func TestVaultCipher(t *testing.T) {
+	cf := configfile.ConfFile{
+		Version:      2,
+		EncryptedKey: make([]byte, 64),
+		ScryptObject: configfile.ScryptKDF{Salt: make([]byte, 32), N: 131072, R: 8, P: 1, KeyLen: 32},
+		FeatureFlags: []string{"HKDF", "DirIV", "Raw64", "EMENames", "LongNames", "GCMIV128"},
+	}
+	for _, n := range []int{65536, 131072} {
+		cf.ScryptObject.N = n
+		for flag, want := range map[string]cryptocore.AEADTypeEnum{
+			"GCMIV128":          cryptocore.BackendGoGCM,
+			"XChaCha20Poly1305": cryptocore.BackendXChaCha20Poly1305,
+		} {
+			cf.FeatureFlags[5] = flag
+			if algo, err := vaultCipher(&cf); err != nil || algo != want {
+				t.Fatal("unexpected content cipher", flag, n)
+			}
+		}
+	}
+	reject := func() {
+		t.Helper()
+		if _, err := vaultCipher(&cf); err != unsupported {
+			t.Fatal("accepted an unsupported configuration")
+		}
+	}
+	for _, flag := range []string{"AESSIV", "PlaintextNames", "HKDF", "Unknown", ""} {
+		cf.FeatureFlags[5] = flag
+		reject()
+	}
+	cf.FeatureFlags[5] = "XChaCha20Poly1305"
+	cf.FeatureFlags = append(cf.FeatureFlags, "GCMIV128")
+	reject()
+	cf.FeatureFlags = cf.FeatureFlags[:6]
+	cf.FeatureFlags[0] = "GCMIV128"
+	reject()
+	cf.FeatureFlags[0] = "HKDF"
+	cf.ScryptObject.N = 262144
+	reject()
 }
 
 func testParent(t *testing.T) (string, int) {

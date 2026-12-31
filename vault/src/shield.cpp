@@ -29,6 +29,7 @@ namespace {
 constexpr auto sandbox = "/usr/bin/bwrap";
 constexpr auto wordCounter = "/usr/bin/wc";
 constexpr int maxBytes = 64 * 1024 * 1024;
+constexpr int requiredSeals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
 constexpr int maxOutput = 8192;
 constexpr int selectionSeconds = 60;
 constexpr int resultSeconds = 60;
@@ -44,11 +45,15 @@ bool installed() {
 #endif
 }
 
+bool displayable(const QString &text) {
+    static const QRegularExpression controls("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+    return text.isValidUtf16() && !text.contains(controls);
+}
+
 // Pin before opening for I/O. Closing the chooser leaves no open descriptor
 // on a vault mount. Approval reopens and compares the exact reviewed identity.
 int inspect(const QString &path, bool program, QString &stamp) {
-    static const QRegularExpression controls("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
-    if (!path.startsWith('/') || QDir::cleanPath(path) != path || path.contains(controls)
+    if (!path.startsWith('/') || QDir::cleanPath(path) != path || !displayable(path)
         || QFile::decodeName(QFile::encodeName(path)) != path || path.startsWith("/proc/")
         || path.startsWith("/sys/") || path.startsWith("/dev/")) return -1;
     if (!program && (path.contains("/.") || path.contains("/Prokyon Recovery/")
@@ -84,9 +89,32 @@ int inspect(const QString &path, bool program, QString &stamp) {
     return fd;
 }
 
+QString inspectCounter() {
+    QString stamp;
+    const int counter = inspect(QString::fromLatin1(wordCounter), true, stamp);
+    if (counter >= 0) close(counter);
+    return stamp;
+}
+
 bool seal(int fd) {
-    return !fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL)
-        && !lseek(fd, 0, SEEK_SET);
+    return !fcntl(fd, F_ADD_SEALS, requiredSeals) && !lseek(fd, 0, SEEK_SET);
+}
+
+int duplicateSnapshot(int fd) {
+    const int pinned = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+    if (pinned < 0) return -1;
+    const auto release = qScopeGuard([pinned] { close(pinned); });
+    const int seals = fcntl(pinned, F_GET_SEALS);
+    struct stat st{};
+    struct statfs fs{};
+    if (seals < 0 || (seals & requiredSeals) != requiredSeals
+        || fstat(pinned, &st) || !S_ISREG(st.st_mode) || st.st_nlink || st.st_uid != geteuid()
+        || st.st_size < 0 || st.st_size > maxBytes || fstatfs(pinned, &fs) || fs.f_type != TMPFS_MAGIC)
+        return -1;
+
+    // A plain dup shares the producer's file position, often at EOF. Reopen
+    // our pinned memfd read-only with an independent offset starting at zero.
+    return open("/proc/self/fd/" + QByteArray::number(pinned), O_RDONLY | O_CLOEXEC);
 }
 
 // Give the worker a bounded one-time snapshot, never a view of later edits.
@@ -137,17 +165,23 @@ struct ShieldController::Grant {
     ~Grant() {
         for (int fd : {worker, file, policy}) if (fd >= 0) close(fd);
     }
-    bool prepare(Choice program, Choice input, const std::atomic_bool &cancel) {
-        if (cancel.load() || program.stamp.isEmpty() || input.stamp.isEmpty()) return false;
-        worker = inspect(program.path, true, program.stamp);
-        if (worker < 0 || cancel.load()) return false;
+    bool prepareInput(Choice input, const std::atomic_bool &cancel) {
+        // A locked file already supplied the complete, immutable input.
+        if (file >= 3) return input.path.isEmpty() && input.stamp.isEmpty();
+        if (input.stamp.isEmpty()) return false;
         const int source = inspect(input.path, false, input.stamp);
         if (source < 0) return false;
         const auto release = qScopeGuard([source] { close(source); });
         file = memfd_create("document", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        return file >= 3 && snapshot(source, file, input.stamp, cancel);
+    }
+    bool prepare(Choice program, Choice input, const std::atomic_bool &cancel) {
+        if (cancel.load() || program.stamp.isEmpty()) return false;
+        worker = inspect(program.path, true, program.stamp);
+        if (worker < 0 || cancel.load()) return false;
         policy = memfd_create("policy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
         struct stat st{};
-        return file >= 3 && policy >= 3 && filter(policy) && snapshot(source, file, input.stamp, cancel)
+        return policy >= 3 && filter(policy) && !cancel.load() && prepareInput(input, cancel)
             && !fstat(worker, &st) && listedFileStamp(st) == program.stamp;
     }
 };
@@ -213,9 +247,13 @@ bool ShieldController::busy() const {
     return m_selecting || active() || m_process.state() != QProcess::NotRunning;
 }
 
+bool ShieldController::hasInput() const {
+    return fromLockedFile() ? m_grant && m_grant->file >= 3 : !m_document.stamp.isEmpty();
+}
+
 bool ShieldController::canGrant() const {
     return !m_lockdown && m_phase == Phase::Pending && !busy() && !m_deadline.hasExpired()
-        && !m_document.stamp.isEmpty() && !m_program.stamp.isEmpty();
+        && hasInput() && !m_program.stamp.isEmpty();
 }
 
 QString ShieldController::status() const {
@@ -247,11 +285,27 @@ void ShieldController::expire() {
     else if (m_phase == Phase::Result) stop();
 }
 
+bool ShieldController::offerSnapshot(int fd, const QString &label) {
+    if (!available() || busy() || m_phase != Phase::Idle || label.trimmed().isEmpty()
+        || !displayable(label)) return false;
+    auto pending = std::make_unique<Grant>();
+    pending->file = duplicateSnapshot(fd);
+    if (pending->file < 3) return false;
+
+    m_grant = std::move(pending);
+    m_snapshotLabel = label;
+    m_counterStamp = inspectCounter();
+    setDeadline(Phase::Pending, selectionSeconds);
+    wordCount();
+    return true;
+}
+
 bool ShieldController::beginSelection() {
     if (m_lockdown) return false;
     // Opening another picker or switching tools cannot renew the first choice.
     if (m_phase != Phase::Pending) {
         m_document = m_program = {};
+        m_snapshotLabel.clear();
         setDeadline(Phase::Pending, selectionSeconds);
     } else if (m_deadline.hasExpired()) {
         expire();
@@ -263,14 +317,14 @@ bool ShieldController::beginSelection() {
 }
 
 void ShieldController::pick(bool program) {
-    if (!available() || busy() || !beginSelection()) return;
+    if (!available() || busy() || (!program && fromLockedFile()) || !beginSelection()) return;
     m_choosingProgram = program;
     m_picker.open(false, false, program ? tr("Choose a native command-line tool") : tr("Choose a file for this run"));
     emit changed();
 }
 
 void ShieldController::selectRow(QObject *source, int index) {
-    if (!available() || busy()) return;
+    if (!available() || busy() || fromLockedFile()) return;
     auto *browser = qobject_cast<FileBrowser *>(source);
     const auto directory = browser ? browser->fileDirectory() : Storage::Location{};
     if (directory.root.isEmpty() || !browser->unchanged(index))
@@ -280,7 +334,7 @@ void ShieldController::selectRow(QObject *source, int index) {
 }
 
 void ShieldController::choose(const QString &path, bool program, const QString &stamp) {
-    if (!beginSelection()) return;
+    if ((!program && fromLockedFile()) || !beginSelection()) return;
     auto *task = new QFutureWatcher<Inspection>(this);
     m_read = task;
     connect(task, &QFutureWatcherBase::finished, this, [this, task, path, program] {
@@ -308,10 +362,7 @@ void ShieldController::choose(const QString &path, bool program, const QString &
         if (file < 0) return Inspection{};
         close(file);
         // Even the default executable needs an identity before approval.
-        if (!program) {
-            const int counter = inspect(QString::fromLatin1(wordCounter), true, checked.counterStamp);
-            if (counter >= 0) close(counter);
-        }
+        if (!program) checked.counterStamp = inspectCounter();
         return checked;
     }));
     emit changed();
@@ -319,7 +370,7 @@ void ShieldController::choose(const QString &path, bool program, const QString &
 
 void ShieldController::wordCount() {
     if (m_lockdown || busy()) return;
-    if (m_phase != Phase::Pending || m_document.stamp.isEmpty()) return stop();
+    if (m_phase != Phase::Pending || !hasInput()) return stop();
     if (m_deadline.hasExpired()) return expire();
     clearOutput();
     m_program = {{}, m_counterStamp};
@@ -343,7 +394,7 @@ void ShieldController::grant(int seconds) {
     setDeadline(Phase::Running, seconds);
     // Keep the descriptors out of the future. They must be released even
     // when lock runs before the queued completion reaches the GUI.
-    m_grant = std::make_unique<Grant>();
+    if (!m_grant) m_grant = std::make_unique<Grant>();
     auto *task = new QFutureWatcher<bool>(this);
     m_read = task;
     connect(task, &QFutureWatcherBase::finished, this, [this, task] {
@@ -442,6 +493,7 @@ void ShieldController::finish(const QString &status, bool error) {
     } else {
         m_phase = Phase::Idle;
         m_document = m_program = {};
+        m_snapshotLabel.clear();
         m_counterStamp.clear();
         clearOutput();
     }

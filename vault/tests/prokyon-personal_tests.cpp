@@ -1,6 +1,7 @@
 #include "answerpreview.h"
 #include "recoveryguide.h"
 #include <algorithm>
+#include <memory>
 #include <QClipboard>
 #include <QDir>
 #include <QDesktopServices>
@@ -28,7 +29,9 @@
 #include "brand.h"
 #include "calibration.h"
 #include "desktop.h"
+#include "passphrasegenerator.h"
 #include <QScopeGuard>
+#include "sharing.h"
 #include "theme.h"
 #include "translator.h"
 #include "vaultguard.h"
@@ -268,6 +271,59 @@ private slots:
         QVERIFY(backend.failed() && !backend.busy());
         QVERIFY(!backend.exists());
         QVERIFY(!QFileInfo::exists(backend.location()));
+    }
+
+    void generatedPassphrases() {
+        const PassphraseGenerator generator;
+        const QRegularExpression grouped("^[a-km-np-z2-9]{4}(-[a-km-np-z2-9]{4}){6}$");
+        QString previous;
+        for (int i = 0; i < 32; ++i) {
+            const auto value = generator.generate();
+            QVERIFY(grouped.match(value).hasMatch());
+            QVERIFY(value != previous);
+            QVERIFY(Storage::validPassphrase(value.toUtf8(), true));
+            previous = value;
+        }
+        QVERIFY(generator.common("  Correct Horse Battery Staple  "));
+        QVERIFY(generator.common("1234567890123456"));
+        QVERIFY(generator.common("passwordPASSWORD"));
+        QVERIFY(!generator.common("unrelated synthetic fixture"));
+        QVERIFY(!generator.common(""));
+    }
+
+    void generatedVaultReopensInFreshSession() {
+        QTemporaryDir home, runtime;
+        QVERIFY(home.isValid() && runtime.isValid());
+        auto tools = Storage::Tools::local();
+        tools.runtime = runtime.path();
+        home.setAutoRemove(false);
+        runtime.setAutoRemove(false);
+        const auto cleanup = qScopeGuard([&] {
+            if (Storage::lock(tools)) {
+                home.setAutoRemove(true);
+                runtime.setAutoRemove(true);
+            }
+        });
+        // Simulate a separately saved entry surviving the creator session.
+        QString recorded;
+        {
+            Backend create(tools, home.path());
+            recorded = PassphraseGenerator().generate();
+            QVERIFY(!recorded.isEmpty());
+            create.submit(true, recorded, recorded);
+            QTRY_VERIFY_WITH_TIMEOUT(!create.busy() && create.exists(), 15000);
+            QVERIFY(!create.mounted());
+            QVERIFY(!QJsonDocument::fromVariant(create.activity()->lines()).toJson().contains(recorded.toUtf8()));
+            QFile config(create.location() + "/gocryptfs.conf");
+            QVERIFY(config.open(QIODevice::ReadOnly));
+            QVERIFY(!config.readAll().contains(recorded.toUtf8()));
+        }
+        Backend reopen(tools, home.path());
+        QVERIFY(reopen.exists() && !reopen.mounted());
+        reopen.submit(false, recorded, {});
+        QTRY_VERIFY_WITH_TIMEOUT(reopen.canBrowse(), 15000);
+        reopen.lock();
+        QTRY_VERIFY_WITH_TIMEOUT(!reopen.busy() && reopen.known() && !reopen.mounted(), 15000);
     }
 
     void themeFallsBack() {
@@ -844,7 +900,11 @@ private slots:
 
         AnswerPreview answerPreview;
         RecoveryGuide recoveryGuideExport;
+        PassphraseGenerator passphraseGenerator;
+        Sharing sharing(&backend);
         QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("passphraseGenerator", &passphraseGenerator);
+        engine.rootContext()->setContextProperty("sharingController", &sharing);
         engine.rootContext()->setContextProperty("answerPreview", &answerPreview);
         engine.rootContext()->setContextProperty("recoveryExport", &recoveryGuideExport);
         connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -1075,6 +1135,25 @@ private slots:
             QFile file(path);
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
         };
+        if (sharing.available()) {
+            auto *panel = window->findChild<QObject *>("sharingPanel");
+            auto *create = window->findChild<QQuickItem *>("sharing-generate");
+            auto *receive = window->findChild<QQuickItem *>("sharing-receive");
+            auto *generate = window->findChild<QQuickItem *>("sharingPassphraseGenerate");
+            auto *field = window->findChild<QQuickItem *>("sharingPasswordField");
+            auto *repeat = window->findChild<QQuickItem *>("sharingRepeatField");
+            QVERIFY(panel && create && receive && generate && field && repeat);
+            QVERIFY(QMetaObject::invokeMethod(panel, "open"));
+            QTRY_VERIFY(panel->property("opened").toBool());
+            click(create);
+            QTRY_VERIFY(generate->isVisible());
+            click(generate);
+            QVERIFY(field->property("length").toInt() && !repeat->property("length").toInt());
+            click(receive);
+            QTRY_VERIFY(!generate->isVisible() && !field->property("length").toInt());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+        }
         if (backend.singleFile()->available()) {
             auto *one = backend.singleFile();
             QTemporaryDir singles;
@@ -1084,17 +1163,28 @@ private slots:
             auto *keep = window->findChild<QQuickItem *>("keepOriginal");
             auto *secret = window->findChild<QQuickItem *>("filePassword");
             auto *repeat = window->findChild<QQuickItem *>("fileRepeat");
-            QVERIFY(sheet && remove && keep && secret && repeat);
+            auto *generate = window->findChild<QQuickItem *>("filePassphraseGenerate");
+            auto *saved = window->findChild<QQuickItem *>("filePassphraseSaved");
+            QVERIFY(sheet && remove && keep && secret && repeat && generate && saved);
             for (bool removePlain : {false, true}) {
                 const auto file = singles.filePath(removePlain ? "Travel notes.txt" : "Family recipe.txt");
                 const auto encrypted = file + ".age";
                 QVERIFY(write(file, "test document bytes"));
                 QVERIFY(one->review(file, true, false));
                 QTRY_VERIFY(sheet->property("opened").toBool() && secret->hasActiveFocus());
-                type();
+                QString recorded;
+                if (removePlain) {
+                    click(generate);
+                    recorded = secret->property("text").toString();
+                    QVERIFY(!recorded.isEmpty());
+                    click(saved);
+                    secret->forceActiveFocus();
+                } else type();
                 QTest::keyClick(window, Qt::Key_Return);
                 QTRY_VERIFY(repeat->hasActiveFocus());
-                type();
+                if (removePlain) {
+                    QVERIFY(repeat->setProperty("text", recorded));
+                } else type();
                 if (!removePlain) QVERIFY(capture("single-lock"));
                 QTest::keyClick(window, Qt::Key_Return);
                 QTRY_COMPARE_WITH_TIMEOUT(one->phase(), QString("confirm"), 30000);
@@ -1121,7 +1211,8 @@ private slots:
                     if (rows[i].toMap()["name"].toString() == "Travel notes.txt.age") one->applyLevel(i, 0);
                 QTRY_VERIFY(sheet->property("opened").toBool() && secret->hasActiveFocus());
                 QVERIFY(!repeat->isVisible() && !one->sealing());
-                type();
+                QVERIFY(!generate->isVisible() && !saved->isVisible());
+                QVERIFY(secret->setProperty("text", recorded));
                 QTest::keyClick(window, Qt::Key_Return);
                 QTRY_VERIFY_WITH_TIMEOUT(!one->busy() && !sheet->property("visible").toBool(), 30000);
                 QVERIFY2(!one->failed(), qPrintable(one->note()));
@@ -1140,8 +1231,41 @@ private slots:
         QVERIFY(capture("files-create"));
         click(fileAction);
         QTRY_VERIFY(dialog->property("opened").toBool() && dialog->property("creating").toBool());
+        auto *generateVault = window->findChild<QQuickItem *>("vaultPassphraseGenerate");
+        auto *vaultChoice = window->findChild<QQuickItem *>("vaultPassphrase");
+        auto *savedVault = window->findChild<QQuickItem *>("vaultPassphraseSaved");
+        auto *submitVault = window->findChild<QQuickItem *>("submitVault");
+        auto *first = window->findChild<QQuickItem *>("first");
+        auto *second = window->findChild<QQuickItem *>("second");
+        QVERIFY(generateVault && vaultChoice && savedVault && submitVault && first && second);
+        {
+            std::unique_ptr<QSignalSpy> clipboardChanges;
+            if (QGuiApplication::platformName() == "offscreen")
+                clipboardChanges = std::make_unique<QSignalSpy>(QGuiApplication::clipboard(), &QClipboard::changed);
+            QVERIFY(first->setProperty("text", "correct horse battery staple"));
+            QVERIFY(second->setProperty("text", "old confirmation"));
+            QVERIFY(vaultChoice->property("common").toBool());
+            QVERIFY(first->setProperty("revealed", true));
+            click(generateVault);
+            const auto generated = first->property("text").toString();
+            QVERIFY(generated.size() == 34 && !first->property("revealed").toBool());
+            QVERIFY(!second->property("length").toInt() && !submitVault->isEnabled());
+            QVERIFY(savedVault->isVisible() && !savedVault->property("checked").toBool());
+            QVERIFY(second->setProperty("text", generated));
+            second->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Return);
+            QVERIFY(!submitVault->isEnabled() && dialog->property("opened").toBool());
+            click(savedVault);
+            QTRY_VERIFY(submitVault->isEnabled());
+            QVERIFY(second->setProperty("text", "mismatch"));
+            QVERIFY(!submitVault->isEnabled());
+            QVERIFY(first->setProperty("text", "edited after saving"));
+            QVERIFY(!savedVault->property("checked").toBool());
+            if (clipboardChanges) QCOMPARE(clipboardChanges->count(), 0);
+        }
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!first->property("length").toInt() && !second->property("length").toInt());
         QVERIFY(!backend.exists() && backend.files()->hasFolder());
         QCOMPARE(folderAction->property("text").toString(), QString("Use as vault folder"));
         click(folderAction);
@@ -1157,8 +1281,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
         QVERIFY(!theme.sidebarCollapsed() && !settings->isVisible());
-        auto *first = window->findChild<QQuickItem *>("first");
-        auto *second = window->findChild<QQuickItem *>("second");
         auto *eye = window->findChild<QQuickItem *>("firstEye");
         auto *repeatEye = window->findChild<QQuickItem *>("secondEye");
         auto *preview = window->findChild<QQuickItem *>("firstPreview");
@@ -1283,6 +1405,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(masked(first) && !first->property("length").toInt() && !repeatEye->isVisible());
+        QVERIFY(!generateVault->isVisible() && !savedVault->isVisible());
         type();
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -1424,10 +1547,17 @@ private slots:
             QCOMPARE(backend.singleFile()->level(), 4);
             QCOMPARE(first->property("caption").toString(), QString("File passphrase"));
             QVERIFY(capture("pq-file-key"));
-            type();
+            auto *generate = window->findChild<QQuickItem *>("filePassphraseGenerate");
+            auto *saved = window->findChild<QQuickItem *>("filePassphraseSaved");
+            QVERIFY(generate && saved);
+            click(generate);
+            const auto owner = first->property("text").toString();
+            QVERIFY(!owner.isEmpty());
+            click(saved);
+            first->forceActiveFocus();
             QTest::keyClick(window, Qt::Key_Return);
             QTRY_VERIFY(repeat->hasActiveFocus());
-            type();
+            QVERIFY(repeat->setProperty("text", owner));
             QVERIFY(repeat->setProperty("revealed", true));
             QTest::keyClick(window, Qt::Key_Return);
             QTRY_VERIFY(backend.singleFile()->recoveryPrompt() && first->hasActiveFocus());
@@ -1437,8 +1567,13 @@ private slots:
                 QVERIFY(!field->property("revealed").toBool());
             }
             QVERIFY(capture("pq-recovery-key"));
+            QVERIFY(generate->isVisible() && !saved->property("checked").toBool());
+            click(generate);
+            QVERIFY(first->property("length").toInt() && first->property("text").toString() != owner);
+            QVERIFY(!repeat->property("length").toInt() && !saved->property("checked").toBool());
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!sheet->property("visible").toBool() && !backend.busy());
+            QVERIFY(!first->property("length").toInt());
             QVERIFY(!QFileInfo::exists(document + ".pqk") && QDir(keys.path()).isEmpty());
             QCOMPARE(bytes(document), QByteArray("example"));
 

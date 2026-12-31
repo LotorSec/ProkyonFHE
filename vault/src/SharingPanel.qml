@@ -44,6 +44,7 @@ Popup {
         if (panel.available) panel.session.selectFile(browser, index, receive)
     }
     function submit() {
+        if (generate && !identityChoice.ready) return
         if (session.submit(send && verified.checked ? session.fingerprint : "", secret.value, repeat.value))
             forget()
     }
@@ -148,6 +149,7 @@ Popup {
         id: field
         required property string label
         property alias value: password.text
+        property alias editor: password
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         spacing: 4
@@ -330,6 +332,15 @@ Popup {
                     wrapMode: Text.WrapAnywhere
                     color: panel.shell.ink
                 }
+                PassphraseChoice {
+                    id: identityChoice
+                    objectName: "sharingPassphrase"
+                    shell: panel.shell
+                    field: secret.editor
+                    confirmation: repeat.editor
+                    creating: panel.generate && !panel.done
+                    enabled: panel.editable
+                }
                 Secret {
                     id: secret
                     objectName: "sharingPassword"
@@ -356,7 +367,7 @@ Popup {
             objectName: "sharingSubmit"
             primary: true
             enabled: panel.done || (panel.available && panel.session.ready && (panel.send ? verified.checked
-                     : secret.value.length > 0 && (!panel.generate || repeat.value.length > 0)))
+                     : secret.value.length > 0 && (!panel.generate || identityChoice.ready)))
             text: panel.done ? qsTr("Done") : panel.send ? qsTr("Create encrypted copy")
                 : panel.receive ? qsTr("Save readable copy") : qsTr("Create key pair")
             onClicked: panel.done ? panel.close() : panel.submit()

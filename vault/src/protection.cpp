@@ -2,6 +2,7 @@
 #include "backend.h"
 #include "backupdevice.h"
 #include "backupspace.h"
+#include "snapshot.h"
 #include "vaultguard.h"
 
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QtConcurrentRun>
 #include <algorithm>
 #include <limits>
+#include <sys/stat.h>
 
 using Storage::Location;
 using Result = RecoveryStore::Result;
@@ -23,6 +25,13 @@ Protection::Protection(Backend *backend, const QString &home)
     connect(&m_hour, &QTimer::timeout, this, &Protection::schedule);
     connect(&m_defer, &QTimer::timeout, this, &Protection::runScheduled);
     connect(&m_job, &QFutureWatcher<Outcome>::finished, this, &Protection::finish);
+    // Backend::finished calls sync() before recording whether its Open job
+    // succeeded. Only the subsequent owned, browsable view proves an unlock.
+    connect(m_app, &Backend::changed, this, [this] {
+        if (!m_check.version.isEmpty() && !m_check.unlocked && !checkingRestore()
+            && m_app->canBrowse() && selectedRestore())
+            confirmRestore(Proof::Unlock);
+    });
     connect(&m_picker, &Picker::chosen, this, &Protection::picked);
     connect(&m_picker, &Picker::cancelled, this, &Protection::cancelPicker);
     connect(&m_picker, &Picker::failed, this, [this] {
@@ -44,10 +53,81 @@ void Protection::message(const QString &text, bool error) {
     emit changed();
 }
 
+void Protection::resetCheck() {
+    ++m_checkGeneration;
+    if (!m_check.version.isEmpty() && !m_restored.isEmpty() && m_keepNotice) {
+        m_keepNotice = false;
+        m_note.clear();
+    }
+    m_check = {};
+    m_restored.clear();
+}
+
+bool Protection::selectedRestore() const {
+    const auto &selected = m_app->m_selected;
+    const auto &root = m_check.root;
+    return root.inode && selected.root == root.root && selected.inode == root.inode
+        && selected.device == root.device && selected.mountId == root.mountId
+        && m_app->m_connected && m_app->m_selectedKey == m_check.key
+        && m_check.cipher.current() && VaultCatalog::keyFor(root) == m_check.key;
+}
+
+void Protection::confirmRestore(Proof proof) {
+    // An unlocked copy is writable. Neither another version with the same
+    // vault identity nor a document added after restore can earn this result.
+    // Read ciphertext on a worker so the user can still lock immediately.
+    const auto generation = ++m_checkGeneration;
+    m_check.pending = proof;
+    auto *scan = new QFutureWatcher<bool>(this);
+    connect(scan, &QFutureWatcherBase::finished, this, [this, scan, generation, proof] {
+        scan->deleteLater();
+        if (generation != m_checkGeneration) return;
+        if (!scan->result() || !selectedRestore()) {
+            resetCheck();
+            return message(tr("The restored copy changed or could not be verified. Run Test recovery again."), true);
+        }
+        m_check.pending = Proof::None;
+        m_check.unlocked = true;
+        m_check.document = proof == Proof::Document;
+        emit changed();
+    });
+    scan->setFuture(QtConcurrent::run([cipher=m_check.cipher, tree=m_check.tree] {
+        return cipher.current() && vaultFingerprint(cipher.root, cipher.mountId) == tree && cipher.current();
+    }));
+    emit changed();
+}
+
+void Protection::documentCheckStarted() {
+    if (!m_check.document && m_check.pending != Proof::Document) return;
+    ++m_checkGeneration;
+    m_check.pending = Proof::None;
+    m_check.document = false;
+    emit changed();
+}
+
+void Protection::documentVerified(const Location &folder) {
+    // The SingleFile job can still be busy here. Bind its pinned source
+    // directory to the actual live view, including nested vault folders.
+    if ((!m_check.unlocked && m_check.pending != Proof::Unlock) || !selectedRestore()
+        || !m_app->m_ours || m_app->lockdown() || m_app->m_lockAfter || !folder.inode || !folder.current()) return;
+    const auto live = Storage::view(m_app->m_tools);
+    if (!live.open() || live.path != m_app->m_view.path
+        || (folder.root != live.path && !folder.root.startsWith(live.path + '/'))
+        || folder.mountId != Storage::identity(live.path)
+        || folder.mountId == Storage::identity(m_app->m_tools.runtime)) return;
+    confirmRestore(Proof::Document);
+}
+
 void Protection::sync() {
     if (m_app->mounted() && m_guarded) { m_guarded = false; emit changed(); }
     const auto key = m_app->m_selectedKey, path = m_app->m_selected.root;
-    if (m_root == path && m_key == key) return;
+    const bool switched = m_root != path || m_key != key;
+    if (!m_check.version.isEmpty() && (!m_check.root.current() || !m_check.cipher.current()
+        || ((switched || path == m_check.root.root) && !selectedRestore()))) {
+        resetCheck();
+        if (!switched) message(tr("The restored vault changed. Run Test recovery again."), true);
+    }
+    if (!switched) return;
     m_root = path;
     m_key = key;
     ++m_generation;
@@ -55,7 +135,6 @@ void Protection::sync() {
     m_listing = false;
     m_guarded = false;
     m_restored.clear();
-    m_checked.clear(); m_checkedAt.clear();
     m_externalCheck.clear();
     m_waitingDrive = false;
     m_keepNotice = false;
@@ -303,14 +382,17 @@ void Protection::choose(Pick kind) {
     case Idle: break;
     }
 }
-void Protection::cancelPicker() {
-    if (m_pick == Idle) return;
-    m_pick = Idle;
-    const bool cancelledDrill = m_drill;
-    m_drill = false;
+void Protection::clearRequest() {
+    m_drill = {};
     m_kit.clear();
     m_expected.clear();
     m_package.clear();
+}
+void Protection::cancelPicker() {
+    if (m_pick == Idle) return;
+    m_pick = Idle;
+    const bool cancelledDrill = !m_drill.id.isEmpty();
+    clearRequest();
     m_picker.cancel();
     if (cancelledDrill) message(tr("Recovery check cancelled. No archive was verified."));
     emit changed();
@@ -318,12 +400,12 @@ void Protection::cancelPicker() {
 }
 bool Protection::recover(const QString &id) {
     if (!ready(false)) return false;
-    m_drill = false;
+    resetCheck();
+    clearRequest();
     for (const auto &entry : m_history) {
         if (entry.id != id || Storage::identity(entry.path) != entry.mount) continue;
         m_expected = entry.id;
         m_package = entry.path;
-        m_kit.clear();
         choose(entry.recipient.isEmpty() ? Destination : Secret);
         return true;
     }
@@ -332,14 +414,13 @@ bool Protection::recover(const QString &id) {
 }
 bool Protection::checkRecovery(const QString &id) {
     if (!ready(false)) return false;
+    resetCheck();
+    clearRequest();
     for (const auto &entry : m_history) {
         if (entry.id != id || Storage::identity(entry.path) != entry.mount) continue;
-        m_drill = true;
-        m_drillSigner = entry.verifiedBy;
+        m_drill = entry;
         m_expected = id;
         m_package = entry.path;
-        m_kit.clear();
-        m_checked.clear(); m_checkedAt.clear();
         choose(Secret);
         return true;
     }
@@ -348,9 +429,8 @@ bool Protection::checkRecovery(const QString &id) {
 }
 void Protection::importVersion() {
     if (!ready(false)) return;
-    m_drill = false;
-    m_expected.clear();
-    m_kit.clear();
+    resetCheck();
+    clearRequest();
     choose(Package);
 }
 void Protection::picked(const QString &path) {
@@ -358,6 +438,7 @@ void Protection::picked(const QString &path) {
     if (choice == Idle) return;
     m_pick = Idle;
     if (!ready(choice == Kit || choice == Verify)) {
+        clearRequest();
         message(tr("The vault changed. Select it again."),true);
         return;
     }
@@ -373,6 +454,7 @@ void Protection::picked(const QString &path) {
     }
     const auto folder = Backend::folderAt(path, m_app->m_tools.runtime);
     if (!folder.inode) {
+        clearRequest();
         message(tr("Choose a private folder outside the vault and its backups."),true);
         return;
     }
@@ -385,10 +467,18 @@ void Protection::picked(const QString &path) {
             }
         }
     }
-    begin(choice == Kit ? Task::Setup : m_drill ? Task::Drill : Task::Restore,folder);
+    begin(choice == Kit ? Task::Setup : m_drill.id.isEmpty() ? Task::Restore : Task::Drill,folder);
 }
 bool Protection::openRestored() {
     if (!ready(false) || m_restored.isEmpty()) return false;
+    if (!m_check.version.isEmpty()) {
+        const auto root = m_check.root;
+        const auto key = m_check.key;
+        if (m_check.cipher.current() && m_app->selectFolder(root,key) && selectedRestore()) return true;
+        resetCheck();
+        message(tr("Could not confirm the restored vault. Run Test recovery again."), true);
+        return false;
+    }
     const auto location = m_restored;
     return m_app->selectFolder(location);
 }
@@ -418,7 +508,7 @@ void Protection::begin(Task task, Location folder) {
     m_jobSource = loc;
     m_working = true;
     if (task != Task::Automatic) m_keepNotice = false;
-    if (task == Task::Restore || task == Task::Drill) m_restored.clear();
+    if (task == Task::Restore || task == Task::Drill) resetCheck();
     if (m_keepNotice) emit changed();
     else if (task == Task::Guard) message(tr("Checking Linux file permissions…"));
     else if (task == Task::Restore || task == Task::Drill) message(tr("Verifying and restoring a separate vault…"));
@@ -426,7 +516,7 @@ void Protection::begin(Task task, Location folder) {
     const auto tree = task == Task::FileBackup || task == Task::Resume ? m_policy.pendingTree : QByteArray{};
     m_job.setFuture(QtConcurrent::run([task, store=m_repo, folder, loc, key, versions, otherSources, tree,
                                      policy=m_policy, package=m_package, kit=m_kit, expected=m_expected,
-                                     tools=m_app->m_tools, signer=m_drillSigner]() mutable {
+                                     tools=m_app->m_tools, drill=m_drill]() mutable {
         Outcome outcome;
         auto fail = [&](Result result) { outcome.result = result; return outcome; };
         const auto closed = Storage::view(tools);
@@ -448,11 +538,20 @@ void Protection::begin(Task task, Location folder) {
         if (task == Task::Drill) {
             // Require portable credentials even on the original PC. Pin the
             // chosen record too, so a different import cannot earn its badge.
-            if (kit.isEmpty() || expected.isEmpty() || signer.size()!=32) return fail(Result::Key);
+            if (kit.isEmpty() || expected.isEmpty() || drill.verifiedBy.size()!=32) return fail(Result::Key);
+            if (expected != drill.id || drill.key.isEmpty() || drill.hash.size()!=32
+                || package != drill.path || Storage::identity(package) != drill.mount) return fail(Result::Changed);
             QTemporaryDir clean;
             if (!clean.isValid()) return fail(Result::Io);
             RecoveryStore profile(clean.path());
-            outcome.result = profile.recover(package,kit,folder,outcome.path,expected,&outcome.pieces,signer);
+            outcome.result = profile.recover(package,kit,folder,outcome.path,expected,&outcome.pieces,drill.verifiedBy);
+            if (outcome.result != Result::Saved) return outcome;
+            outcome.root = Backend::folderAt(outcome.path,tools.runtime);
+            struct stat info{};
+            if (!outcome.root.inode || outcome.root.mountId != folder.mountId
+                || ::lstat(QFile::encodeName(outcome.root.cipher()),&info) || !S_ISDIR(info.st_mode) || !info.st_ino)
+                return fail(Result::Changed);
+            outcome.cipher = {outcome.root.cipher(),folder.mountId,info.st_ino,info.st_dev};
             return outcome;
         }
         if (task != Task::Automatic || policy.enabled()) {
@@ -539,13 +638,19 @@ void Protection::finish() {
     }
     m_working = false;
     if (m_task == Task::Drill && outcome.result == Result::Saved) {
-        m_checked = m_expected;
-        m_checkedAt = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
+        if (m_jobSource.root != m_root || m_jobKey != m_key || !outcome.cipher.current()
+            || VaultCatalog::keyFor(outcome.root) != m_drill.key) {
+            outcome.result = Result::Changed;
+        } else {
+            m_check.version = m_drill.id;
+            m_check.at = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
+            m_check.root = outcome.root;
+            m_check.cipher = outcome.cipher;
+            m_check.key = m_drill.key;
+            m_check.tree = m_drill.hash;
+        }
     }
-    m_drill = false;
-    m_kit.clear();
-    m_expected.clear();
-    m_package.clear();
+    clearRequest();
     const auto previous = m_policy;
     m_policy = m_repo.policy(m_app->m_selected,m_key);
     if (m_policy.configured) m_previous.clear();
@@ -579,7 +684,7 @@ void Protection::finish() {
         if (m_task == Task::Restore || m_task == Task::Drill) {
             m_restored = outcome.path;
             text = tr("Restored a separate vault at %1. Unlock it with the original passphrase.").arg(m_restored);
-            if (m_task == Task::Drill) text = tr("Archive verified with the saved key in a clean local profile. Open the restored vault and check a document. Another PC has not been tested.");
+            if (m_task == Task::Drill) text = tr("Signed backup restored using your saved key in a clean profile on this PC. Choose Open restored vault to test the vault passphrase.");
         } else if (m_task == Task::Export) text = tr("Public verification key saved at %1. Keep it separately.").arg(outcome.path);
         else if (m_task == Task::Guard) text = tr("Linux read-only permissions verified.");
         else if (m_task == Task::Resume && outcome.localVerified) text = tr("Ninefold backup verified. The readable original remains outside.");

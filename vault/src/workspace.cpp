@@ -260,9 +260,9 @@ bool Workspace::validSetup(const QString &label, const QStringList &folders) {
 }
 
 void Workspace::createVault(const QString &label, const QStringList &folders,
-                            const QString &password, const QString &repeat) {
+                            const QString &password, const QString &repeat, bool xchacha) {
     if (!setup(label, folders)) return;
-    m_backend->submit(true, password, repeat);
+    m_backend->submit(true, password, repeat, xchacha);
     if (m_backend->m_action != Backend::Init) initialized(false);
 }
 

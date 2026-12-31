@@ -8,6 +8,7 @@ Popup {
     required property var shell
     readonly property var session: typeof shield !== "undefined" ? shield : null
     readonly property bool available: !!session && session.available
+    readonly property bool fromLockedFile: !!session && session.fromLockedFile
     readonly property bool counting: !!session && session.program === "/usr/bin/wc"
     readonly property bool ready: available && !session.busy
     function openFor(browser: var, index: int) {
@@ -152,7 +153,9 @@ Popup {
                     spacing: 12
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Heading { text: qsTr("File") }
+                        Heading {
+                            text: panel.fromLockedFile ? qsTr("Unlocked") + " · " + qsTr("Read-only") : qsTr("File")
+                        }
                         Note {
                             objectName: "shieldDocument"
                             text: panel.session?.document || qsTr("One local file, up to 64 MiB")
@@ -160,7 +163,8 @@ Popup {
                     }
                     Action {
                         objectName: "chooseShieldFile"
-                        enabled: panel.ready
+                        visible: !panel.fromLockedFile
+                        enabled: visible && panel.ready
                         text: qsTr("Choose file")
                         onClicked: panel.session.pick(false)
                     }

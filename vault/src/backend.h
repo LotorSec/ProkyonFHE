@@ -9,6 +9,7 @@
 #include <memory>
 #include "storage.h"
 #include "singlefile.h"
+#include "privateview.h"
 #include "unlocklimit.h"
 #include <QDeadlineTimer>
 #include <QTimer>
@@ -22,6 +23,8 @@
 
 class Backend : public QObject {
     Q_OBJECT
+    Q_PROPERTY(PrivateView *privateView READ privateView CONSTANT)
+    Q_PROPERTY(QString vaultCipher READ vaultCipher NOTIFY changed)
     Q_PROPERTY(Protection *protection READ protection CONSTANT)
     Q_PROPERTY(bool importing READ importing NOTIFY changed)
     Q_PROPERTY(bool copied READ copied NOTIFY changed)
@@ -84,6 +87,8 @@ public:
     Workspace *desk() { return &m_desk; }
     FileBrowser *files() { return &m_files; }
     Protection *protection() { return &m_protection; }
+    PrivateView *privateView() { return &m_privateView; }
+    QString vaultCipher() const;
     SingleFile *singleFile() { return &m_single; }
     QVariantList drives() const { return m_volumes.drives(); }
     bool canPairDrive() const;
@@ -123,7 +128,7 @@ public:
     bool copyFolderFromTerminal(const QString &path);
     bool canBackup() const;
     bool canRestore() const;
-    bool busy() const { return m_action != None || m_single.busy() || m_protection.busy(); }
+    bool busy() const { return m_action != None || m_single.busy() || m_protection.busy() || m_privateView.active(); }
     bool lockdown() const { return m_lockdown; }
     bool acceptsActions() const { return !lockdown() && !busy(); }
     Q_INVOKABLE void emergencyLock();
@@ -157,7 +162,7 @@ public:
     bool sampleVerified() const { return m_report == Verified && !busy(); }
     bool copyFromTerminal(const QString &path, bool vaultOnly = false);
     Q_INVOKABLE void select(const QString &id);
-    Q_INVOKABLE void submit(bool create, const QString &password, const QString &repeat);
+    Q_INVOKABLE void submit(bool create, const QString &password, const QString &repeat, bool xchacha = false);
     Q_INVOKABLE void lock();
     Q_INVOKABLE bool browse();
     void runSample();
@@ -185,6 +190,8 @@ private:
     friend class VaultEditorTests;
     friend class Protection;
     friend class SingleFile;
+    friend class PrivateView;
+    friend class PrivateViewTests;
     friend class Workspace;
     friend class RecoveryTests;
     enum Action { None, Init, Open, Close, Backup, Restore, Sample, Pick, Import, DeskJob, PairDrive, ForgetDrive };
@@ -241,6 +248,7 @@ private:
     FileBrowser m_files;
     Workspace m_desk;
     SingleFile m_single;
+    PrivateView m_privateView;
     Protection m_protection;
     TerminalAccess m_access;
     QString m_browsableView;
@@ -274,7 +282,7 @@ private:
     void retryLock();
     Action m_action = None;
     void refreshLimit();
-    void submitPassphrase(bool create, const QString &password, const QString &repeat, bool terminal);
+    void submitPassphrase(bool create, const QString &password, const QString &repeat, bool terminal, bool xchacha = false);
     VaultCatalog::TerminalGuard m_terminalGuard;
     UnlockLimit::Status m_limit;
     QTimer m_retryTimer;

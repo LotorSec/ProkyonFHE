@@ -2,6 +2,8 @@
 
 ## Prokyon Vault · 0.4.0 development preview
 
+- **[Windows x64 preview](vault/windows/README.md)** adds a native outer-vault app and a per-user installer. The unsigned preview was cross-compiled on Linux. Native Windows testing is pending.
+- **[Linux private view](vault/docs/PRIVATE-VIEW.md)** opens text notes without mounting the vault. Linux also adds a [cipher choice for new vaults](vault/docs/CIPHERS.md), generated passphrases, an experimental [spare security key](vault/docs/VERIFIED-USB.md) and a [document recovery check](vault/docs/RECOVERY-READINESS.md).
 - **[Latest Linux changes](vault/docs/CHANGES.md)** include post-quantum file locks by default, optional USB touch for manual locks, one-time Shield approvals, emergency lockdown and encrypted sums of local JSON files. Keep the recovery key offline so you can still restore without the USB device.
 - **Workspace** puts local files and an open vault side by side. Keep multiple vaults in the sidebar, choose starter folders, copy new files with Auto-protect and edit private notes.
 - **Linux 0.4.0-preview.1** adds the Security center, file manager shortcuts, temporary access through Shield, encrypted recipient sharing, a Resilient protection preset and a [standalone recovery command](vault/docs/RECOVERY-CLI.md).

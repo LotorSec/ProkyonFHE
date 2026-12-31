@@ -16,15 +16,20 @@ using namespace Storage;
 
 class StorageTests : public QObject {
     Q_OBJECT
-    QTemporaryDir root, runtime;
+    QTemporaryDir runtime;
     Tools tools{qEnvironmentVariable("ENGINE"), qEnvironmentVariable("WORKER"), runtime.path()};
-    Location loc{root.path(), identity(root.path())};
+
+    static void profiles() {
+        QTest::addColumn<Cipher>("profile");
+        QTest::newRow("AES-256-GCM") << Cipher::Aes256Gcm;
+        QTest::newRow("XChaCha20-Poly1305") << Cipher::XChaCha20Poly1305;
+    }
 
 private slots:
     void initTestCase() {
         const rlimit noCore{0, 0};
         QVERIFY(::setrlimit(RLIMIT_CORE, &noCore) == 0);
-        QVERIFY(root.isValid() && runtime.isValid() && loc.current());
+        QVERIFY(runtime.isValid());
         QVERIFY(available(tools));
         QVERIFY(view(tools).known && !view(tools).open());
     }
@@ -48,15 +53,19 @@ private slots:
         QVERIFY(!view(bad).known);
         QVERIFY(!Storage::lock(bad));
     }
+    void newVaultProfile_data() { profiles(); }
     void newVaultProfile() {
-        // Pin the expected profile of newly created vaults in this build.
+        QFETCH(Cipher, profile);
+        const bool aes = profile == Cipher::Aes256Gcm;
+        QCOMPARE(cipherName(profile), QString::fromLatin1(QTest::currentDataTag()));
         // Never print generated keys or salts, even on a failed assertion.
         const QByteArray password("synthetic repeated input");
         QByteArray previousKey, previousSalt, previousIv;
         for (int i = 0; i < 2; ++i) {
             QTemporaryDir destination;
             const Location temp{destination.path(), identity(destination.path())};
-            QVERIFY(initialize(tools, temp, password));
+            QVERIFY(aes ? initialize(tools, temp, password) : initialize(tools, temp, password, profile));
+            QCOMPARE(cipherProfile(temp.cipher()), profile);
             QFile config(temp.cipher() + "/gocryptfs.conf");
             QFile iv(temp.cipher() + "/gocryptfs.diriv");
             QVERIFY(config.open(QIODevice::ReadOnly) && iv.open(QIODevice::ReadOnly));
@@ -64,9 +73,11 @@ private slots:
             QVERIFY(!raw.contains(password));
             const auto settings = QJsonDocument::fromJson(raw).object();
             const auto flags = settings["FeatureFlags"].toArray();
-            for (const auto *flag : {"HKDF", "GCMIV128", "DirIV", "EMENames"})
+            QCOMPARE(flags.size(), 6);
+            for (const auto *flag : {"HKDF", "DirIV", "EMENames", "Raw64", "LongNames"})
                 QVERIFY(flags.contains(flag));
-            QVERIFY(!flags.contains("PlaintextNames"));
+            QCOMPARE(flags.contains("GCMIV128"), aes);
+            QCOMPARE(flags.contains("XChaCha20Poly1305"), !aes);
             const auto kdf = settings["ScryptObject"].toObject();
             QCOMPARE(kdf["N"].toInt(), 131072);
             QCOMPARE(kdf["R"].toInt(), 8);
@@ -81,6 +92,50 @@ private slots:
             previousKey = key;
             previousSalt = salt;
             previousIv = dirIv;
+        }
+    }
+    void invalidProfiles() {
+        QTemporaryDir destination;
+        const Location temp{destination.path(), identity(destination.path())};
+        QVERIFY(!initialize(tools, temp, "synthetic test only", Cipher::Invalid));
+        QCOMPARE(inspect(temp), State::Missing);
+        QVERIFY(cipherName(Cipher::Invalid).isEmpty());
+        QVERIFY(QDir().mkdir(temp.cipher()));
+        QJsonObject kdf{{"N", 131072}, {"R", 8}, {"P", 1}, {"KeyLen", 32},
+                        {"Salt", QString::fromLatin1(QByteArray(32, 's').toBase64())}};
+        const QJsonArray common{"HKDF", "DirIV", "EMENames", "Raw64", "LongNames"};
+        auto check = [&](QJsonArray flags, Cipher expected = Cipher::Invalid) {
+            const QJsonObject fields{{"Version", 2}, {"ScryptObject", kdf},
+                                     {"EncryptedKey", QString::fromLatin1(QByteArray(64, 'k').toBase64())},
+                                     {"FeatureFlags", flags}};
+            const auto bytes = QJsonDocument(fields).toJson();
+            QFile config(temp.cipher() + "/gocryptfs.conf");
+            QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(config.write(bytes), bytes.size());
+            config.close();
+            QCOMPARE(cipherProfile(temp.cipher()), expected);
+            QCOMPARE(validConfig(temp.cipher()), expected != Cipher::Invalid);
+        };
+        check(common);
+        for (const auto profile : {Cipher::Aes256Gcm, Cipher::XChaCha20Poly1305}) {
+            const bool aes = profile == Cipher::Aes256Gcm;
+            auto flags = common;
+            flags.append(aes ? "GCMIV128" : "XChaCha20Poly1305");
+            check(flags, profile);
+            for (const auto *extra : {"GCMIV128", "XChaCha20Poly1305", "AESSIV", "PlaintextNames", "Unknown"}) {
+                auto invalid = flags;
+                invalid.append(extra);
+                check(invalid);
+            }
+            for (int i = 0; i < common.size(); ++i) {
+                auto missing = flags;
+                missing.removeAt(i);
+                const bool legacyName = common.at(i) == "LongNames" || common.at(i) == "Raw64";
+                check(missing, aes && legacyName ? profile : Cipher::Invalid);
+            }
+            kdf["N"] = 262144;
+            check(flags);
+            kdf["N"] = 131072;
         }
     }
     void legacyCompatibility() {
@@ -107,7 +162,9 @@ private slots:
         };
         const auto before = config();
         QCOMPARE(inspect(legacy), State::Ready);
+        QCOMPARE(cipherProfile(legacy.cipher()), Cipher::Aes256Gcm);
         QVERIFY(!before.isEmpty() && !validPassphrase(pass, true));
+        QVERIFY(!initialize(tools, legacy, "synthetic test upgrade", Cipher::XChaCha20Poly1305));
         original.setAutoRemove(false);
         runtime.setAutoRemove(false);
         const auto cleanup = qScopeGuard([&] {
@@ -118,7 +175,7 @@ private slots:
         });
         QVERIFY(unlock(tools, legacy, pass));
         QVERIFY(lock(tools));
-        QCOMPARE(config(), before);
+        QVERIFY(config() == before);
     }
 
     void retryPolicy() {
@@ -170,6 +227,9 @@ private slots:
     }
 
     void rejectsInvalidLocationAndSecrets() {
+        QTemporaryDir root;
+        const Location loc{root.path(), identity(root.path())};
+        QVERIFY(root.isValid() && loc.current());
         QCOMPARE(inspect(loc), State::Missing);
         const Location stale{root.path(), "0"};
         QVERIFY(!initialize(tools, stale, "a synthetic example"));
@@ -183,7 +243,9 @@ private slots:
         QVERIFY(!initialize(tools, loc, "no overwrite here"));
         QVERIFY(QFile::remove(loc.cipher()));
     }
+    void recoverFromTruncatedConfig_data() { profiles(); }
     void recoverFromTruncatedConfig() {
+        QFETCH(Cipher, profile);
         QTemporaryDir working, spare, restored;
         QVERIFY(working.isValid() && spare.isValid() && restored.isValid());
         const Location a{working.path(), identity(working.path())};
@@ -191,7 +253,7 @@ private slots:
         const auto backup = spare.filePath("complete backup");
         const QByteArray pw("temporary recovery test 421");
         const QByteArray data = QByteArray("synthetic recovery data").repeated(465);
-        QVERIFY(initialize(tools, a, pw));
+        QVERIFY(initialize(tools, a, pw, profile));
         runtime.setAutoRemove(false);
         working.setAutoRemove(false);
         restored.setAutoRemove(false);
@@ -236,6 +298,7 @@ private slots:
         QVERIFY(!initialize(tools, broken, pw));
         QCOMPARE(copyVault(backup, broken.cipher()), CopyResult::Exists);
         QCOMPARE(copyVault(backup, b.cipher(), identity(spare.path()), b.mountId), CopyResult::Ok);
+        QCOMPARE(cipherProfile(b.cipher()), profile);
         QVERIFY(unlock(tools, b, pw));
         QFile recovered(view(tools).path + "/fixture.bin");
         QVERIFY(recovered.open(QIODevice::ReadOnly));
@@ -243,11 +306,17 @@ private slots:
         recovered.close();
         QVERIFY(Storage::lock(tools));
     }
+    void roundTrip_data() { profiles(); }
     void roundTrip() {
+        QFETCH(Cipher, profile);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const Location loc{root.path(), identity(root.path())};
         const QByteArray pw("a local synthetic passphrase");
-        QVERIFY(initialize(tools, loc, pw));
+        QVERIFY(initialize(tools, loc, pw, profile));
         QCOMPARE(inspect(loc), State::Ready);
         QVERIFY(!initialize(tools, loc, pw));
+        QCOMPARE(cipherProfile(loc.cipher()), profile);
         QVERIFY(!unlock(tools, loc, "deliberately wrong"));
         QVERIFY(!view(tools).open());
         // A failing test must never recursively clean up a mounted directory.
@@ -289,6 +358,7 @@ private slots:
         QCOMPARE(file.readAll(), data);
         file.close();
         QVERIFY(Storage::lock(tools));
+        QCOMPARE(cipherProfile(loc.cipher()), profile);
     }
 };
 

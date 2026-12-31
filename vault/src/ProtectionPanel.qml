@@ -253,6 +253,56 @@ ColumnLayout {
         }
     }
     Card {
+        objectName: "recoveryReadiness"
+        visible: !!panel.protection.checkedVersion
+        Heading { text: qsTr("Recovery test on this PC") }
+        Note { text: qsTr("Version %1").arg(panel.protection.checkedVersion) }
+        Note {
+            objectName: "recoveryBackupResult"
+            color: panel.shell.success
+            text: qsTr("1. Signed backup restored at %1").arg(panel.protection.checkedAt)
+        }
+        Note {
+            objectName: "recoveryUnlockResult"
+            color: panel.protection.checkedUnlock ? panel.shell.success : panel.shell.ink
+            text: panel.protection.checkedUnlock ? qsTr("2. Restored vault unlocked")
+                : panel.protection.checkingRestore ? qsTr("2. Verifying the unlocked copy…")
+                : qsTr("2. Restored vault unlock unconfirmed")
+        }
+        Note {
+            objectName: "recoveryDocumentResult"
+            color: panel.protection.checkedDocument ? panel.shell.success : panel.shell.ink
+            text: panel.protection.checkedDocument ? qsTr("3. One document verified with its independent recovery key")
+                : panel.protection.checkingRestore && panel.protection.checkedUnlock
+                    ? qsTr("3. Checking the document against this backup…")
+                    : qsTr("3. Document recovery unconfirmed")
+        }
+        Note {
+            text: panel.protection.checkedDocument
+                ? qsTr("Only the document you checked is covered. No readable copy was exported. These results last for this session.")
+                : backend.mounted && !!panel.protection.restored
+                    ? qsTr("Lock the original vault first, then open the restored copy.")
+                : !backend.mounted
+                    ? qsTr("Unlock the restored copy with the original vault passphrase. Leave its contents unchanged.")
+                : !backend.singleFile.pqAvailable
+                    ? qsTr("This installation cannot check .pqk recovery. Document recovery remains unconfirmed.")
+                    : qsTr("In the workspace, select a .pqk and choose Check recovery. You need its separate .recovery.pqkey and matching passphrase. Without them this step stays unconfirmed. No readable copy is exported.")
+        }
+        Action {
+            objectName: "recoveryContinue"
+            visible: !panel.protection.checkedDocument && (!backend.mounted || backend.singleFile.pqAvailable)
+            enabled: panel.canRecover || (!panel.protection.restored && backend.canBrowse)
+            Layout.fillWidth: panel.compact
+            text: panel.protection.restored ? qsTr("Open restored vault")
+                : backend.mounted ? qsTr("Go to workspace") : qsTr("Show in Drive")
+            onClicked: {
+                if (panel.protection.restored && !panel.protection.openRestored()) return
+                if (backend.mounted) panel.shell.showAuxiliary("workspace")
+                else panel.shell.showDrive()
+            }
+        }
+    }
+    Card {
         id: assistant
         objectName: "recoveryAssistant"
         visible: panel.hasPolicy && !panel.moved && !panel.protection.backupPending
@@ -269,7 +319,7 @@ ColumnLayout {
         }
         Note {
             text: panel.protection.listing ? qsTr("Reading backup history…")
-                : assistant.tested ? qsTr("Latest listed version restored in a recovery check at %1. Open the restored copy with your vault passphrase to finish testing.").arg(panel.protection.checkedAt)
+                : assistant.tested ? qsTr("The recovery test above covers the latest listed version.")
                 : assistant.latest ? qsTr("Latest listed version saved %1. Test it with your separate recovery file.").arg(assistant.latest.when)
                 : qsTr("No backup listed for this vault. Lock it, save your recovery materials and take a snapshot.")
         }
@@ -280,7 +330,7 @@ ColumnLayout {
             spacing: 10
             Note {
                 text: panel.protection.ninefold
-                    ? qsTr("1. Keep the private Ninefold recovery file offline and separate from the backup. Keep the vault passphrase. For Resilient, also keep a .pqkey and its matching passphrase.")
+                    ? qsTr("1. Keep the private Ninefold recovery file offline and separate from the backup. Keep the vault passphrase. Each .pqk recovery check also needs its .recovery.pqkey and matching passphrase.")
                     : qsTr("1. Save a verification key separately for Standard backups. Keep your vault passphrase. Ninefold setup below creates a separate private recovery file.")
             }
             Action {
@@ -292,7 +342,7 @@ ColumnLayout {
             Note { text: qsTr("2. Take a snapshot. Keep a backup on a separate drive and disconnect it after verification.") }
             Action { text: qsTr("Take snapshot"); enabled: panel.canSave; onClicked: panel.protection.snapshot() }
             Note {
-                text: qsTr("3. Select the recovery file for this version and a private destination. This creates a new encrypted vault. Your original stays in place.")
+                text: qsTr("3. Choose the saved key for this version and a private destination. Unlock the new vault, then select a .pqk and use Check recovery with its independent recovery key. Your original stays in place.")
             }
             Action {
                 objectName: "testLatestVersion"
@@ -312,7 +362,7 @@ ColumnLayout {
             Fact {
                 keyName: "protectionEncryption"
                 caption: qsTr("File encryption")
-                value: "AES-256-GCM"
+                value: backend.vaultCipher || qsTr("Unknown")
             }
             Rectangle { implicitWidth: 1; Layout.fillHeight: true; color: panel.shell.outline }
             Fact {
@@ -617,7 +667,9 @@ ColumnLayout {
                     Heading { text: version.modelData.when; font.pixelSize: 15 }
                     Note {
                         visible: panel.protection.checkedVersion === version.modelData.id
-                        text: qsTr("Archive verified on this PC. Check a document next.")
+                        text: panel.protection.checkedDocument ? qsTr("Restored, unlocked and one document verified.")
+                            : panel.protection.checkedUnlock ? qsTr("Restored and unlocked. Document recovery unconfirmed.")
+                            : qsTr("Signed backup restored. Unlock unconfirmed.")
                     }
                     Note {
                         text: [version.modelData.external ? qsTr("External drive") : qsTr("This computer"),

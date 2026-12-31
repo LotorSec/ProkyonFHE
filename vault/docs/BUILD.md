@@ -6,7 +6,9 @@
 
 ## Which computers can run it?
 
-The default build targets **Intel and AMD x86-64 CPUs**. It runs the vault and encrypted calculations on the CPU. A dedicated GPU, CUDA, Intel HEXL and AVX-512 are unnecessary. A computer with Radeon, Intel or NVIDIA graphics can use this same build. Only the AMD Ryzen system in the [test record](EXPERIENCE.md#local-verification-record) has been verified here. This preview has no Radeon or Intel GPU compute backend. This Linux build targets x86-64. A [separate native Mac target](../macos/README.md) supports Apple silicon. There is no Windows build.
+The default build targets **Intel and AMD x86-64 CPUs**. It runs the vault and encrypted calculations on the CPU. A dedicated GPU, CUDA, Intel HEXL and AVX-512 are unnecessary. A computer with Radeon, Intel or NVIDIA graphics can use this same build. Only the AMD Ryzen system in the [test record](EXPERIENCE.md#local-verification-record) has been verified here. This preview has no Radeon or Intel GPU compute backend.
+
+Separate previews support [Apple silicon](../macos/README.md) and [Windows x64](../windows/README.md#build-from-the-repository) for the outer vault. The unsigned Windows app and installer were cross-compiled on Linux. Native Windows testing is pending.
 
 ## Prerequisites
 
@@ -15,7 +17,7 @@ Use your distribution’s development packages and a recent Linux desktop sessio
 - **Desktop** — Qt 6 development files for Core, Gui, Network, DBus, Concurrent, Qml, Quick, QuickControls2, Test and QuickTest. Include QML runtime modules for Quick Controls Material, Templates, Layouts and Shapes, the SVG image plugin and your desktop’s Qt platform plugin. Qt 6.12.1 was tested.
 - **Build tools** — Bash, Git or a source ZIP, curl, tar, gzip, GNU coreutils, CMake 3.21 or newer, Ninja, pkg-config, GCC with C++17 support, Python 3 and Go 1.27.5 or newer on `PATH`. Install the development files for OpenSSL 3 or newer, libsodium, libzip 1.6 or newer and Zstandard.
 - **Post-quantum files (default)** — Install `uv`, CPython 3.14 with Zstandard support and an `/usr/bin/openssl` that lists `SLH-DSA-SHA2-256s` under `list -signature-algorithms`. The reference system used OpenSSL 4.1.1. Only the [base build](#add-post-quantum-files) skips these requirements.
-- **Optional hardware touch** — The PQ requirements include Yubico’s `fido2` 2.3.0 package. The [USB option](PORTABLE.md#require-a-usb-security-key) needs a compatible key accessible to your Linux user. A normal archive or offline recovery credential needs no USB device.
+- **Optional USB protection** — The PQ requirements include Yubico’s `fido2` 2.3.0 package. A [touch-only lock](PORTABLE.md#require-a-usb-security-key) needs a compatible FIDO2 device accessible to your Linux user. [Verified USB protection](VERIFIED-USB.md) needs two compatible devices with built-in user verification for enrollment. Standard archives and offline recovery need no USB device.
 - **Vault** — gocryptfs (tested with 2.7), FUSE 3 with `/usr/bin/fusermount3` and user access to `/dev/fuse`. The app needs a private, absolute `XDG_RUNTIME_DIR`, a D-Bus session and a working file chooser portal. Use a local filesystem with Unix permissions. Linux must support `openat2`. Individual file locks outside the vault require a destination with unnamed temporary file support.
 - **[Shield](SHIELD.md)** — install libseccomp development files (2.5 or later) before configuring CMake and Bubblewrap at `/usr/bin/bwrap`. The kernel must allow unprivileged user namespaces. Missing support disables the tool launch. Check the Shield test output for skips.
 - **Tests** — `dbus-run-session`, a writable temporary directory and a second writable mount for the recovery fixture. If the checkout and `/tmp` share a mount, the fixture uses `/dev/shm`. Install `desktop-file-validate` and make Python 3.14 available to CMake to include both installer suites.
@@ -32,11 +34,11 @@ bash bin/test
 build/cpu/prokyon open
 ```
 
-The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules in [filelock](../filelock/go.mod). It also installs [hash-pinned dependencies](../pq/requirements.lock) into `pq/.venv` and builds the encrypted count and sum helper. Keep the checkout and virtual environment in place. The source build embeds their paths.
+The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules for [classic file locks](../filelock/go.mod) and [private view](../macos/engine/go.mod). Both the default and base builds compile `build/private-view` with `CGO_ENABLED=0` and the `without_openssl` tag. [Open in Prokyon](PRIVATE-VIEW.md) reads ordinary notes without a mount. The desktop still needs its normal FUSE prerequisites. It also installs [hash-pinned dependencies](../pq/requirements.lock) into `pq/.venv` and builds the encrypted count and sum helper. Keep the checkout and virtual environment in place. The source build embeds their paths.
 
 If you configure a source build before building `pq/fhe/build/count`, the optional local file total stays unavailable. Rerun CMake after adding the helper to capture its digest. The packaged preview requires that helper.
 
-The app uses a local gocryptfs executable. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
+The app uses a local gocryptfs executable. Creating an [XChaCha20-Poly1305 vault](CIPHERS.md) requires an engine with `-xchacha` support. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
 
 [Tests](../bin/test) use temporary settings, a private session bus, real FUSE mounts and offscreen rendering. Wait for CTest to pass and the final diagnostic to show `"ok":true`. Check `build/cpu/Testing/Temporary/LastTest.log` for skipped cases. If the desktop has rendering issues, try `QT_QUICK_BACKEND=software LIBGL_ALWAYS_SOFTWARE=1 build/cpu/prokyon open`.
 
@@ -109,6 +111,8 @@ The scripts under [pq/linux](../pq/linux/) test packaging and upgrades for a sep
 
 ## Licenses and attribution
 
-Original Prokyon and Ninefold code is [MIT-licensed](../LICENSE) by LotorSec. The license credits the Omarchy app templates. See the [ProkyonFHE, gocryptfs, SEAL, HEXL and cpu_features notices](../licenses/) and [age and Go dependency notices](../filelock/README.md#licenses). Dependencies retain their own terms. The Prokyon artwork belongs to its owner.
+Original Prokyon and Ninefold code is [MIT-licensed](../LICENSE) by LotorSec. The license credits the Omarchy app templates. See the [ProkyonFHE, gocryptfs, SEAL, HEXL and cpu_features notices](../licenses/), [age and Go dependency notices](../filelock/README.md#licenses) and [private view notices](../licenses/private-view.txt). Dependencies retain their own terms. The Prokyon artwork belongs to its owner.
+
+After building, run `bin/private-view-notices | cmp - licenses/private-view.txt` from `vault/` to compare the shipped notices with your Go version and cached modules. The [generator](../bin/private-view-notices) runs offline.
 
 The packed selector retains the [Ninefold Compute contributors’ notice](../licenses/selector-MIT.txt). The default Python runtime installs [zfec 1.6.0.0](https://pypi.org/project/zfec/1.6.0.0/) for erasure coding. Its distribution offers GPL v2 or later or TGPPL v1.0 or later. Review the terms in that distribution before bundling a runtime. This checkout contains the dependency pins and no bundled wheels.

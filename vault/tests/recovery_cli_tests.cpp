@@ -123,6 +123,8 @@ private slots:
         QVERIFY(base.isValid());
         tools = {qEnvironmentVariable("ENGINE"), qEnvironmentVariable("WORKER"), folder()};
         QVERIFY(available(tools));
+        // Do not recursively clean up the runtime unless unmount is confirmed.
+        base.setAutoRemove(false);
         const auto source = folder(), profile = folder(), keys = folder(), foreign = folder();
         const auto vault = location(source);
         QVERIFY(initialize(tools, vault, pass));
@@ -163,7 +165,8 @@ private slots:
         QVERIFY(!otherVerify.isEmpty() && !otherRecovery.isEmpty());
     }
     void cleanupTestCase() {
-        (void)Storage::lock(tools);
+        QVERIFY(Storage::lock(tools));
+        base.setAutoRemove(true);
         for (const auto &path : {standard, nine})
             if (!path.isEmpty()) QVERIFY(VaultGuard::allowWrites(path));
     }
@@ -190,6 +193,45 @@ private slots:
         QCOMPARE(state(nine), before);
         QVERIFY(holds(path, "revision two"));
         QVERIFY(!result.err.contains("reduced redundancy"));
+    }
+    void restoresXChaCha() {
+        const auto vault = location(folder());
+        QVERIFY(initialize(tools, vault, pass, Cipher::XChaCha20Poly1305));
+        const auto close = qScopeGuard([&] { (void)lock(tools); });
+        QVERIFY(unlock(tools, vault, pass));
+        const auto draft = QByteArray("synthetic xchacha data").repeated(421);
+        QVERIFY(put(view(tools).path + "/Draft", draft));
+        QVERIFY(QDir().mkdir(view(tools).path + "/Folder"));
+        QVERIFY(put(view(tools).path + "/Folder/Note", "nested synthetic note"));
+        QVERIFY(lock(tools));
+        const auto id = VaultCatalog::keyFor(vault);
+        for (const bool ninefold : {false, true}) {
+            const RecoveryStore repo(folder());
+            RecoveryStore::Policy policy;
+            const auto keys = location(folder());
+            const auto key = ninefold ? repo.makeKit(keys, policy.recipient) : repo.exportVerification(keys);
+            QVERIFY(!key.isEmpty());
+            QCOMPARE(repo.save(vault, id, policy, {}, true), Result::Saved);
+            const auto versions = repo.history(id);
+            QCOMPARE(versions.size(), 1);
+            const auto version = versions.first();
+            const auto cleanup = qScopeGuard([&] { (void)VaultGuard::allowWrites(version.path); });
+            const auto package = ninefold ? copyPackage(version.path) : version.path;
+            QVERIFY(!package.isEmpty());
+            if (ninefold) {
+                for (int i = 1; i <= 4; ++i) {
+                    QVERIFY(QFile::remove(package + "/data/store-" + QString::number(i)));
+                    QVERIFY(QFile::remove(package + "/record-" + QString::number(i)));
+                }
+            }
+            const auto to = folder();
+            const auto result = run(args(package, key, to));
+            QVERIFY2(result.code == 0, result.err);
+            const auto path = restored(result, to, version.hash);
+            QVERIFY(!path.isEmpty());
+            QCOMPARE(cipherProfile(location(path).cipher()), Cipher::XChaCha20Poly1305);
+            QVERIFY(holds(path, draft));
+        }
     }
     void recoveryFileAlsoVerifiesStandard() {
         const auto to = folder();

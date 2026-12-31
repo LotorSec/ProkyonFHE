@@ -26,7 +26,6 @@ Popup {
         ["same", "different", "unknown", "missing"].includes(desk.matches[r.name]))
     readonly property var identical: compared ? outside.filter(r => desk.matches[r.name] === "same") : []
     readonly property var versions: visible && !backup.listing ? backup.history.filter(v => v.selectedVault) : []
-    readonly property var checked: versions.find(v => v.id === backup.checkedVersion)
     readonly property var drives: visible ? backend.vaults.filter(v => !!v.driveStatus) : []
     readonly property bool idle: !backend.busy && !backend.compute.busy
     property string nextPage: ""
@@ -239,14 +238,22 @@ Popup {
                          : panel.backup.listing ? qsTr("Checking available backups…")
                          : qsTr("%1 available · %2 on external drives").arg(panel.versions.length)
                              .arg(panel.versions.filter(v => v.external).length)
-                            + "\n" + (panel.checked && panel.backup.checkedAt
-                               ? qsTr("Checked %1 on %2.").arg(panel.checked.when).arg(panel.backup.checkedAt)
-                               : qsTr("No recovery test confirmed here this session."))
+                            + (panel.backup.checkedVersion ? "" : "\n" + qsTr("No recovery test confirmed here this session."))
                     Action {
                         objectName: "securityRecovery"
                         text: panel.backup.backupPending ? qsTr("Finish backup") : qsTr("Recovery assistant"); enabled: panel.idle
                         onClicked: panel.visit("recovery")
                     }
+                }
+                Note {
+                    objectName: "securityRecoveryTest"
+                    visible: !!panel.backup.checkedVersion
+                    text: qsTr("Signed backup restored on this PC at %1.").arg(panel.backup.checkedAt)
+                        + " " + (panel.backup.checkedUnlock ? qsTr("Restored vault unlocked.") : qsTr("Unlock unconfirmed."))
+                        + " " + (panel.backup.checkedDocument
+                            ? qsTr("One document verified with its independent recovery key.")
+                            : qsTr("Document recovery unconfirmed."))
+                        + "\n" + qsTr("Version %1").arg(panel.backup.checkedVersion)
                 }
                 Note {
                     visible: panel.backup.backupPending

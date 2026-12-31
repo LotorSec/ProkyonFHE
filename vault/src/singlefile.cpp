@@ -2,6 +2,9 @@
 #include "backend.h"
 #include "importfile.h"
 #include "secretbuffer.h"
+#include "shield.h"
+#include <QScopeGuard>
+#include <unistd.h>
 #include "snapshot.h"
 #include "unlocklimit.h"
 
@@ -183,7 +186,7 @@ void SingleFile::askForKey() {
     m_note.clear();
     m_failed = false;
     emit changed();
-    m_picker.open(false, m_seal, m_seal ? tr("Choose a different folder for the file key and recovery key")
+    m_picker.open(false, m_seal, m_readMode == Check ? tr("Choose the independent recovery key (.recovery.pqkey)") : m_seal ? tr("Choose a different folder for the file key and recovery key")
                                         : tr("Choose the matching file key or recovery key (.pqkey)"));
 }
 
@@ -217,7 +220,7 @@ void SingleFile::chooseCredential(const QString &path) {
     } else if (!IndividualFile::identify(path, m_portable.keyToken)) {
         return finish(tr("Choose a matching .pqkey file you own."), true);
     }
-    if (!m_portable.ready())
+    if (privateRead() ? !IndividualFile::canReadPrivate(m_portable) : !m_portable.ready())
         return finish(m_seal ? tr("Choose a different private, writable local folder for your keys.")
                              : tr("Choose a matching .pqkey file you own."), true);
     if (m_seal) {
@@ -256,11 +259,22 @@ void SingleFile::setRequireTouch(bool value) {
     if (m_step != Prompt || m_level != PostQuantum || !m_seal || m_primary
         || watchSetup() || requireTouch() == value) return;
     m_portable.requireTouch = value;
+    if (!value) m_portable.verifiedPair = false;
     for (auto &file : m_more) file.requireTouch = value;
     emit changed();
 }
 
+void SingleFile::setVerifiedPair(bool value) {
+    if (m_step != Prompt || m_level != PostQuantum || !m_seal || m_primary
+        || !requireTouch() || !canPairKeys() || verifiedPair() == value) return;
+    m_portable.verifiedPair = value;
+    emit changed();
+}
+
 QString SingleFile::description() const {
+    if (m_readMode == Text) return tr("Open verified UTF-8 text up to 1 MiB in Prokyon. No readable copy will be saved.");
+    if (m_readMode == Isolate) return tr("Verify up to 64 MiB for Shield. Review the tool before giving it temporary access to the readable contents.");
+    if (m_readMode == Check) return tr("Use the recovery passphrase. Prokyon will verify the entire document up to 64 MiB without saving a readable copy.");
     if (m_level == PostQuantum) {
         if (!m_seal)
             return tr("Enter the passphrase for %1. A readable copy will be saved at %2. The encrypted file stays in place.").arg(m_portable.keyPath, m_output);
@@ -333,6 +347,43 @@ bool SingleFile::sameVault(bool open) const {
         && policy.recipient == m_recipient && backups.m_policy.recipient == m_recipient
         && policy.guard == backups.m_policy.guard && policy.target == backups.m_policy.target
         && policy.automatic == backups.m_policy.automatic;
+}
+
+void SingleFile::openPrivate(bool inside, int index, bool recovery, bool isolate) {
+    if (!available() || !m_backend->acceptsActions() || m_backend->compute()->busy()
+        || (recovery && isolate)) return;
+    auto *files = inside ? m_backend->desk()->vault() : m_backend->desk()->local();
+    const auto folder = files->fileDirectory();
+    const auto rows = files->rows();
+    if (!folder.inode || !folder.current() || index < 0 || index >= rows.size()
+        || files->busy() || files->inVault() != inside || !files->unchanged(index))
+        return finish(tr("The file or helper changed. Select the file again."), true);
+    const auto row = rows[index].toMap();
+    const auto name = row["name"].toString();
+    const bool pq = name.endsWith(".pqk");
+    const auto path = folder.root + '/' + name;
+    if (row["folder"].toBool() || row["status"] != (inside ? "inside" : "outside")
+        || name.size() <= 4 || name.endsWith(".share.age")
+        || (pq ? !pqAvailable() : !name.endsWith(".age") || recovery)
+        || (isolate && (!m_shield || !m_shield->available() || m_shield->busy()))
+        || (inside ? !bindVault(folder) || !IndividualFile::identifyVault(path, m_mount, m_token)
+                   : path.startsWith(m_runtime + '/') || !IndividualFile::identify(path, m_token))
+        || !files->unchanged(index))
+        return finish(tr("The file or helper changed. Select the file again."), true);
+    if (!pq && QFileInfo(path).size() > IndividualFile::maxPrivateAgeSize)
+        return finish(tr("Private reads are limited to 64 MiB. Use Export readable copy for larger files."), true);
+    m_readMode = recovery ? Check : isolate ? Isolate : Text;
+    m_seal = false;
+    m_inside = inside;
+    m_level = pq ? PostQuantum : Unlock;
+    m_path = path;
+    m_portable.source = path;
+    m_portable.token = m_token;
+    m_portable.sourceInVault = inside;
+    if (inside) m_portable.vaultFolder = folder;
+    if (inside && recovery) m_backend->m_protection.documentCheckStarted();
+    if (pq) askForKey();
+    else preparePrompt();
 }
 
 void SingleFile::applyLevel(int index, int level) {
@@ -465,7 +516,7 @@ void SingleFile::chooseDestination(const QString &path) {
 }
 
 bool SingleFile::preparePrompt() {
-    if (QFileInfo::exists(m_output) || QFileInfo(m_output).isSymLink()
+    if ((!privateRead() && (QFileInfo::exists(m_output) || QFileInfo(m_output).isSymLink()))
         || (m_resilient && (QFileInfo::exists(vaultCopy()) || QFileInfo(vaultCopy()).isSymLink()))) {
         finish(tr("The destination already exists. Rename one file first. Nothing was replaced."), true);
         return false;
@@ -540,7 +591,8 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
     QString current;
     if ((!m_view.isEmpty() && !sameVault(true)) || (m_destination.inode && !m_destination.current())
         || (m_watchFrom.inode && (!m_watchFrom.current() || !m_portable.keyFolder.current()))
-        || (m_level == PostQuantum && !m_watchFrom.inode && !m_portable.ready())
+        || (privateRead() ? !IndividualFile::canReadPrivate(m_portable)
+                          : m_level == PostQuantum && !m_watchFrom.inode && !m_portable.ready())
         || (m_resilient && !m_vaultFolder.current())
         || Storage::fileHelper() != m_helper
         || (!m_watchFrom.inode && !m_portable.document() && (!(m_inside ? IndividualFile::identifyVault(m_path, m_mount, current)
@@ -571,7 +623,7 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
         return ok;
     }
     if (((m_level == PostQuantum && !m_portable.vaultFolder.inode) || (m_inside && !m_seal))
-        && !IndividualFile::exportReady(m_output, m_destination)) {
+        && !privateRead() && !IndividualFile::exportReady(m_output, m_destination)) {
         finish(tr("Choose a private, writable local folder you own for the readable copy."), true);
         return false;
     }
@@ -601,9 +653,15 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
                                        work=m_work, secret, size, mount=m_mount, output=m_output,
                                        destination=m_destination, source=m_backend->m_selected,
                                        portable=m_portable, more=m_more, primary=std::move(m_primary), primarySize=m_primarySize,
-                                       folder=m_vaultFolder, resilient=m_resilient,
+                                       folder=m_vaultFolder, resilient=m_resilient, mode=m_readMode,
                                        backup=m_level == WithRecovery] {
         const auto bytes = QByteArrayView(secret->data(), size);
+        if (mode != Export) {
+            const auto result = IndividualFile::readPrivate(helper, portable, bytes, mode == Check,
+                &work->cancel, &work->control, work->snapshot);
+            ::explicit_bzero(secret->data(), SecretBuffer::Capacity);
+            return result;
+        }
         if (!portable.source.isEmpty()) {
             // Recheck the whole selection after prompting, before publishing the first copy.
             // Each worker still pins and rechecks its own input and outputs.
@@ -722,7 +780,7 @@ void SingleFile::updateStreamPhase() {
     m_stream.touch = m_work->control.touch.load();
     // The helper requests a restore touch only after authenticating the
     // passphrase. A cancelled touch must not consume a recovery attempt.
-    if (!m_seal && m_stream.touch == 3 && m_work->attempt.at >= 0)
+    if (!m_seal && (m_stream.touch == 3 || m_stream.touch == 12) && m_work->attempt.at >= 0)
         UnlockLimit::refund(m_runtime, m_token, m_work->attempt);
 }
 
@@ -770,6 +828,15 @@ QString SingleFile::progressText() const {
     case 1: return tr("Touch your USB key to register it.");
     case 2: return tr("Touch again to protect the file key.");
     case 3: return tr("Touch your USB key to verify access.");
+    case 4: return tr("Verify on the main USB key to enroll it.");
+    case 5: return tr("Verify again on your main key to protect this file.");
+    case 6: return tr("Unplug the main key. Wait a moment, then plug in your spare key.");
+    case 7: return tr("Verify on the spare key to enroll it.");
+    case 8: return tr("Verify again on the spare key to protect this file.");
+    case 9: return tr("Verify on the spare key to test file access.");
+    case 10: return tr("Unplug the spare. Wait a moment, then reconnect the main key.");
+    case 11: return tr("Verify on your main key to finish the check.");
+    case 12: return tr("Verify on either enrolled key to open this file.");
     }
     if (pausePending()) return paused() ? tr("Resuming…") : tr("Pausing…");
     if (paused()) return tr("Paused");
@@ -832,8 +899,51 @@ void SingleFile::cancel() {
     if (m_step != Idle) finish({}, false);
 }
 
+void SingleFile::completePrivate(Result result) {
+    // Consume an authenticated phase even if the job ended between timer ticks.
+    if (m_level == PostQuantum) updateStreamPhase();
+    else if (result == Result::NoSpace)
+        UnlockLimit::refund(m_runtime, m_token, m_work->attempt);
+    if (m_work->cancel || result == Result::Cancelled || m_backend->lockdown()
+        || m_backend->m_lockAfter || (m_inside && !sameVault(true)))
+        return finish({}, false);
+    if (result == Result::NoSpace)
+        return finish(tr("Private reads are limited to 64 MiB. Use Export readable copy for larger files."), true);
+    if (result != Result::Ok)
+        return finish(m_readMode == Check
+            ? tr("Recovery not verified. Use a streaming archive, its independent recovery key and the matching passphrase.")
+            : tr("No readable copy was saved. Check the credentials and file size."), true);
+    UnlockLimit::clear(m_runtime, m_token);
+    const auto &snapshot = m_work->snapshot;
+    if (m_readMode == Check) {
+        if (m_inside) m_backend->m_protection.documentVerified(m_portable.vaultFolder);
+        return finish(tr("Recovery key verified for this document. No readable copy was saved."), false);
+    }
+    const auto label = QFileInfo(m_path).fileName().chopped(4);
+    if (m_readMode == Isolate) {
+        if (!m_shield || !m_shield->offerSnapshot(snapshot.fd, label))
+            return finish(tr("Shield could not accept the verified file."), true);
+        finish({}, false);
+        if (!m_backend->lockdown()) emit privateShieldReady();
+        return;
+    }
+    if (snapshot.fd < 0 || snapshot.size > 1024 * 1024)
+        return finish(tr("Private viewing supports UTF-8 text up to 1 MiB."), true);
+    QByteArray bytes(snapshot.size, Qt::Uninitialized);
+    const auto wipe = qScopeGuard([&] { ::explicit_bzero(bytes.data(), size_t(bytes.size())); });
+    if (::pread(snapshot.fd, bytes.data(), bytes.size(), 0) != bytes.size()
+        || !bytes.isValidUtf8() || bytes.contains('\0'))
+        return finish(tr("Private viewing supports UTF-8 text up to 1 MiB."), true);
+    QString text = QString::fromUtf8(bytes);
+    finish({}, false);
+    if (!m_backend->lockdown()) emit privateTextReady(label, text);
+    text.fill(QChar{});
+}
+
 void SingleFile::completed() {
     const auto result = m_job.result();
+    if (privateRead() && result != Result::TouchUnavailable && result != Result::TouchPolicy)
+        return completePrivate(result);
     if (m_step == Removing) {
         if (result == Result::Ok)
             return finish(m_level == DoubleLock
@@ -858,7 +968,7 @@ void SingleFile::completed() {
             if (!m_seal && m_work->attempt.at >= 0)
                 UnlockLimit::refund(m_runtime, m_token, m_work->attempt);
             auto reason = result == Result::TouchPolicy
-                ? tr("This USB key requires a PIN or additional verification. Prokyon supports touch-only operation.")
+                ? tr("USB verification requirements differ. Use a key compatible with the selected profile. Desktop PIN entry is unavailable.")
                 : tr("USB key unavailable or touch cancelled. Connect one compatible FIDO2 key.");
             if (!m_seal) reason += ' ' + tr("You can also restore with the separate recovery key and its passphrase.");
             else if (m_more.isEmpty()) reason += ' ' + tr("No encrypted copy or keys were saved.");
@@ -1007,7 +1117,7 @@ void SingleFile::snapshotFinished(bool saved, bool externalFailed) {
 
 void SingleFile::finish(const QString &text, bool error, bool interrupted) {
     // Refresh after actual file changes. Cancelling a prompt keeps the current list.
-    const bool rescan = m_step == Working || m_step == Confirm || m_step == Removing;
+    const bool rescan = (m_step == Working && !privateRead()) || m_step == Confirm || m_step == Removing;
     // Preserve only path-free outcomes after the view has been cleared.
     if (m_step == Working && m_level == PostQuantum && m_portable.vaultFolder.inode && !m_resilient
         && (error || (m_seal && m_work->cancel)) && (m_stream.lockRequested || !sameVault(true)))
@@ -1023,6 +1133,7 @@ void SingleFile::finish(const QString &text, bool error, bool interrupted) {
     m_primary.reset();
     m_primarySize = 0;
     m_portable = {};
+    m_readMode = Export;
     m_more.clear();
     m_closeAfter = false;
     m_watchFrom = {};

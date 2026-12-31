@@ -39,6 +39,25 @@ class IndividualFileTests : public QObject {
 private slots:
     void initTestCase() { QVERIFY(QFileInfo(helper).isExecutable()); }
 
+    void verifiedPairPromptOrder() {
+        TouchSequence sequence{true, true, true};
+        int expected = 4;
+        for (const auto line : {"T main-register\n", "T main-protect\n", "T swap\n", "T spare-register\n",
+                                "T spare-protect\n", "T spare-verify\n", "T swap-back\n", "T main-verify\n"}) {
+            QVERIFY(!sequence.complete());
+            QVERIFY(!sequence.accept("T verify\n"));
+            QVERIFY(sequence.accept(line));
+            QCOMPARE(sequence.step, expected++);
+            QVERIFY(!sequence.accept(line));
+        }
+        QVERIFY(sequence.complete());
+        QVERIFY(!sequence.accept("T main-register\n"));
+        TouchSequence existing{false, false, false};
+        QVERIFY(existing.accept("T verified\n"));
+        QCOMPARE(existing.step, 12);
+        QVERIFY(!existing.accept("T verified\n"));
+    }
+
     void lockConfirmAndRestore() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

@@ -2,7 +2,11 @@
 
 ## Unreleased Linux changes
 
-- Add [USB key protection](PORTABLE.md#require-a-usb-security-key) during manual post-quantum file encryption. This experimental option requires a compatible touch-only FIDO2 device for the owner key. The independent recovery key remains portable. A cancelled touch after the passphrase check does not count as a new bad passphrase.
+- New vaults offer a [choice of ciphers](CIPHERS.md). AES-256-GCM stays the default. XChaCha20-Poly1305 requires a compatible reader. You can [generate passphrases](PASSPHRASES.md) for vaults, file locks, file recovery and receiving identities.
+- [Open in Prokyon](PRIVATE-VIEW.md) reads ordinary vault notes for up to five minutes without mounting the vault.
+- In Workspace, **Unlock file…** opens a sheet for a `.pqk` or passphrase-protected `.age`. Read text privately, [offer one file to Shield](SHIELD.md#use-a-locked-file-without-exporting-it) or choose **Export readable copy…** to save it outside the vault.
+- [Test recovery](RECOVERY-READINESS.md) reports the signed restore, restored vault unlock and one document check separately. **Unlock file… → Check recovery** needs a streaming version 2 `.pqk` of up to 64 MiB of readable content, its independent recovery key and recovery passphrase.
+- Manual post-quantum locks can require [one touch-only USB key](PORTABLE.md#require-a-usb-security-key) or, for one file at a time, [verification on either of two enrolled keys](VERIFIED-USB.md). The independent recovery key works without a USB device. A cancelled touch after the passphrase check does not count as a new bad passphrase.
 - [Shield](SHIELD.md) expires a pending selection and displayed results after 60 seconds each. Every run requires a fresh file and tool approval. It covers tools launched in Shield.
 - **Ctrl+Shift+L** starts [emergency lockdown](TERMINAL.md#emergency-lockdown-on-linux). Terminal pairing, Shield and Compute end. Check the mount status and close anything keeping the vault busy. Resume from the desktop once closed.
 - [Private Compute](COMPUTE.md#total-a-local-json-file) accepts a local JSON array for an encrypted sum on the CPU. The owner approves calculation and release separately. A request and its result expire together within five minutes.
@@ -10,7 +14,7 @@
 - Selected files, Drive imports, new documents and Auto-protect default to a [post-quantum archive](PORTABLE.md). Existing originals stay in place. Each archive needs its own key files outside the vault. Keep an offline backup.
 - [Terminal](TERMINAL.md) users should check their scripts. `copy`, `copy-folder` and `lock-file` request desktop review. Use `copy --vault-only` or `copy-folder --vault-only` for an immediate vault-only import. Use `lock-file --age` for a classic file lock.
 - The [Linux build](BUILD.md) now includes the post-quantum runtime by default. An explicit `--without-pq` build can still open the outer vault and use classic actions.
-- Existing files, direct writes to the unlocked mount and recursive folder imports retain their current protection. The macOS preview has no post-quantum reader.
+- Existing files, direct writes to the unlocked mount and recursive folder imports retain their current protection. Use Linux to open inner `.pqk` archives.
 
 ## 0.4.0 preview
 
@@ -18,10 +22,11 @@ The [workspace](../README.md) keeps your vaults in a sidebar and shows local and
 
 | Platform | Changes | Verification |
 |---|---|---|
-| [Linux 0.4.0-preview.1](BUILD.md) | Auto-protect, private notes, Security center, Shield, encrypted sharing, file manager shortcuts, Resilient protection and a recovery CLI | [39 CTest suites, installer and interoperability checks](EXPERIENCE.md#local-verification-record) · [CPU measurements](TIMINGS.md) |
+| [Linux 0.4.0-preview.1](BUILD.md) | Auto-protect, private notes, Security center, Shield, encrypted sharing, file manager shortcuts, Resilient protection and a recovery CLI | [Desktop, installer and interoperability checks](EXPERIENCE.md#local-verification-record) · [CPU measurements](TIMINGS.md) |
 | [Apple silicon build 40](../macos/README.md) | Native workspace, vault library, individual starter folders, private notes and Auto-protect | [Native staging, helper and workspace checks](../macos/VERIFICATION.md) |
+| [Windows x64](../windows/README.md) | Outer vault only, with file and folder import and export | Unsigned app and installer cross-compiled on Linux. Native Windows testing is pending. |
 
-Use test files and keep separate backups. Both builds are development previews. Professional security review, Apple notarization and physical removable-drive restore testing remain open.
+Use test files and keep separate backups. All three builds are development previews. Professional security review, Apple notarization and physical removable-drive restore testing remain open.
 
 ## Prokyon Personal 0.3.8
 

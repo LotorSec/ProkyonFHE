@@ -2,21 +2,25 @@
 
 **Private files. Controlled access.** The left pane can still contain readable originals after you lock. Compare the two folders and make a separate backup before deciding what to do with an original.
 
-[Desktop guide](../README.md) · [Build](BUILD.md) · [Mac](../macos/README.md) · [Encryption](ENCRYPTION.md) · [Packaging](PACKAGING.md)
+[Desktop guide](../README.md) · [Build](BUILD.md) · [Mac](../macos/README.md) · [Windows](../windows/README.md) · [Encryption](ENCRYPTION.md) · [Packaging](PACKAGING.md)
 
 ![Security center in the Linux workspace](security-center.png)
 
 ## Choose the right action
 
+The unsigned [Windows x64 preview](../windows/README.md) covers the outer vault only. Its app and installer were cross-compiled on Linux and await native Windows testing. Use Linux to unlock individual `.pqk` and `.age` files or test a signed backup.
+
 | Task | Linux | Apple silicon preview |
 |---|---|---|
 | Keep a folder private | Send selected files as `.pqk` archives by default. Whole-folder imports and writes through the mount use only vault encryption. | Same outer vault format, no Finder mount |
+| Choose the cipher for a new vault | [AES-256-GCM by default, XChaCha20-Poly1305 as an option](CIPHERS.md) | Creates AES-256-GCM vaults |
+| Read an ordinary note without mounting | [Open in Prokyon](PRIVATE-VIEW.md) from the closed vault, for up to five minutes | Open the vault in the app |
 | Protect from a file manager | Dolphin service menu or Thunar Send To opens a review. Choose the current folder or the vault for a file archive. | Use the workspace |
 | Copy new files automatically | Auto-protect creates a verified `.pqk` per eligible file by default | Vault encryption for one open session |
 | Create a note | **Save .pqk in vault** by default, or explicitly choose **Vault only** for a directly editable note | Vault encryption |
 | Edit an ordinary note | [Save a revision](EDITOR.md) as a new file | Replace the note after a revision check |
 | End temporary access | **Ctrl+Shift+L** for [emergency lockdown](TERMINAL.md#emergency-lockdown-on-linux) | **⇧⌘L** |
-| Require a physical touch for the file key | [FIDO2 option](PORTABLE.md#require-a-usb-security-key) on manual file locks | Unavailable |
+| Require USB hardware for the file key | [One touch-only key](PORTABLE.md#require-a-usb-security-key) or [two keys with built-in verification](VERIFIED-USB.md) for a single document | Unavailable |
 | Approve an encrypted sum | [Compute preview → Private Compute](COMPUTE.md#total-a-local-json-file) | Unavailable |
 | Give a local tool one file | [Shield](SHIELD.md) | Unavailable |
 | Send an encrypted copy | [Recipient sharing](SHARING.md) | Unavailable |
@@ -24,12 +28,25 @@
 | Check backups, drives and readable copies | **Security** or **Ctrl+Shift+S** | Use separate backups and check a restored test copy manually |
 | Recover without the desktop | [prokyon-recover](RECOVERY-CLI.md) restores an encrypted vault | Transfer a complete restored vault |
 
-The app remembers several vaults. One vault is active at a time. The lock shortcut works within the application. It discards unsaved edits, stops the watch and ends temporary grants. If an external document keeps the Linux mount open, close it and choose **Retry lock for 10 minutes**. Wait for a confirmed lock. Exports and copies already received remain outside Prokyon's control.
+Linux and macOS remember several vaults. One vault is active at a time. The lock shortcut works within the application. It discards unsaved edits, stops the watch and ends temporary grants. If an external document keeps the Linux mount open, close it and choose **Retry lock for 10 minutes**. Wait for a confirmed lock. Exports and copies already received remain outside Prokyon's control.
+
+## Choose what to do with a locked file on Linux
+
+In either Workspace pane, select a `.pqk` or passphrase-protected `.age` and choose **Unlock file…**. If the file is inside the vault, unlock the vault first. Each choice still requires the file credentials.
+
+| Action | Result |
+|---|---|
+| **Read privately in Prokyon** | Displays [UTF-8 text](EDITOR.md) up to 1 MiB for five minutes. |
+| **Open once in Shield…** | Offers up to 64 MiB to [Shield](SHIELD.md#use-a-locked-file-without-exporting-it) when available. You still approve a tool before it runs. |
+| **Check recovery** | Verifies one streaming version 2 `.pqk` document up to 64 MiB with the independent recovery key and passphrase. Version 1 needs an ordinary restore. |
+| **Export readable copy…** | [Saves a readable file](PORTABLE.md#restore) that stays accessible after locking. |
+
+The first three actions save no readable document. **Export .pqk…** in the vault pane copies the encrypted archive unchanged. To view an ordinary vault note without a mount, close the vault and use [Open in Prokyon](PRIVATE-VIEW.md).
 
 ## Auto-protect
 
 1. On Linux, unlock a vault. Open a dedicated local folder on the left and the destination folder on the right. Choose **Auto-protect** and check both paths.
-2. Leave **Vault only, without post-quantum file locks** unchecked for the default. Choose **Start watching**, pick a private key folder outside the vault and the watched folder, and set different file and recovery passphrases. Confirm and wait for the initial listing to finish.
+2. Leave **Vault only, without post-quantum file locks** unchecked for the default. Choose **Start watching**, pick a private key folder outside the vault and the watched folder, and set [different file and recovery passphrases](PASSPHRASES.md). Confirm and wait for the initial listing to finish.
 3. Put a new, nonempty test document in the inbox. For long downloads, finish writing elsewhere and move it in once ready. The original stays readable.
 4. Check the verified count and any warnings. Each successful copy produces one `.pqk` in the vault and two encrypted `.pqkey` files in the key folder. Prokyon verifies each archive with both keys. Choose **Stop watching** or lock the vault to end the session.
 5. Back up each pair of keys separately and move the recovery keys offline. Reopen the vault and [test a restore](PORTABLE.md#restore). The vault backup excludes the external keys.
@@ -45,9 +62,9 @@ Use up to 500 items and 2,000 tracked names per session. On Linux choose a sourc
 ## What to check before relying on it
 
 - **Tools.** Shield grants one compatible process a readable snapshot of up to 64 MiB for 30 seconds, two minutes or five minutes. It requires kernel support, Bubblewrap and libseccomp. Processes already running under your account, online assistants and applications opened normally have no Shield policy applied to them. An isolated tool can display its input.
-- **Recovery.** The [recovery assistant](PROTECTION.md) can check an actual backup. Open the recovered copy with your passphrase too. Five valid Ninefold pieces still require the signed record and independent recovery file. Keeping every piece on one disk leaves a common point of failure. Keep offline versions beyond the reach of a compromised account.
+- **Recovery.** [Test recovery](RECOVERY-READINESS.md) tracks the signed backup restore, unlock of the restored vault and verification of one document separately. Keep that copy unchanged through the test. Five valid Ninefold pieces still require the signed record and independent recovery file. Keeping every piece on one disk leaves a common point of failure. Keep offline versions beyond the reach of a compromised account.
 - **Status.** Pairing recognizes a drive. It does not encrypt a disk. Dashboard counts apply to two listed folders and exclude hidden and nested files. A recent restore test belongs to this session and version.
-- **Trust.** Professional security review, a trusted release signing identity, Apple notarization, full feature parity and a Windows client remain outstanding. The preview makes no guarantee against physical loss of all copies or an attacker controlling an unlocked account.
+- **Trust.** Professional security review, a trusted release signing identity, Apple notarization, full feature parity and native Windows testing remain outstanding. The preview makes no guarantee against physical loss of all copies or an attacker controlling an unlocked account.
 
 ## Reproduce the checks
 
@@ -73,7 +90,15 @@ Follow [the measurement instructions](TIMINGS.md#reproduce-locally). For a diffe
 
 ## Local verification record
 
+### Private view, recovery and Windows preview
+
+On December 31, 2026, all 41 Linux desktop test suites passed with software rendering. The Python run passed 600 tests and 40 subtests. The file list and workspace tests emitted two intermittent Qt warnings during teardown and resizing. Both passed again without warnings when run individually. The packaged app passed a clean installation, upgrade, repeat installation and rollback in temporary profiles.
+
+The [Windows engine](../windows/engine/README.md) exchanged test files in both directions with a real Linux vault mount using AES-256-GCM and XChaCha20-Poly1305. This test used Linux filesystem calls. The Windows x64 installer passed checks for its contents, per-user scope, Start Menu shortcut and removal rules. [Native Windows checks](../windows/README.md#windows-acceptance-checks-still-pending) and tests with [physical USB keys](VERIFIED-USB.md) remain open.
+
 ### Linux access controls and recovery
+
+These results predate the new [cipher choice](CIPHERS.md), private view, verified USB pair and three-step recovery check.
 
 On December 31, 2026, all 40 configured desktop test suites passed on Linux x86-64 using software rendering. The Python run passed 588 tests and 40 subtests. One Qt file sorting test reported an item still being created during teardown. The packaged desktop passed the local JSON sum and file credential checks. The installed CPU self-check passed, and five pieces restored a 1 MiB test file byte for byte.
 

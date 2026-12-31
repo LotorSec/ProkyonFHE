@@ -76,6 +76,9 @@ def assemble(build, base, folder, work):
     cache = (build / "CMakeCache.txt").read_text().splitlines()
     for option in ("UNIFIED_PACKAGED:BOOL=ON", "PROKYON_CUDA:BOOL=OFF", "PROKYON_NATIVE_CPU:BOOL=OFF"):
         CHECK["verify"](option in cache, "Expected CPU build with " + option)
+    CHECK["verify"](any(line.startswith("PRIVATE_ENGINE:FILEPATH=/") for line in cache),
+                    "Build the private viewer and configure PRIVATE_ENGINE before packaging")
+    private_digest = (build / "private-view.sha256").read_text().strip()
     old = json.loads((base / "manifest.json").read_bytes())
     CHECK["verify"](INSTALL["inventory"](base / "prefix") == old, "Prior inventory differs")
     folder.mkdir(mode=0o700)
@@ -83,6 +86,12 @@ def assemble(build, base, folder, work):
                    check=True, env=dict(os.environ, DESTDIR=str(work)))
     prefix = folder / "prefix"
     (work / "__PROKYON_PREFIX__").rename(prefix)
+    viewer = prefix / "lib/prokyon-personal/private-view"
+    CHECK["verify"](viewer.is_file() and not viewer.is_symlink() and os.access(viewer, os.X_OK)
+                    and CHECK["digest"](viewer) == private_digest,
+                    "Staged private viewer missing or mismatched")
+    CHECK["verify"]((prefix / "share/licenses/prokyon-personal/private-view.txt").is_file(),
+                    "Missing notices for the private viewer")
     # Reuse only the pinned companion tree. Build the vault, recovery program,
     # desktop integration, helper and worker binaries from the current build.
     release = INSTALL["RELEASE"]
@@ -97,7 +106,9 @@ def assemble(build, base, folder, work):
     shutil.copyfile(HERE / "install.py", folder / "install.py")
     known = json.loads((base / "known.json").read_bytes())
     templates = json.loads((base / "known-launchers.json").read_bytes())
-    known["previous-workspace"] = old
+    # Keep every earlier workspace inventory when chaining preview updates.
+    name = "workspace-" + CHECK["digest"](base / "manifest.json")
+    CHECK["verify"](known.setdefault(name, old) == old, "Conflicting workspace inventory")
     for name in INSTALL["LAUNCHERS"]:
         if name in old:
             templates[old[name]] = (base / "prefix" / name).read_text()
@@ -118,7 +129,7 @@ def assemble(build, base, folder, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="Completed CMake build directory")
-    parser.add_argument("base", type=Path, help="Trusted local 0.3.8 workspace bundle directory")
+    parser.add_argument("base", type=Path, help="Trusted compatible 0.3.8 or 0.4.0 workspace bundle directory")
     parser.add_argument("output", type=Path, help="New directory under an existing parent")
     parser.add_argument("--signer", help="Explicit GnuPG signing key fingerprint for a detached signature")
     args = parser.parse_args()

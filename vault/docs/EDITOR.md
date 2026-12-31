@@ -6,19 +6,36 @@ In the Linux workspace, **New file** defaults to **Save .pqk in vault**.
 For `Journal.md`, the app prepares the draft in memory and saves
 `Journal.md.pqk` in the vault. It creates no ordinary `Journal.md` alongside
 the archive. Choose a private key folder outside the vault, set distinct
-file and recovery passphrases, and wait for verification with both keys.
+[file and recovery passphrases](PASSPHRASES.md), and wait for verification with both keys.
 Keep both encrypted key files, with the recovery key backed up offline.
 Blank OpenDocument files use the same default.
 
-To read an archived note, select it and choose **Unlock file…**. Follow the
-[restore steps](PORTABLE.md#restore) to make a readable copy outside the vault.
-That copy stays readable after you lock. Changes need a new archive.
+## Read or revise an archived note
+
+In either Workspace pane, select the `.pqk` or passphrase-protected `.age` and
+choose **Unlock file… → Read privately in Prokyon**. Unlock the vault first
+if the note is inside it. Supply the matching file credentials. The preview
+shows UTF-8 text up to 1 MiB for five minutes without saving a readable file.
+
+With a vault open and the post-quantum tools available, choose
+**Edit as new locked note…** in the preview. Give the revision a new name and choose
+**Save .pqk in vault**. Keep the new keys and credentials. The original
+archive stays unchanged.
+
+To create a readable document outside the vault, choose
+**Unlock file… → Export readable copy…** and follow the [restore steps](PORTABLE.md#restore).
+The export stays readable after you lock. **Check recovery** is a
+[separate check](RECOVERY-READINESS.md) for streaming version 2 `.pqk`
+documents up to 64 MiB using the independent recovery key and passphrase.
+
+## Edit an ordinary note
+
+To read an ordinary note without mounting the vault, select the closed
+vault and choose [Open in Prokyon](PRIVATE-VIEW.md). That viewer is read-only.
 
 To edit a note directly while the vault is open, select **Vault only,
 without post-quantum file locks** when creating it. If the post-quantum tools
 are unavailable, the app leaves that choice to you.
-
-## Edit an ordinary note
 
 On the Linux desktop, unlock the vault and select an ordinary text or Markdown
 file in its pane. Open the editor, type your changes and check the proposed filename.
@@ -59,8 +76,8 @@ Text is readable in the unlocked desktop session. Qt, the OS, input services
 and accessibility tools can hold transient copies. This feature offers no
 guarantee of memory erasure, protection from screenshots, or isolation from
 other processes with access to the unlocked vault. Existing plaintext outside
-the vault remains unchanged. Editing a note does not apply a second encryption
-layer or create a remote backup.
+the vault remains unchanged. Saving an ordinary revision keeps it under vault
+encryption alone. Neither editor creates a remote backup.
 
 ## Verification
 

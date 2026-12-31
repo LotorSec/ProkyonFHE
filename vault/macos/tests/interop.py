@@ -197,6 +197,9 @@ def helper_read(call, scratch, top, files):
     for name, data in files.items():
         check(entries[name]["folder"] is False and entries[name]["size"] == len(data),
               "incorrect file type or plaintext length")
+        if name.endswith(".txt"):
+            note = call("read", dir=folder, name=name)
+            check(note.get("text") == data.decode("utf-8"), "private note byte mismatch")
         target = scratch / name
         call("export", dir=folder, name=name, path=str(target))
         check(target.read_bytes() == data, "export byte mismatch")
@@ -206,7 +209,7 @@ def helper_read(call, scratch, top, files):
         check(existing.read_bytes() == b"keep existing", "existing export changed")
 
 
-def exercise(helper, engine, linux_first):
+def exercise(helper, engine, linux_first, xchacha=False):
     with fixture() as root:
         parent = root / "parent"
         parent.mkdir()
@@ -214,7 +217,8 @@ def exercise(helper, engine, linux_first):
         cipher = parent / ".prokyon-vault"
         if linux_first:
             cipher.mkdir()
-            with start([engine, "-quiet", "-nosyslog", "-scryptn=17", "-init", "--", cipher], root) as proc:
+            profile = ["-xchacha"] if xchacha else []
+            with start([engine, "-quiet", "-nosyslog", "-scryptn=17", *profile, "-init", "--", cipher], root) as proc:
                 try:
                     proc.communicate(input=password.encode() + b"\n", timeout=60)
                     check(proc.returncode == 0, "Linux initialization failed")
@@ -225,6 +229,10 @@ def exercise(helper, engine, linux_first):
                 pass
         check((cipher / "gocryptfs.conf").is_file() and (cipher / "gocryptfs.diriv").is_file(),
               "missing vault metadata")
+        original = (cipher / "gocryptfs.conf").read_bytes()
+        flags = json.loads(original)["FeatureFlags"]
+        check(("XChaCha20Poly1305" in flags) == xchacha and ("GCMIV128" in flags) != xchacha,
+              "wrong vault profile")
         with session(helper, parent, password) as call:
             helper_write(call, root)
             helper_read(call, root / "first-export", "Documents", FILES)
@@ -239,6 +247,7 @@ def exercise(helper, engine, linux_first):
         with session(helper, parent, password) as call:
             helper_read(call, root / "linux-export", "Archive", LINUX_FILES)
             helper_read(call, root / "second-export", "Documents", FILES)
+        check((cipher / "gocryptfs.conf").read_bytes() == original, "vault profile changed")
 
 
 def stream_limits(helper, engine):
@@ -286,9 +295,10 @@ def main():
         print("SKIP Linux interop requires gocryptfs, fusermount3 and accessible /dev/fuse")
         return 77
     signal.signal(signal.SIGALRM, timeout)
-    for linux_first in (True, False):
-        exercise(helper, engine, linux_first)
+    for linux_first, xchacha in ((True, False), (False, False), (True, True)):
+        exercise(helper, engine, linux_first, xchacha)
         print("PASS", "Linux-created" if linux_first else "helper-created",
+              "XChaCha20-Poly1305" if xchacha else "AES-256-GCM",
               "vault, bidirectional FUSE and helper round trip")
     if args.large:
         stream_limits(helper, engine)

@@ -6,18 +6,38 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rfjakob/gocryptfs/v2/internal/configfile"
+	"golang.org/x/sys/unix"
 )
 
 func TestPrivateNotes(t *testing.T) {
-	parent, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal("temp directory")
-	}
+	t.Run("AES-256-GCM", func(t *testing.T) { exercisePrivateNotes(t, false) })
+	t.Run("XChaCha20-Poly1305", func(t *testing.T) { exercisePrivateNotes(t, true) })
+}
+
+func exercisePrivateNotes(t *testing.T, xchacha bool) {
+	parent, fd := testParent(t)
 	// Initializing a vault normally happens in a one-shot process that
 	// changes into the staging directory. Restore cwd on test cleanup.
 	t.Chdir(parent)
 	pass := "synthetic test passphrase"
-	if _, err := start(&request{Op: "init", Parent: parent, Password: pass}); err != nil {
+	var err error
+	if xchacha {
+		// Create the optional Linux profile using upstream gocryptfs. This
+		// lets the same test run on macOS without FUSE or a Linux executable.
+		err = publishFolder(fd, folder, func(dir int) error {
+			if e := unix.Fchdir(dir); e != nil {
+				return e
+			}
+			return configfile.Create(&configfile.CreateArgs{
+				Filename: config, Password: []byte(pass), LogN: 17, XChaCha20Poly1305: true,
+			})
+		})
+	} else {
+		_, err = start(&request{Op: "init", Parent: parent, Password: pass})
+	}
+	if err != nil {
 		t.Fatal("init", err)
 	}
 	v, err := start(&request{Op: "open", Parent: parent, Password: pass})

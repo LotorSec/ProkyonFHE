@@ -49,7 +49,7 @@ Result processShare(const QString &helper, const ShareRequest &request, QByteArr
 struct PortableFile {
     QString source, token, keyPath, keyToken;
     Storage::Location keyFolder;
-    bool seal = false, requireTouch = false;
+    bool seal = false, requireTouch = false, verifiedPair = false;
     // The caller pins the authenticated vault folder for a seal or a vault
     // source. Opening a vault archive also requires a chosen local folder.
     Storage::Location vaultFolder;
@@ -79,6 +79,31 @@ struct StreamControl {
     std::atomic_int phase{0}, touch{0};
     std::atomic<quint64> done{0}, total{0};
 };
+// Native age accepts at most 4096 header bytes. Each 64 KiB payload block
+// adds a 16-byte tag. Allow room for a nonce and a final partial block.
+constexpr qint64 snapshotLimit = 64 * 1024 * 1024;
+constexpr qint64 maxPrivateAgeSize = snapshotLimit + 4096 + 16 + (snapshotLimit / 65536 + 1) * 16;
+// Parse the helper transcript independently of how often the GUI polls.
+struct TouchSequence {
+    bool seal, required, pair;
+    int step = 0;
+    bool accept(QByteArrayView line);
+    bool complete() const { return !required || step == (pair ? 11 : 3); }
+};
+// A private read produces only a sealed anonymous descriptor.
+struct Snapshot {
+    Snapshot() = default;
+    Snapshot(const Snapshot &) = delete;
+    Snapshot &operator=(const Snapshot &) = delete;
+    ~Snapshot();
+    int fd = -1;
+    qint64 size = 0;
+};
+bool canReadPrivate(const PortableFile &request);
+Result readPrivate(const QString &helper, const PortableFile &request, QByteArrayView password,
+                   bool recoveryOnly, const std::atomic_bool *cancel, StreamControl *control,
+                   Snapshot &snapshot);
+
 Result processPortable(const PortableFile &request, QByteArrayView password,
                        QByteArrayView recovery, const std::atomic_bool *cancel,
                        StreamControl *control = nullptr, QString *publishedStamp = nullptr);

@@ -4,10 +4,10 @@ Print this page, or use **Protection → Recovery guide → Save printable PDF**
 
 ## Gather
 
-- A Linux computer with Prokyon or [the recovery command](RECOVERY-CLI.md) and a drive that keeps private file permissions.
+- A Linux computer with Prokyon or [the recovery command](RECOVERY-CLI.md) and a drive that keeps private file permissions. The command restores encrypted storage. Bring a Linux desktop build with [post-quantum file support](BUILD.md#add-post-quantum-files) to open `.pqk` documents.
 - The complete version folder, named `v1-…`. On a backup drive, look in `Prokyon Recovery`. Do not rename or edit its files.
 - The original vault passphrase. It cannot be reset.
-- For each `.pqk`, bring its `.recovery.pqkey` and separate recovery passphrase. You can also use its file key and file passphrase, plus the enrolled USB key if you enabled [USB protection](PORTABLE.md#require-a-usb-security-key). A Ninefold recovery file cannot open an individual archive.
+- For each `.pqk`, bring its `.recovery.pqkey` and separate recovery passphrase. Ordinary restore also accepts the file key and file passphrase, plus the [touch-only USB key](PORTABLE.md#require-a-usb-security-key) or either [verified USB device](VERIFIED-USB.md) if enabled. A Ninefold recovery file cannot open an individual archive.
 - For an `.age` file inside the vault, its separate file passphrase.
 
 | Format | Key file needed | Note |
@@ -20,10 +20,10 @@ Print this page, or use **Protection → Recovery guide → Save printable PDF**
 1. Open **Protection** and choose **Import version**. If this computer already lists the version, you can choose **Restore** instead.
 2. For import, choose the version folder, then the matching key file. Then, for either route, choose a private folder outside the backup.
 3. Choose **Open restored vault** and unlock it with the original passphrase.
-4. Open the documents you need and check their contents. For a `.pqk`, use [**Unlock file…**](PORTABLE.md#restore), a private local destination and the matching key and passphrase. Touch the enrolled USB device if prompted. Lock the restored vault. The restored document outside it stays readable.
+4. In Workspace, select a `.pqk` or passphrase-protected `.age` and choose [**Unlock file… → Export readable copy…**](PORTABLE.md#restore). Choose a private local destination. For `.pqk`, select the matching key. Enter the file or recovery passphrase and touch or verify on a USB key if prompted. Check the document, then lock the restored vault. The exported document stays readable.
 5. If anything fails, or pieces are reported missing, unreadable or the wrong size, keep the backup unchanged. Try another version or copy if the restore failed. If it succeeded, make a new independent backup.
 
-**Test recovery** on a listed version requires the saved key and uses a temporary empty profile on this computer. It creates a real restored folder that stays until you remove it. It does not test another computer.
+[**Test recovery**](RECOVERY-READINESS.md) on a listed version requires the saved key and a private destination. It creates a real restored folder using an empty temporary profile on this computer. Unlock that restored vault, leave it unchanged and choose **Unlock file… → Check recovery** on a streaming version 2 `.pqk` of up to 64 MiB of readable content. Use its `.recovery.pqkey` and recovery passphrase. This checks one document without exporting. For version 1 or larger documents use ordinary restore. The restored folder remains on disk.
 
 ## Drill record
 
@@ -53,7 +53,7 @@ Run this once a year and before relying on a new release. Use made-up documents 
 - [ ] Work from a copy of the test set. Record checksums of its version folders first.
 - [ ] Import the **Standard** version into a new folder, unlock it and open all three documents, including the `.age` file.
 - [ ] Repeat with the **Ninefold** version.
-- [ ] For each restored `.pqk`, try both keys independently in different output folders. Test the recovery key with the USB security key disconnected. Compare both readable copies with the original.
+- [ ] For each restored `.pqk`, test the file key and recovery key in different output folders. If you enrolled a spare, try each device on its own. Disconnect all USB security keys for the recovery route. Compare every readable copy with the original.
 - [ ] Compare every document with the recorded `sha256sum`. All bytes must match.
 - [ ] In a further copy of the Ninefold version, remove four of the nine pieces and restore. It must match. Remove a fifth and confirm that restore fails without producing a vault.
 - [ ] Try the wrong key file and a wrong passphrase. Neither may open anything.

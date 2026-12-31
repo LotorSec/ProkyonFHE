@@ -27,32 +27,41 @@ type vault struct {
 
 func (v *vault) close() { v.enc.Wipe(); unix.Close(v.fd) }
 
-func unlock(fd int, pw []byte) ([]byte, unix.Stat_t, error) {
+func vaultCipher(cf *configfile.ConfFile) (cryptocore.AEADTypeEnum, error) {
+	k := cf.ScryptObject
+	if cf.Version != 2 || len(cf.EncryptedKey) != 64 || len(k.Salt) != 32 ||
+		(k.N != 65536 && k.N != 131072) || k.R != 8 || k.P != 1 || k.KeyLen != 32 ||
+		cf.LongNameMax != 0 || cf.FIDO2 != nil || len(cf.FeatureFlags) != 6 ||
+		!cf.IsFeatureFlagSet(configfile.FlagHKDF) ||
+		cf.IsFeatureFlagSet(configfile.FlagGCMIV128) == cf.IsFeatureFlagSet(configfile.FlagXChaCha20Poly1305) ||
+		!cf.IsFeatureFlagSet(configfile.FlagDirIV) || !cf.IsFeatureFlagSet(configfile.FlagRaw64) ||
+		!cf.IsFeatureFlagSet(configfile.FlagLongNames) || !cf.IsFeatureFlagSet(configfile.FlagEMENames) {
+		return cryptocore.AEADTypeEnum{}, unsupported
+	}
+	algo, err := cf.ContentEncryption()
+	if err != nil || (algo != cryptocore.BackendGoGCM && algo != cryptocore.BackendXChaCha20Poly1305) {
+		return cryptocore.AEADTypeEnum{}, unsupported
+	}
+	return algo, nil
+}
+
+func unlock(fd int, pw []byte) (*cryptocore.CryptoCore, unix.Stat_t, error) {
 	raw, st, err := metadata(fd, config, 65536)
 	var cf configfile.ConfFile
 	if err != nil || json.Unmarshal(raw, &cf) != nil {
 		return nil, st, unsupported
 	}
-	k := cf.ScryptObject
-	if cf.Version != 2 || len(cf.EncryptedKey) != 64 || len(k.Salt) != 32 ||
-		(k.N != 65536 && k.N != 131072) || k.R != 8 || k.P != 1 || k.KeyLen != 32 ||
-		cf.LongNameMax != 0 || cf.FIDO2 != nil || len(cf.FeatureFlags) != 6 ||
-		!cf.IsFeatureFlagSet(configfile.FlagHKDF) || !cf.IsFeatureFlagSet(configfile.FlagGCMIV128) ||
-		!cf.IsFeatureFlagSet(configfile.FlagDirIV) || !cf.IsFeatureFlagSet(configfile.FlagRaw64) ||
-		!cf.IsFeatureFlagSet(configfile.FlagLongNames) || !cf.IsFeatureFlagSet(configfile.FlagEMENames) {
-		return nil, st, unsupported
-	}
-	algo, err := cf.ContentEncryption()
-	if err != nil || algo != cryptocore.BackendGoGCM {
-		return nil, st, unsupported
+	algo, err := vaultCipher(&cf)
+	if err != nil {
+		return nil, st, err
 	}
 	key, err := cf.DecryptMasterKey(pw)
+	defer clear(key)
 	tlog.Warn.Enabled = false
-	if err != nil || len(key) != 32 {
-		clear(key)
+	if err != nil || len(key) != cryptocore.KeyLen {
 		return nil, st, publicError("Could not unlock. Check the passphrase and vault.")
 	}
-	return key, st, nil
+	return cryptocore.New(key, algo, algo.NonceSize*8, true), st, nil
 }
 
 func initVault(parent int, path string, pw []byte) error {
@@ -71,10 +80,13 @@ func initVault(parent int, path string, pw []byte) error {
 		if err := syncMetadata(fd, config); err != nil {
 			return err
 		}
-		key, _, err := unlock(fd, pw)
-		clear(key)
+		core, _, err := unlock(fd, pw)
 		if err != nil {
 			return err
+		}
+		defer core.Wipe()
+		if core.AEADBackend != cryptocore.BackendGoGCM {
+			return unsupported
 		}
 		if _, err = readIV(fd); err != nil {
 			return err
@@ -107,16 +119,14 @@ func openVault(parent int, path string, pw []byte) (*vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, st, err := unlock(fd, pw)
+	core, st, err := unlock(fd, pw)
 	if err != nil {
 		return nil, err
 	}
-	defer clear(key)
 	if !localStillHere(path, parent) {
+		core.Wipe()
 		return nil, changed
 	}
-	core := cryptocore.New(key, cryptocore.BackendGoGCM, 128, true)
-	clear(key)
 	enc := contentenc.New(core, contentenc.DefaultBS)
 	names := nametransform.New(core.EMECipher, true, 0, true, nil, false)
 	args := fusefrontend.Args{Cipherdir: filepath.Join(path, folder), LongNames: true, NoPrealloc: true}

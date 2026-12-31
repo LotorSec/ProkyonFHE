@@ -1,6 +1,6 @@
 # Protection and recovery
 
-[Prokyon on Linux](../README.md) · [Recovery card](RECOVERY-CARD.md) · [Standalone recovery](RECOVERY-CLI.md)
+[Prokyon on Linux](../README.md) · [Test recovery](RECOVERY-READINESS.md) · [Recovery card](RECOVERY-CARD.md) · [Standalone recovery](RECOVERY-CLI.md)
 
 **Start with a disposable vault.** Keep an independent offline backup and the original vault passphrase. The new controls start off for each vault. No existing vault needs conversion.
 
@@ -10,7 +10,7 @@ Check the vault name and location first. When Prokyon can identify the selected 
 
 | Field | Meaning |
 | --- | --- |
-| File encryption | AES-256-GCM protects file contents in a Prokyon Drive vault. The unlocked view reveals ordinary documents. Inner `.pqk` and `.age` locks remain in place. |
+| File encryption | The selected vault uses [AES-256-GCM or XChaCha20-Poly1305](CIPHERS.md) for file contents. **Unknown** means the app cannot identify the cipher. Opening the vault exposes ordinary documents. Inner `.pqk` and `.age` locks remain in place. |
 | New snapshots | Standard or Ninefold applies to future versions. Each older version keeps its original format. Check **Automatic local snapshots** separately to see whether automatic local copies are enabled. |
 | Backup drive | **Approved** means you enrolled a drive for this vault. It can be disconnected or have no current copy. **Not set up** means no drive is enrolled. |
 
@@ -43,7 +43,7 @@ Prokyon checks on startup, after a successful lock, on drive changes and hourly 
 
 1. Lock the active vault. Connect your backup drive, open **Protection → Version history** and choose **Refresh history**. Wait for the scan to finish. The list shows available signed records for the selected vault. With no vault selected, check the vault identifier as well as the date and destination. An empty list can mean a drive is offline. Prokyon verifies the data again during recovery.
 2. Choose **Restore** on the required date and destination. On the original computer, with its local signing key, a listed Standard version needs no key file. Ninefold asks for the original private recovery file. Choose a private, writable parent folder outside the backup. Prokyon creates a new `Prokyon restored …` folder. It leaves the live vault and earlier versions in place.
-3. Select **Open restored vault**. Use the original vault passphrase. To read a `.pqk`, choose **Unlock file…**, pick a private local destination and use a matching `.pqkey` with its own passphrase. If prompted, touch the enrolled USB key or choose the independent recovery key instead. **Export .pqk…** copies the encrypted archive unchanged. Verify the document and lock the restored vault. Readable copies outside it stay readable.
+3. Select **Open restored vault** and unlock it with the original vault passphrase. In Workspace, select the `.pqk` and choose **Unlock file… → Export readable copy…**. Choose a private local destination, then select a matching `.pqkey` and enter its passphrase. Touch or verify on the enrolled [USB device](VERIFIED-USB.md) if prompted. The independent recovery key and recovery passphrase work without a USB device. Verify the document and lock the restored vault. The readable export stays accessible. **Export .pqk…** copies the encrypted archive unchanged.
 4. On a replacement computer or without the original local signing key, use **Import version**. Select the intact `v1-…` directory, your separate verification or recovery file and the destination. Use a trusted Linux account with ownership of the exported files. Keep their private permissions and exact names.
 
 History keeps whole encrypted vault versions. Restore a version to retrieve a single file. **Vault snapshots omit the external file and recovery keys for [post-quantum archives](PORTABLE.md).** Back up both keys for each archive separately. Standalone files and readable originals elsewhere need their own backup plan. Neither the public verification file nor the private Ninefold key can reset a forgotten passphrase or replace a `.pqkey`.
@@ -52,7 +52,11 @@ History keeps whole encrypted vault versions. Restore a version to retrieve a si
 
 **Test recovery** beside a version asks for your saved key file, even on the original computer. Use the verification key for Standard or the private recovery file for Ninefold. Then choose a private parent folder. The check uses a temporary empty Prokyon profile on this computer and creates a real `Prokyon restored …` folder. That folder stays until you remove it.
 
-Success shows **Archive verified on this PC. Check a document next.** for that version, for the current session only. Open the restored vault with the original passphrase and check a document. This does not test another computer.
+Check **Recovery test on this PC** for [three separate results](RECOVERY-READINESS.md). First confirm that the signed backup was restored. Choose **Open restored vault**, enter the original vault passphrase and wait for the unlock check. Keep the restored vault unchanged.
+
+In the restored vault’s Workspace pane, select a streaming version 2 `.pqk` and choose **Unlock file… → Check recovery**. Use that document’s `.recovery.pqkey` and recovery passphrase. Prokyon checks up to 64 MiB of readable content in memory and exports nothing. A file key, a version 1 archive or a larger document cannot complete this step. Test those documents separately with an [ordinary restore](PORTABLE.md#restore).
+
+The result covers this session, this backup and the document you checked. A private preview or readable export does not count toward the document check. Also rehearse recovery on a separate computer.
 
 ### Damaged or unreadable pieces
 
@@ -66,7 +70,7 @@ Before closing, Prokyon rechecks the file and captures the encrypted tree finger
 
 Before returning to an earlier app version, finish any pending backup. Older versions cannot read the extra reminder field in the protection settings and may pause automatic copies. Dismiss the reminder only if you have verified an independent backup or decided to leave this copy without a backup.
 
-To read that document after a restore, unlock the restored vault, select **Files → Browse vault** and click **Unlock** beside its `.age` file. Choose a private local folder and enter the separate file passphrase. That exported copy stays readable after the vault closes.
+For a restored `.age` file, unlock the restored vault and choose **Unlock file… → Export readable copy…** in Workspace. Choose a private local folder and enter the separate file passphrase. That exported copy stays readable after the vault closes. For a short text document, choose **Read privately in Prokyon** to view up to 1 MiB of UTF-8 text without exporting.
 
 ## When to choose Ninefold
 

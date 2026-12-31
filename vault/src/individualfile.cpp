@@ -23,6 +23,8 @@
 #include <linux/magic.h>
 #include <linux/openat2.h>
 #include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -30,6 +32,24 @@
 #include <unistd.h>
 
 namespace IndividualFile {
+bool TouchSequence::accept(QByteArrayView line) {
+    if (pair) {
+        if (!seal || !required) return false;
+        static constexpr QByteArrayView steps[] = {
+            "T main-register\n", "T main-protect\n", "T swap\n", "T spare-register\n",
+            "T spare-protect\n", "T spare-verify\n", "T swap-back\n", "T main-verify\n"
+        };
+        const int index = step ? step - 3 : 0;
+        if (index < 0 || index >= 8 || line != steps[index]) return false;
+        step = 4 + index;
+    } else if (!seal && !step && line == "T verified\n") step = 12;
+    else if (line == "T register\n" && required && !step) step = 1;
+    else if (line == "T protect\n" && required && step == 1) step = 2;
+    else if (line == "T verify\n" && (seal ? required && step == 2 : !step)) step = 3;
+    else return false;
+    return true;
+}
+
 struct Receipt::Proof {
     QString path, output, vaultMountId;
     Storage::Location parent, target;
@@ -367,10 +387,12 @@ struct HelperProgress {
     }
 };
 
+enum class ReadMode { Export, Snapshot, Recovery };
 Result run(const QString &helper, bool seal, QByteArrayView password, int input, int output,
            const std::atomic_bool *cancel, QByteArray &response, int key = -1,
            int backup = -1, QByteArrayView recovery = {}, StreamControl *control = nullptr,
-           ShareAction shareAction = ShareAction::None, bool requireTouch = false) {
+           ShareAction shareAction = ShareAction::None, bool requireTouch = false,
+           bool verifiedPair = false, ReadMode mode = ReadMode::Export) {
     const bool portable = key >= 0 && shareAction == ShareAction::None;
     const Fd source(::fcntl(input, F_DUPFD_CLOEXEC, 7)), target(::fcntl(output, F_DUPFD_CLOEXEC, 7));
     const Fd pass(passwordPipe(password, recovery));
@@ -399,7 +421,11 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     params.lowestFileDescriptorToClose = key >= 0 ? (backup >= 0 ? 7 : 6) : 5;
     child.setUnixProcessParameters(params);
     child.setChildProcessModifier([&child, in=source.fd, out=target.fd, secret=pass.fd,
-                                   owner=primary.fd, fallback=secondary.fd, parent=::getpid()] {
+                                   owner=primary.fd, fallback=secondary.fd, parent=::getpid(), mode] {
+        if (mode != ReadMode::Export) {
+            const struct rlimit limit{snapshotLimit, snapshotLimit};
+            if (::setrlimit(RLIMIT_FSIZE, &limit)) child.failChildProcessModifier("size", errno);
+        }
         // A paused helper must not keep credentials or temporary files alive
         // if the GUI worker disappears. Check the race before prctl as well.
         if (owner >= 0 && (::prctl(PR_SET_PDEATHSIG, SIGKILL) || ::getppid() != parent))
@@ -418,10 +444,11 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     if (portable) {
         const auto pq = runtime();
         if (!pq.available()) return Result::Failed;
+        if (verifiedPair && !requireTouch) return Result::Invalid;
         if (requireTouch) {
             if (!seal) return Result::Invalid;
-            action = "seal-touch";
-        }
+            action = verifiedPair ? "seal-verified" : "seal-touch";
+        } else if (mode == ReadMode::Recovery) action = "check-recovery";
         child.start(pq.python, {"-I", "-B", pq.script, action});
     } else {
         child.start(helper, {action});
@@ -438,7 +465,7 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     constexpr int idleLimit = 30 * 60 * 1000;
     QDeadlineTimer deadline(idleLimit);
     HelperProgress progress;
-    int touch = 0;
+    TouchSequence sequence{seal, requireTouch, verifiedPair};
     response.clear();
     for (;;) {
         if (cancelled(cancel)) return Result::Cancelled;
@@ -447,11 +474,8 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
             const auto line = child.readLine(132);
             if (!response.isEmpty() || !line.endsWith('\n')) return Result::Failed;
             if (portable && line.startsWith("T ")) {
-                if (line == "T register\n" && requireTouch && !touch) touch = 1;
-                else if (line == "T protect\n" && requireTouch && touch == 1) touch = 2;
-                else if (line == "T verify\n" && (seal ? requireTouch && touch == 2 : !touch)) touch = 3;
-                else return Result::Failed;
-                if (control) control->touch = touch;
+                if (!sequence.accept(line)) return Result::Failed;
+                if (control) control->touch = sequence.step;
                 deadline.setRemainingTime(60000);
             } else if (portable && line.startsWith("P ")) {
                 if (control) control->touch = 0;
@@ -485,7 +509,7 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     if (portable && child.exitCode() == 4) return Result::TouchUnavailable;
     if (portable && child.exitCode() == 3) return Result::NoSpace;
     if (child.exitCode() == 2) return Result::Invalid;
-    if (child.exitCode() || (requireTouch && touch != 3) || child.bytesAvailable() || response.size() != 130) return Result::Failed;
+    if (child.exitCode() || !sequence.complete() || child.bytesAvailable() || response.size() != 130) return Result::Failed;
     return Result::Ok;
 }
 
@@ -754,6 +778,77 @@ Result copyArchive(const Stage &archive, const struct stat &verified, const QByt
 }
 } // namespace
 
+Snapshot::~Snapshot() {
+    if (fd >= 0) ::close(fd);
+}
+
+bool canReadPrivate(const PortableFile &r) {
+    const bool pq = r.source.endsWith(".pqk");
+    if (r.seal || r.document() || r.requireTouch || r.verifiedPair || r.token.isEmpty()
+        || (!pq && (!r.source.endsWith(".age") || r.source.endsWith(".share.age")))
+        || QFileInfo(r.source).fileName().size() <= 4) return false;
+    QString token;
+    if (r.sourceInVault) {
+        if (!r.vaultFolder.current() || QFileInfo(r.source).path() != r.vaultFolder.root
+            || !identifyVault(r.source, r.vaultFolder.mountId, token)) return false;
+    } else if (!identify(r.source, token)) return false;
+    if (r.token != token) return false;
+    return !pq || (portableAvailable() && r.keyFolder.current() && r.keyFolder.inode
+        && QFileInfo(r.keyPath).path() == r.keyFolder.root && r.keyPath.endsWith(".pqkey")
+        && identify(r.keyPath, token) && token == r.keyToken);
+}
+
+Result readPrivate(const QString &helper, const PortableFile &r, QByteArrayView password,
+                   bool recoveryOnly, const std::atomic_bool *cancel, StreamControl *control,
+                   Snapshot &snapshot) {
+    const bool pq = r.source.endsWith(".pqk");
+    if (snapshot.fd >= 0 || (!pq && (recoveryOnly || !safePath(helper)))
+        || !Storage::validPassphrase(password, false) || !canReadPrivate(r)) return Result::Invalid;
+    if (cancelled(cancel)) return Result::Cancelled;
+    const auto name = QFile::encodeName(QFileInfo(r.source).fileName());
+    const auto keyName = QFile::encodeName(QFileInfo(r.keyPath).fileName());
+    Directory from, keys;
+    Input source, key;
+    if (!from.open(r.source, r.sourceInVault ? Place::Vault : Place::Local, r.vaultFolder.mountId)
+        || (r.sourceInVault && !r.vaultFolder.matches(from.root.fd))
+        || !source.open(from, name) || tokenFor(from, source.info) != r.token) return Result::Changed;
+    if (pq && (!keys.open(r.keyPath, Place::Local, {}) || !r.keyFolder.matches(keys.root.fd)
+        || !key.open(keys, keyName) || tokenFor(keys, key.info) != r.keyToken)) return Result::Changed;
+
+    const Fd memory(::memfd_create("prokyon-private", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    if (memory.fd < 0 || ::fchmod(memory.fd, 0600)) return Result::Failed;
+    if (control) control->total = totalWork;
+    QByteArray response;
+    auto result = run(helper, false, password, source.handle.fd, memory.fd, cancel, response,
+                      key.handle.fd, -1, {}, control, ShareAction::None, false, false,
+                      recoveryOnly ? ReadMode::Recovery : ReadMode::Snapshot);
+    struct stat out{};
+    // A native age file just over the limit can fit the conservative
+    // preflight bound. Only authenticated bytes reach this descriptor.
+    if (!pq && result == Result::Failed && !::fstat(memory.fd, &out)
+        && out.st_size == snapshotLimit) return Result::NoSpace;
+    if (result != Result::Ok) return result;
+    if (::fcntl(memory.fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL)
+        || ::fstat(memory.fd, &out) || out.st_nlink || out.st_size < 0 || out.st_size > snapshotLimit)
+        return Result::Failed;
+    if (control) control->phase = 6;
+    QByteArray cipher, plain;
+    result = digest(source.handle.fd, source.info.st_size, cancel, cipher, control, helperWork);
+    if (result != Result::Ok) return result;
+    result = digest(memory.fd, out.st_size, cancel, plain, control, helperWork + digestWork);
+    if (result != Result::Ok) return result;
+    if (response != plain + ' ' + cipher + '\n') return Result::Failed;
+    if (!from.location.current() || !from.matches(name, source.info)
+        || (pq && (!keys.location.current() || !keys.matches(keyName, key.info)))) return Result::Changed;
+    if (cancelled(cancel)) return Result::Cancelled;
+    if (!recoveryOnly) {
+        snapshot.fd = ::open(descriptor(memory.fd).constData(), O_RDONLY | O_CLOEXEC);
+        if (snapshot.fd < 0) return Result::Failed;
+        snapshot.size = out.st_size;
+    }
+    return Result::Ok;
+}
+
 QString PortableFile::output() const {
     if (document()) {
         if (!seal || sourceInVault || source != m_document->path || vaultFolder.root != m_document->vault.root)
@@ -841,7 +936,7 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
     QByteArray response;
     auto result = run({}, seal, password, input.handle.fd, output.file.fd, cancel, response,
                       seal ? owner.file.fd : credential.handle.fd, backup.file.fd, recovery, control,
-                      ShareAction::None, request.requireTouch);
+                      ShareAction::None, request.requireTouch, request.verifiedPair);
     if (result != Result::Ok) return result;
     if (control) {
         control->phase = 6;

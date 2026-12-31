@@ -18,6 +18,7 @@
 
 #include <QTemporaryDir>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QtTest>
 #include <memory>
 #include <sys/stat.h>
@@ -53,7 +54,7 @@ QByteArray contents(const QString &name) {
 
 class WorkspaceTests final : public QObject {
     Q_OBJECT
-    enum class WindowCase { Create, Workflow, Offline, Export, CloseDuringExport, Tools, Panic, BusyLock, EmergencyBusy, LockDropdown };
+    enum class WindowCase { Create, Private, Workflow, Offline, Export, CloseDuringExport, Tools, Panic, BusyLock, EmergencyBusy, LockDropdown };
     QTemporaryDir home, runtime;
     const Storage::Tools tools{qEnvironmentVariable("ENGINE"), qEnvironmentVariable("WORKER"), runtime.path()};
     const QString password = "disposable test vault password";
@@ -393,6 +394,19 @@ private slots:
         QCOMPARE(contents(path), sample);
     }
     void desktopCreate() { runWindow(WindowCase::Create); }
+    void desktopPrivateArchive() {
+        if (Storage::fileHelper().isEmpty()) QSKIP("File helper unavailable");
+        const auto path = input + "/note.txt";
+        QString token;
+        QVERIFY(IndividualFile::identify(path, token));
+        IndividualFile::Receipt receipt;
+        QCOMPARE(IndividualFile::process(Storage::fileHelper(), path, true,
+                     password.toUtf8(), nullptr, receipt, token), IndividualFile::Result::Ok);
+        QVERIFY(QFile::rename(receipt.output, input + "/read.txt.age"));
+        outside->refresh();
+        QTRY_VERIFY(idle() && row(outside, "read.txt.age") >= 0);
+        runWindow(WindowCase::Private);
+    }
     void desktopWorkflow() { runWindow(WindowCase::Workflow); }
     void desktopExportApproval() { runWindow(WindowCase::Export); }
     void desktopCloseDuringExport() { runWindow(WindowCase::CloseDuringExport); }
@@ -510,6 +524,41 @@ private:
             return;
         }
         QTRY_VERIFY(item("vaultNewFile") && item("localRow0"));
+        if (scenario == WindowCase::Private) {
+            app->singleFile()->setShield(&shield);
+            const auto reset = qScopeGuard([&] { app->singleFile()->setShield(nullptr); });
+            QVERIFY(click("localRow" + QString::number(row(outside, "read.txt.age"))));
+            for (const auto &action : {QString("privateRead"), QString("archiveShield"), QString("archiveExport")}) {
+                if (action == "archiveShield" && !shield.available()) continue;
+                QVERIFY(click("localProtectFile"));
+                QTRY_VERIFY(item("privateRead") && item("archiveExport") && !item("checkRecovery"));
+                QVERIFY(click(action));
+                QTRY_VERIFY(item("filePassword"));
+                QCOMPARE(app->singleFile()->privateRead(), action != "archiveExport");
+                if (action == "archiveExport") {
+                    QVERIFY(click("cancelFile"));
+                    QTRY_VERIFY(idle());
+                    break;
+                }
+                item("filePassword")->setProperty("text", password);
+                QVERIFY(click("submitFile"));
+                QTRY_VERIFY_WITH_TIMEOUT(idle(), 15000);
+                QVERIFY2(!app->singleFile()->failed(), qPrintable(app->singleFile()->note()));
+                if (action == "privateRead") {
+                    QTRY_VERIFY(item("privateText"));
+                    QCOMPARE(item("privateText")->property("text").toString(), QString("outside note"));
+                    QTest::keyClick(window, Qt::Key_Escape);
+                    QTRY_VERIFY(!item("privateText"));
+                } else {
+                    QTRY_VERIFY(shield.fromLockedFile() && item("closeShield"));
+                    QVERIFY(click("closeShield"));
+                    QTRY_VERIFY(!shield.fromLockedFile());
+                }
+            }
+            QVERIFY(!QFileInfo::exists(input + "/read.txt"));
+            QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+            return;
+        }
         if (scenario == WindowCase::BusyLock || scenario == WindowCase::EmergencyBusy) {
             const bool emergency = scenario == WindowCase::EmergencyBusy;
             const auto path = Storage::view(tools).path + "/busy.txt";

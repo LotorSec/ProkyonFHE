@@ -1,6 +1,7 @@
 #include "shield.h"
 #include "filebrowser.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -13,8 +14,36 @@
 #include <QtTest>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+static constexpr int allSeals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
+
+static bool makeSnapshot(QFile &out, const QByteArray &data, int seals = allSeals) {
+    const int fd = memfd_create("shield-test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (fd < 0) return false;
+    if (!out.open(fd, QIODevice::ReadWrite, QFileDevice::AutoCloseHandle)) {
+        close(fd);
+        return false;
+    }
+    return out.write(data) == data.size() && out.flush() && !fcntl(fd, F_ADD_SEALS, seals);
+}
+
+// Find a second reference to this test inode, independent of descriptor reuse.
+static int otherHandle(int fd) {
+    struct stat original{};
+    if (fstat(fd, &original)) return -2;
+    const auto entries = QDir("/proc/self/fd").entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+    for (const auto &name : entries) {
+        const int other = name.toInt();
+        struct stat st{};
+        if (other != fd && !fstat(other, &st) && st.st_dev == original.st_dev && st.st_ino == original.st_ino)
+            return other;
+    }
+    return -1;
+}
 
 // This executable doubles as a tiny synthetic command-line tool. Exercise
 // the actual sandbox and exit before any Qt application starts in the guest.
@@ -93,6 +122,132 @@ private slots:
         QVERIFY(shield.document().isEmpty());
         shield.stop();
         QVERIFY(shield.status().isEmpty() && shield.result().isEmpty());
+    }
+    void snapshotValidation() {
+        ShieldController shield;
+        QCOMPARE(shield.metaObject()->indexOfMethod("offerSnapshot(int,QString)"), -1);
+        QFile input;
+        QVERIFY(makeSnapshot(input, "fixture"));
+        const auto label = QStringLiteral("notes.pqk");
+        shield.setLockdown(true);
+        QVERIFY(!shield.offerSnapshot(input.handle(), label));
+        shield.setLockdown(false);
+        if (!shield.available()) {
+            QVERIFY(!shield.offerSnapshot(input.handle(), label));
+            QCOMPARE(otherHandle(input.handle()), -1);
+            return;
+        }
+        QVERIFY(!shield.offerSnapshot(-1, label));
+        QVERIFY(!shield.offerSnapshot(input.handle(), "  "));
+        QVERIFY(!shield.offerSnapshot(input.handle(), "one\ntwo"));
+        QVERIFY(!shield.offerSnapshot(input.handle(), QStringLiteral("one\u202etwo")));
+        QVERIFY(writeFixture("ordinary"));
+        QFile regular(file);
+        QVERIFY(regular.open(QIODevice::ReadOnly));
+        QVERIFY(!shield.offerSnapshot(regular.handle(), label));
+        for (int missing : {allSeals, F_SEAL_WRITE, F_SEAL_GROW, F_SEAL_SHRINK, F_SEAL_SEAL}) {
+            QFile partial;
+            QVERIFY(makeSnapshot(partial, "fixture", allSeals & ~missing));
+            QVERIFY(!shield.offerSnapshot(partial.handle(), label));
+            QCOMPARE(otherHandle(partial.handle()), -1);
+        }
+        QVERIFY(!shield.canGrant() && !shield.busy() && shield.document().isEmpty());
+        for (int extra : {1, 0}) {
+            QFile large;
+            QVERIFY(makeSnapshot(large, {}, 0));
+            QCOMPARE(ftruncate(large.handle(), 64 * 1024 * 1024 + extra), 0);
+            QCOMPARE(fcntl(large.handle(), F_ADD_SEALS, allSeals), 0);
+            QCOMPARE(shield.offerSnapshot(large.handle(), label), extra == 0);
+            shield.stop();
+            QCOMPARE(otherHandle(large.handle()), -1);
+        }
+    }
+    void snapshotApproval() {
+        ShieldController shield;
+        if (!shield.available()) QSKIP("Shield disabled");
+        QFile input;
+        QVERIFY(makeSnapshot(input, "one two\n"));
+        // Even a label naming a real file must never become the source.
+        QVERIFY(writeFixture("a different file on disk"));
+        QSignalSpy started(&shield.m_process, &QProcess::started);
+        QVERIFY(shield.offerSnapshot(input.handle(), file));
+        QVERIFY(shield.canGrant() && shield.fromLockedFile() && !shield.busy());
+        QCOMPARE(shield.m_timer.interval(), 60000);
+        const auto deadline = shield.m_deadline.deadline();
+        const int copy = otherHandle(input.handle());
+        QVERIFY(copy >= 3);
+        QCOMPARE(fcntl(copy, F_GETFD), FD_CLOEXEC);
+        QCOMPARE(fcntl(copy, F_GETFL) & O_ACCMODE, O_RDONLY);
+        QCOMPARE(lseek(input.handle(), 0, SEEK_CUR), 8);
+        QCOMPARE(lseek(input.handle(), 2, SEEK_SET), 2);
+        QCOMPARE(lseek(copy, 0, SEEK_CUR), 0);
+        QVERIFY(!shield.offerSnapshot(input.handle(), "replacement.age"));
+        input.close();
+        shield.pick(false);
+        shield.selectRow(nullptr, 0);
+        shield.choose(file, false);
+        QVERIFY(shield.canGrant() && shield.fromLockedFile() && !shield.busy());
+        QCOMPARE(shield.document(), file);
+        shield.choose(QCoreApplication::applicationFilePath(), true);
+        QTRY_VERIFY(!shield.busy());
+        QCOMPARE(shield.program(), QCoreApplication::applicationFilePath());
+        shield.wordCount();
+        QCOMPARE(shield.program(), "/usr/bin/wc");
+        QCOMPARE(shield.m_deadline.deadline(), deadline);
+        QCOMPARE(started.count(), 0);
+        shield.grant(30);
+        QVERIFY(!shield.canGrant() && shield.active());
+        QTRY_VERIFY(!shield.busy());
+        QVERIFY2(!shield.error(), qPrintable(shield.status()));
+        QCOMPARE(shield.result().simplified(), "1 2 8 /input/document");
+        QVERIFY(!shield.canGrant() && !shield.m_grant);
+        shield.grant(30);
+        QVERIFY(!shield.busy());
+        QCOMPARE(started.count(), 1);
+        shield.stop();
+        QVERIFY(!shield.fromLockedFile() && shield.document().isEmpty());
+        setup(shield, "ordinary", false);
+        QVERIFY(shield.canGrant() && !shield.fromLockedFile());
+    }
+    void snapshotCancellation() {
+        QFile input;
+        QVERIFY(makeSnapshot(input, "wait"));
+        const auto label = QStringLiteral("notes.age");
+        ShieldController shield;
+        if (!shield.available()) QSKIP("Shield disabled");
+        QSignalSpy started(&shield.m_process, &QProcess::started);
+        QVERIFY(shield.offerSnapshot(input.handle(), label));
+        shield.m_deadline = QDeadlineTimer(0, Qt::PreciseTimer);
+        shield.grant(30);
+        QVERIFY(!shield.canGrant() && shield.error());
+        QCOMPARE(otherHandle(input.handle()), -1);
+        QVERIFY(shield.offerSnapshot(input.handle(), label));
+        shield.m_timer.start(5);
+        QTRY_VERIFY(!shield.fromLockedFile() && shield.error());
+        QCOMPARE(otherHandle(input.handle()), -1);
+        QVERIFY(shield.offerSnapshot(input.handle(), label));
+        shield.choose(QCoreApplication::applicationFilePath(), true);
+        shield.setLockdown(true);
+        shield.setLockdown(false);
+        QCoreApplication::processEvents();
+        QVERIFY(!shield.busy() && !shield.canGrant() && shield.document().isEmpty());
+        QCOMPARE(otherHandle(input.handle()), -1);
+        QVERIFY(shield.offerSnapshot(input.handle(), label));
+        shield.grant(30);
+        QVERIFY(shield.m_read);
+        shield.m_read->waitForFinished();
+        shield.stop();
+        QCoreApplication::processEvents();
+        QCOMPARE(otherHandle(input.handle()), -1);
+        QCOMPARE(started.count(), 0);
+        QVERIFY(shield.offerSnapshot(input.handle(), label));
+        shield.choose(QCoreApplication::applicationFilePath(), true);
+        QTRY_VERIFY(!shield.busy());
+        shield.grant(30);
+        QTRY_COMPARE(shield.m_stdout, QByteArray("pending"));
+        shield.setLockdown(true);
+        QVERIFY(!shield.busy() && !shield.canGrant() && shield.document().isEmpty() && shield.result().isEmpty());
+        QCOMPARE(otherHandle(input.handle()), -1);
     }
     void rejectsInvalidDocuments() {
         ShieldController shield;
@@ -391,12 +546,20 @@ private slots:
         auto *run = window->findChild<QQuickItem *>("runShield");
         QVERIFY(run && !run->isEnabled());
         if (!session.available()) return;
-        setup(session, "one two\n", false);
+        auto *pickFile = window->findChild<QQuickItem *>("chooseShieldFile");
+        auto *pickTool = window->findChild<QQuickItem *>("chooseShieldTool");
+        QVERIFY(pickFile && pickTool);
+        QFile input;
+        QVERIFY(makeSnapshot(input, "one two\n"));
+        QVERIFY(session.offerSnapshot(input.handle(), "notes.pqk"));
+        QTRY_VERIFY(!pickFile->isVisible() && !pickFile->isEnabled() && pickTool->isEnabled());
         QTRY_VERIFY(run->isEnabled() && run->isVisible());
         auto *clear = window->findChild<QQuickItem *>("stopShield");
         QVERIFY(clear && clear->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clear->mapToScene(clear->boundingRect().center()).toPoint());
         QTRY_VERIFY(!run->isEnabled() && session.document().isEmpty());
+        QCOMPARE(otherHandle(input.handle()), -1);
+        QTRY_VERIFY(pickFile->isVisible() && pickFile->isEnabled());
         setup(session, "one two\n", false);
         QTRY_VERIFY(run->isEnabled() && run->isVisible());
         const auto point = run->mapToScene(run->boundingRect().center()).toPoint();
@@ -417,6 +580,12 @@ private slots:
         QTRY_COMPARE(locked.count(), 1);
         QTRY_VERIFY(!panel->property("visible").toBool() && !dropdown->property("visible").toBool());
         QTRY_VERIFY(session.result().isEmpty() && session.document().isEmpty());
+        QVERIFY(session.offerSnapshot(input.handle(), "notes.age"));
+        QVERIFY(QMetaObject::invokeMethod(panel, "open"));
+        QTRY_VERIFY(panel->property("opened").toBool() && run->isEnabled());
+        lock.autoLock();
+        QTRY_VERIFY(!panel->property("visible").toBool() && session.document().isEmpty());
+        QCOMPARE(otherHandle(input.handle()), -1);
     }
 };
 

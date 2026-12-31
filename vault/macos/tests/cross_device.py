@@ -21,7 +21,7 @@ MESSAGE = "One two three — 東京\n".encode("utf-8")
 ANSWER = "Four five six — café\n"
 
 
-def linux(engine, target, prepare):
+def linux(engine, target, prepare, xchacha=False):
     check(sys.platform == "linux", "Linux required")
     with fixture() as root:
         parent = root / "parent"
@@ -30,9 +30,13 @@ def linux(engine, target, prepare):
         if prepare:
             target.mkdir(mode=0o700)
             cipher.mkdir()
-            with start([engine, "-quiet", "-nosyslog", "-scryptn=17", "-init", "--", cipher], root) as proc:
+            profile = ["-xchacha"] if xchacha else []
+            with start([engine, "-quiet", "-nosyslog", "-scryptn=17", *profile, "-init", "--", cipher], root) as proc:
                 proc.communicate(input=MARKER + b"\n", timeout=60)
                 check(proc.returncode == 0, "fixture init failed")
+            flags = json.loads((cipher / "gocryptfs.conf").read_bytes())["FeatureFlags"]
+            check(("XChaCha20Poly1305" in flags) == xchacha and ("GCMIV128" in flags) != xchacha,
+                  "wrong vault profile")
             with mounted(engine, parent, PUBLIC_LABEL) as view:
                 (view / "Documents").mkdir()
                 local_write(view / "Documents/linux.txt", MESSAGE)
@@ -67,12 +71,15 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=["prepare", "respond", "verify"])
     parser.add_argument("binary", type=Path, help="gocryptfs for prepare/verify, app helper for respond")
     parser.add_argument("fixture_folder", type=Path)
+    parser.add_argument("--xchacha", action="store_true", help="prepare an XChaCha20-Poly1305 vault")
     args = parser.parse_args()
+    if args.xchacha and args.mode != "prepare":
+        parser.error("--xchacha only applies to prepare")
     os.umask(0o077)
     binary = args.binary.resolve(strict=True)
     target = args.fixture_folder.resolve()
     if args.mode == "respond":
         respond(binary, target)
     else:
-        linux(binary, target, args.mode == "prepare")
+        linux(binary, target, args.mode == "prepare", args.xchacha)
     print("PASS public fixture", args.mode)

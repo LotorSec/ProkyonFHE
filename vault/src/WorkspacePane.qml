@@ -35,6 +35,7 @@ Rectangle {
     signal createVault()
     signal chooseVault()
     signal unlockVault()
+    signal openPrivate()
     signal manageFolders()
 
     readonly property string prefix: inside ? "vault" : "local"
@@ -546,6 +547,14 @@ Rectangle {
                         else if (backend.exists) pane.unlockVault()
                         else pane.createVault()
                     }
+                }
+                ActionButton {
+                    visible: pane.inside && !pane.browse && backend.exists && backend.ready && !!backend.privateView?.available
+                    Layout.alignment: Qt.AlignHCenter; Layout.maximumWidth: parent.width
+                    objectName: "vaultOpenPrivate"
+                    text: qsTr("Open in Prokyon")
+                    glyph: "eye"; primary: true; enabled: pane.idle
+                    onClicked: pane.openPrivate()
                 }
                 ActionButton {
                     visible: pane.inside && !pane.browse && !backend.mounted && !backend.busy

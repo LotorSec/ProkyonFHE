@@ -27,6 +27,7 @@
 
 #include "backend.h"
 #include "localchannel.h"
+#include "passphrasegenerator.h"
 #include "sharing.h"
 #include "shield.h"
 #include "vaulteditor.h"
@@ -152,10 +153,12 @@ int main(int argc, char *argv[]) {
     desktop.setVaultStatus(backend.statusKey());
 
     AnswerPreview answerPreview;
+    PassphraseGenerator passphraseGenerator;
     RecoveryGuide recoveryGuideExport;
     UnifiedController unified;
     QObject::connect(backend.compute(), &ComputeJob::cleared, &unified, &UnifiedController::close);
     ShieldController shield;
+    backend.singleFile()->setShield(&shield);
     QObject::connect(&backend, &Backend::lockdownChanged, &shield, &ShieldController::setLockdown);
     QObject::connect(&backend, &Backend::lockdownChanged, &unified, &UnifiedController::setLockdown);
     Sharing sharing(&backend);
@@ -180,6 +183,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("passphraseGenerator", &passphraseGenerator);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("desktop", &desktop);
     engine.setInitialProperties({{"auxiliary", QStringLiteral("workspace")}, {"width", 1190}});
