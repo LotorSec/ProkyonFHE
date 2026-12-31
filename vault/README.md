@@ -1,8 +1,8 @@
-![Prokyon Vault](docs/prokyon-vault.svg)
-
 # Prokyon desktop guide
 
-Keep your files in an encrypted vault, edit notes there and decide when a tool gets to read a copy. Prokyon works locally without an account. The aim is to limit what other software, including automated assistants, can see.
+Prokyon is an encrypted file vault for Linux and macOS. Keep the vault locked while an AI agent works elsewhere on your computer. On Linux, a separate file lock can protect selected documents even while the vault is open. [What an AI agent can still read](docs/ENCRYPTION.md#what-an-ai-agent-can-still-do).
+
+For long-term copies, the [optional Linux archive format](docs/PORTABLE.md) uses AES-256-GCM for file contents, ML-KEM-1024 for key establishment and two post-quantum signatures, ML-DSA-87 and SLH-DSA. This experimental format applies to files you explicitly protect with it.
 
 Linux desktop preview **0.4.0-preview.1** · In active development · [MIT](LICENSE) · [LotorSec](https://github.com/LotorSec)
 

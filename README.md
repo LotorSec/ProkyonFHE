@@ -1,27 +1,14 @@
-<h1 align="center">
-  <img src="vault/docs/prokyon-vault.svg" width="100%" alt="Prokyon Vault — encrypted storage for Linux and macOS">
-</h1>
+# <img src="vault/share/prokyon-personal.svg" width="34" height="34" align="middle" alt=""> Prokyon Vault
 
-<p align="center">
-  <strong>Keep files encrypted on your own devices. See which copies are still readable.</strong><br>
-  Local vaults, verified recovery and tools to limit what software can access.
-</p>
+Prokyon is an **encrypted file vault for Linux and macOS** designed to reduce the risk of file theft in AI-assisted attacks. Keep sensitive folders locked while an AI agent works on other files.
 
-<p align="center">
-  <a href="vault/docs/BUILD.md"><strong>Build for Linux</strong></a> &nbsp; · &nbsp;
-  <a href="vault/macos/README.md#local-build"><strong>Build for Mac</strong></a> &nbsp; · &nbsp;
-  <a href="vault/docs/ENCRYPTION.md">How it works</a> &nbsp; · &nbsp;
-  <a href="#prokyonfhe">FHE research</a>
-</p>
+The vault encrypts file contents with AES-256-GCM. On Linux, you can also protect individual files with an experimental [post-quantum archive](#post-quantum-file-protection) that combines ML-KEM-1024, ML-DSA-87 and SLH-DSA.
+
+[Build on Linux](vault/docs/BUILD.md) · [Build on macOS](vault/macos/README.md#local-build) · [AI access controls](#limiting-what-ai-agents-can-read) · [How encryption works](vault/docs/ENCRYPTION.md) · [FHE research](#prokyonfhe)
 
 ![Linux workspace with local files on the left, the open vault on the right and a vault list in the sidebar](vault/docs/workspace-preview.png)
 
-<p align="center">
-  <a href="CHANGELOG.md">0.4.0 development preview</a> &nbsp; · &nbsp;
-  <a href="vault/docs/EXPERIENCE.md">Platform support</a> &nbsp; · &nbsp;
-  <a href="vault/docs/TERMINAL.md">Terminal guide</a> &nbsp; · &nbsp;
-  <a href="LICENSE">MIT license</a>
-</p>
+*Linux workspace, [0.4.0 development preview](CHANGELOG.md).* [Compare platforms](vault/docs/EXPERIENCE.md) · [Terminal guide](vault/docs/TERMINAL.md)
 
 ## Start with one folder
 
@@ -29,7 +16,7 @@ Create a vault on your computer or an external drive. Pick the folders you want,
 
 | Platform | Getting started | What’s included |
 |---|---|---|
-| **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, file locks, sharing, Shield, Ninefold recovery and private computation |
+| **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, file locks, optional post-quantum archives, sharing, Shield, Ninefold recovery and private computation |
 | **macOS 14+** · Apple silicon | [Set up the workspace](vault/macos/README.md#create-and-organize) | The same vault format, multiple vaults, private notes and Auto-protect inside the app |
 
 Both previews work without an account or a dedicated GPU. To move a vault between systems, [follow the transfer guide](vault/macos/README.md#moving-a-vault-between-linux-and-macos).
@@ -46,19 +33,36 @@ Compare the two displayed folders to see which files match. Hidden files, subfol
 
 </details>
 
-## Control what software can read
+## Limiting what AI agents can read
 
-A lost drive is one risk. A program or AI assistant with access to your files can also copy a document while you work. Prokyon encrypts stored file contents and names when the vault is locked. On Linux, an unlocked vault behaves like a folder that other programs running as you can read.
+An AI assistant might follow a malicious instruction hidden in a document and try to collect other files. **Keep the vault locked during unattended work.** An agent that can only read the locked storage sees encrypted file contents and names. It may still see file sizes and timestamps.
+
+On Linux, an unlocked vault appears as a regular folder. An agent running with your permissions can read ordinary files there. For documents you rarely need, use a separate file passphrase so they stay locked even when you open the vault.
 
 | Linux feature | What you control |
 |---|---|
 | [Double lock](vault/README.md#choose-a-lock-level) | Keep a document behind a separate passphrase while the rest of the vault is open. |
 | [Shield](vault/docs/SHIELD.md) | Give one compatible local command-line tool a read-only copy of one file for a limited time. Shield only restricts the tool it starts. |
 | [Encrypted sharing](vault/docs/SHARING.md) | Verify a recipient’s key and make an encrypted package to deliver yourself. |
-| [Post-quantum archives](vault/docs/PORTABLE.md) | Create an experimental portable copy with independent file and recovery credentials. |
 | [Private computation](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) | Approve a calculation, check the result and decide separately whether to release it. The local demo uses generated records and has no live AI connection. |
 
+[What an agent can still access](vault/docs/ENCRYPTION.md#what-an-ai-agent-can-still-do) depends on its permissions. Prokyon cannot stop a program that controls your account from capturing a passphrase or copying a document you have already opened.
+
 [Homomorphic encryption](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) lets a worker calculate with encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the answer. File storage and recovery work independently of this research feature.
+
+## Post-quantum file protection
+
+In the [Linux build with post-quantum support](vault/docs/BUILD.md#add-post-quantum-files), choose **Protect → Advanced** to create a separate `.pqk` archive. AES-256-GCM encrypts the file data. Three post-quantum algorithms protect the keys and signed records.
+
+| Algorithm | Role in the archive |
+|---|---|
+| [ML-KEM-1024](https://csrc.nist.gov/pubs/fips/203/final) | Establishes separate secrets for opening the archive with the file key or the recovery key. |
+| [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final) | Signs the manifest and version records that Prokyon checks when opening a copy. |
+| [SLH-DSA-SHA2-256s](https://csrc.nist.gov/pubs/fips/205/final) | Uses a separate signing key to authenticate the policy that authorizes the archive signer. |
+
+Prokyon checks both ways to restore the archive before saving it. Either matching key file and its own passphrase can recover the contents. **The original stays readable.** Creating the archive leaves the rest of the vault unchanged.
+
+[Archive format and recovery steps](vault/docs/PORTABLE.md) · [How the layers fit together](vault/docs/ENCRYPTION.md#a-separate-option-for-long-term-copies)
 
 ## Recover a backup with five of nine pieces
 
