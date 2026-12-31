@@ -55,7 +55,7 @@ void Protection::sync() {
     m_listing = false;
     m_guarded = false;
     m_restored.clear();
-    m_checked.clear();
+    m_checked.clear(); m_checkedAt.clear();
     m_externalCheck.clear();
     m_waitingDrive = false;
     m_keepNotice = false;
@@ -283,7 +283,11 @@ void Protection::updateList() {
 void Protection::refresh() { if (!busy()) updateList(); }
 QVariantList Protection::history() const {
     QVariantList entries;
-    for (const auto &v : m_history) entries.append(v.display());
+    for (const auto &v : m_history) {
+        auto entry = v.display();
+        entry.insert("selectedVault", !m_key.isEmpty() && m_key == v.key);
+        entries.append(entry);
+    }
     return entries;
 }
 
@@ -335,7 +339,7 @@ bool Protection::checkRecovery(const QString &id) {
         m_expected = id;
         m_package = entry.path;
         m_kit.clear();
-        m_checked.clear();
+        m_checked.clear(); m_checkedAt.clear();
         choose(Secret);
         return true;
     }
@@ -534,7 +538,10 @@ void Protection::finish() {
         outcome.result = Result::Changed;
     }
     m_working = false;
-    if (m_task == Task::Drill && outcome.result == Result::Saved) m_checked = m_expected;
+    if (m_task == Task::Drill && outcome.result == Result::Saved) {
+        m_checked = m_expected;
+        m_checkedAt = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
+    }
     m_drill = false;
     m_kit.clear();
     m_expected.clear();

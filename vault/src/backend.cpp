@@ -28,7 +28,7 @@ QString lastBackup(const QString &root) {
 }
 
 Backend::Backend(Tools tools, QString home)
-    : m_tools(std::move(tools)), m_compute(&m_activity, home), m_catalog(home), m_files(m_tools), m_single(this, m_tools.runtime),
+    : m_tools(std::move(tools)), m_compute(&m_activity, home), m_catalog(home), m_files(m_tools), m_desk(this, m_tools), m_single(this, m_tools.runtime),
       m_protection(this, home) {
     if (home.isEmpty())
         home = QDir::homePath();
@@ -55,8 +55,10 @@ Backend::Backend(Tools tools, QString home)
         const bool viewing = mounted() && m_ours && m_connected && m_action != Close && m_report != ErrorClose;
         const QString path = viewing ? m_view.path : QString();
         if (path != m_browsableView) {
+            if (path.isEmpty()) emit accessEnding();
             m_browsableView = path;
             m_files.setView(path);
+            m_desk.setView(path);
         }
     });
     connect(this, &Backend::clearFields, &m_files, &FileBrowser::clear);
@@ -250,6 +252,7 @@ bool Backend::messageIsError() const {
 }
 QString Backend::message() const {
     switch (m_action) {
+    case DeskJob: return m_desk.notice();
     case Pick:
         if (m_pickMode != File) return tr("Choose a folder");
         return tr("Choose one file to encrypt. Your original will stay where it is.");
@@ -478,7 +481,7 @@ void Backend::addSelected(const QString &path) {
     if (m_pickMode != File) {
         m_action = None;
         if (m_pickMode == VaultRoot) {
-            selectFolder(path);
+            if (selectFolder(path)) emit m_desk.vaultPicked();
         } else {
             update();
             if (stageFolder(folderAt(path, m_tools.runtime))) emit reviewFolderRequested();
@@ -522,6 +525,9 @@ void Backend::addSelected(const QString &path) {
 }
 
 void Backend::lock() {
+    emit accessEnding();
+    m_desk.stopInbox();
+    m_desk.clear();
     m_protection.cancelPicker();
     m_single.cancelForLock();
     cancelFolder();
@@ -543,13 +549,17 @@ void Backend::lock() {
         return;
     }
     if (busy()) {
-        if (m_action == Open || importing() || m_single.busy()) m_lockAfter = true;
+        if (m_action == Open || m_action == DeskJob || importing() || m_single.busy()) m_lockAfter = true;
         return;
     }
     update();
     if (mounted())
         launch(Close, [t=m_tools] { return Storage::lock(t); });
-    else if (m_protection.m_pendingLock) m_protection.onLock();
+    else {
+        // The mount can disappear between a deferred request and lock().
+        m_desk.locked(known());
+        if (m_protection.m_pendingLock) m_protection.onLock();
+    }
 }
 QString Backend::lockState() const {
     if (!known()) return QStringLiteral("unknown");
@@ -672,6 +682,9 @@ void Backend::finished() {
     }
     if (task == Backup || task == Restore) scanBackups();
     switch (task) {
+    case DeskJob:
+        m_desk.finished(ok);
+        break;
     case Import:
         if (ok && mounted() && m_connected && m_ours) {
             m_progress = 100;
@@ -697,6 +710,7 @@ void Backend::finished() {
     case Init:
         m_report = ok && exists() ? Created : ErrorInit;
         if (m_report == Created && folderVault()) rememberCurrentFolder();
+        m_desk.initialized(ok && exists());
         break;
     case Open:
         m_copied = false;
@@ -708,13 +722,14 @@ void Backend::finished() {
     case Close:
         m_retryExpired = false;
         m_report = ok && known() && !mounted() ? Locked : ErrorClose;
+        m_desk.locked(m_report == Locked);
         break;
     case Backup: m_report = ok ? Saved : ErrorCopy; break;
     case Restore: m_report = ok ? Restored : ErrorCopy; break;
     case Sample: m_report = ok ? Verified : ErrorSample; break;
     default: break;
     }
-    switch (m_report) {
+    if (task != DeskJob) switch (m_report) {
     case FolderImported: case Imported: m_activity.append(Activity::Imported); break;
     case ErrorRemember: case Created: m_activity.append(Activity::Created); break;
     case Locked: m_activity.append(Activity::Locked); break;
@@ -739,13 +754,15 @@ void Backend::finished() {
         m_protection.onLock();
     emit changed();
     if (m_protection.busy()) return;
-    if (task == Import && m_lockAfter && mounted()) {
-        if (!ok) m_closing = false;
+    if ((task == Import || task == DeskJob) && m_lockAfter && mounted()) {
+        // Closing deliberately cancels workspace jobs. Still wait for a
+        // confirmed unmount before allowing the window to disappear.
+        if (task == Import && !ok) m_closing = false;
         m_lockAfter = false;
         lock();
         return;
     }
-    if ((task == Close && m_report == ErrorClose) || (m_closing && (!ok || !known()))) {
+    if ((task == Close && m_report == ErrorClose) || (m_closing && ((!ok && task != DeskJob) || !known()))) {
         m_closing = false;
         m_lockAfter = false;
         emit attention();

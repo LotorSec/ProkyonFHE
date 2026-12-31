@@ -111,6 +111,10 @@ func decrypt(plain, cipher *os.File, password string, verify bool, buf []byte) (
 		return "", rejected
 	}
 	identity.SetMaxWorkFactor(maxWorkFactor)
+	return decryptWithIdentity(plain, cipher, identity, verify, buf)
+}
+
+func decryptWithIdentity(plain, cipher *os.File, identity age.Identity, verify bool, buf []byte) (string, int) {
 	plainHash, cipherHash := sha256.New(), sha256.New()
 	source := &ciphertextReader{r: io.TeeReader(cipher, cipherHash)}
 	invalid := func() (string, int) {
@@ -119,7 +123,7 @@ func decrypt(plain, cipher *os.File, password string, verify bool, buf []byte) (
 		}
 		return "", rejected
 	}
-	// A single scrypt header and nonce fit comfortably in 4 KiB. Limit
+	// A single native age header and nonce fit comfortably in 4 KiB. Limit
 	// header processing only. The same reader continues into the payload.
 	bounded := &io.LimitedReader{R: source, N: 4096}
 	stream, err := age.Decrypt(bounded, identity)
@@ -234,5 +238,15 @@ func main() {
 		os.Exit(failed)
 	}
 	src, stage := os.NewFile(3, "input"), os.NewFile(4, "stage")
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "identity", "share", "receive":
+			var key *os.File
+			if os.Args[1] == "receive" {
+				key = os.NewFile(5, "private identity")
+			}
+			os.Exit(runShare(os.Args[1], os.Stdin, os.Stdout, src, stage, key))
+		}
+	}
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, src, stage))
 }

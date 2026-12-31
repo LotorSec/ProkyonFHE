@@ -1,17 +1,26 @@
-# Prokyon Vault
+![Prokyon Vault](docs/prokyon-vault.svg)
 
-**Encrypted folders for everyday work. A second lock for sensitive files. A recovery plan you can test.**
+# Prokyon desktop guide
 
-Linux desktop preview **0.3.8** · In active development · [MIT](LICENSE) · [LotorSec](https://github.com/LotorSec)
+Keep your files in an encrypted vault, edit notes there and decide when a tool gets to read a copy. Prokyon works locally without an account. The aim is to limit what other software, including automated assistants, can see.
 
-[Build on Linux](docs/BUILD.md) · [How encryption works](docs/ENCRYPTION.md) · [Recovery guide](docs/PROTECTION.md) · [Terminal commands](docs/TERMINAL.md) · [Changes and test results](docs/CHANGES.md)
+Linux desktop preview **0.4.0-preview.1** · In active development · [MIT](LICENSE) · [LotorSec](https://github.com/LotorSec)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/locked-dark.png">
-  <img src="docs/locked-light.png" alt="Prokyon Personal with the desktop vault locked, no readable view open and Compute turned off" width="100%">
-</picture>
+[Build on Linux](docs/BUILD.md) · [Apple silicon preview](macos/README.md) · [How encryption works](docs/ENCRYPTION.md) · [Recovery guide](docs/PROTECTION.md) · [Terminal commands](docs/TERMINAL.md) · [Preview scope and checks](docs/EXPERIENCE.md)
 
-The app appears in your launcher as **Prokyon Personal**. The screenshot shows the installed preview running with a disposable profile.
+![Prokyon Workspace showing files on this computer and in the open vault](docs/workspace-preview.png)
+
+The launcher shows **Prokyon**. **Workspace** puts your computer on the left and your vault on the right. The [Security overview](docs/security-center.png) shows what was checked, which copies remain accessible and whether a recovery test has finished. The screenshots show the Linux app with disposable example files.
+
+## Everyday controls
+
+- **Protect with Prokyon** opens a review from Dolphin or Thunar. Choose where the copy goes. The file manager cannot approve the transfer.
+- **Auto-protect** watches a dedicated folder for new files while your vault is open. It keeps readable originals. [What gets copied](docs/EXPERIENCE.md#auto-protect).
+- **[Edit](docs/EDITOR.md)** opens text and Markdown directly from the vault. On Linux, save a revision alongside the original.
+- **[Shield](docs/SHIELD.md)** lets one compatible local command-line tool read one file for a limited time in an isolated Linux process. It cannot restrict an assistant you already have running.
+- **[Encrypted sharing](docs/SHARING.md)** creates an offline package for one recipient. Verify their public key before sending.
+- **Ctrl+Shift+L** requests a lock and ends temporary access in this app. Check the result. If a document holds the vault open, close it and retry.
+- **Ctrl+Shift+S** opens Security. Go to **Recovery assistant** to check backups or use [the separate recovery command](docs/RECOVERY-CLI.md).
 
 ## What the vault protects
 
@@ -24,15 +33,27 @@ The experimental [Compute preview](docs/ENCRYPTION.md#giving-an-assistant-one-an
 
 ## Try it in five minutes after building
 
-1. **Create.** In **Drive**, select **This computer** or **Choose vault folder**. Create an empty vault and save a long, unique passphrase somewhere separate. There is no reset.
-2. **Unlock.** Choose **Unlock vault**. Use **Open in file manager** to work with the readable folder. Saving there encrypts the stored data automatically. Never paste files directly into the hidden `.prokyon-vault` storage directory.
-3. **Copy.** Choose **Encrypt a copy** with a test file. Wait until Prokyon confirms a byte-for-byte match. Check where the original still exists.
-4. **Lock.** Close open documents and press **Ctrl+L**. Wait for the green **Locked** indicator. A red **Unlocked** or busy state means the readable view may still be open.
-5. **Verify.** Unlock again, read your test file, then [make a backup and practice restoring it](docs/RECOVERY-CARD.md).
+1. Choose **Create vault** on the right. For a second vault, lock the first one and choose **New vault** in the sidebar. Pick a separate parent folder. The vault leaves existing files in that folder alone.
+2. Give the vault a local name, choose starter folders and set a unique passphrase. Save it somewhere separate. There is no reset. Unlock during the same session to create the starter folders. You can also add them later with **Manage folders**.
+3. Select test files under **This computer** on the left. Open the destination folder on the right, then choose **Send to…**. Review the names, sizes, destination and protection before confirming. **Vault** stores a regular copy in the encrypted folder. **Double lock** adds a separate passphrase to each selected file. The copies in one batch share that additional passphrase.
+4. Check the result. **Compare folders** compares the contents of same-name regular files in the two displayed folders. A separately locked file has a different name and different bytes. To test that copy, use **Unlock file** with its additional passphrase.
+5. Close open documents and press **Ctrl+L**. Wait for **Locked**. A red **Unlocked** or busy state means the readable view may still be open. Unlock again, read your test file, then [make a backup and practice restoring it](docs/RECOVERY-CARD.md).
+
+**Sending keeps the originals.** Locking the vault leaves outside copies readable. Exports require confirmation and create additional readable files. A batch stops on an error and keeps earlier successful copies. Existing names are never overwritten.
+
+**Check the verified count.** If a lock interrupts a transfer, Workspace reports how many copies verified before it stopped. A locked vault alone does not confirm the transfer finished. Keep the originals and check the destination before retrying. Activity records the interruption without listing filenames. These notices last only for the current session.
+
+### Create files inside an open vault
+
+Use **New file** for a text file, Markdown note, blank OpenDocument text document or spreadsheet. Use **Ctrl+N** for plain text, **Ctrl+Shift+N** for a folder and **Ctrl+S** to save a new note. The built-in editor accepts up to 1 MiB of UTF-8 text. Save often. Escape keeps a nonempty draft open. Locking discards unsaved drafts, including when the vault closes after 15 minutes of inactivity. Typing alone does not count as vault access. **Ctrl+O** opens the displayed vault folder in your file manager. External editors may keep their own recent-file lists, backups or temporary copies.
+
+The two panes show up to 500 entries per directory and omit hidden names. Use **Ctrl+R** to refresh. Transfers operate on individual files. For a whole folder, use the folder copy workflow in **Drives**. Export requires a local folder you own on a filesystem supporting unnamed temporary files. The Resilient preset combines a post-quantum file lock and a whole-vault Ninefold backup. You can still use the existing **Files**, **Drive** and **Compute** views from the menu.
 
 For an external disk, [pair the mounted drive](docs/DRIVE_PAIRING.md) to recognize it later. Pairing and encryption are separate actions. Only content saved through the unlocked vault view is encrypted by that vault.
 
 ## Choose a lock level
+
+In Workspace, select one local file and choose **Protect**. **Standard** creates a passphrase-protected `.age` copy. **Advanced** creates an experimental `.pqk` copy with separate file and recovery credentials. **[Resilient](docs/RESILIENT.md)** also puts that archive in the open vault, locks the vault and saves a Ninefold recovery version. It needs the optional PQ tools, an open vault, a separate key folder and an existing Ninefold setup. Allow space for two archives and the full backup. Ninefold adds recovery options. It does not increase the cipher’s key size.
 
 In **Files**, choose **Preview folder**, select a level on the file’s row and click **Lock**. Confirm the destination and wait for verification. The **Protection** column describes the current location. The **Lock level** column describes your next action.
 

@@ -1,4 +1,6 @@
-# Post-quantum file copies in Prokyon Personal 0.3.8
+# Post-quantum file copies on Linux
+
+In Workspace, choose **Protect → Advanced** for one file. The steps below also cover the **Files** view. [Resilient](RESILIENT.md) adds a whole-vault backup.
 
 First [build with post-quantum support](BUILD.md#add-post-quantum-files). Use **Files → Post-quantum lock** for a personal document outside the vault. If a folder is already open, use **Post-quantum** in the document's **Lock level** menu, then select **Lock**. **Compute preview** still uses a disposable example. Drive and the existing three file options retain their original formats.
 

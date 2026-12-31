@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PREFIX = Path.home() / ".local"
-VERSION = "0.3.8"
+VERSION = "0.4.0"
 LAB_VERSION = "0.3.0"
 RELEASE = Path("opt/prokyon-pq") / LAB_VERSION
 LAB_SCRIPT = RELEASE / "prokyon-pq"
@@ -27,10 +27,15 @@ JOURNAL = STATE / "last-change.json"
 STAGE = STATE / "stage"
 LAB_DESKTOP = Path("share/applications/prokyon-pq.desktop")
 APP_DESKTOP = LAB_DESKTOP.with_name("prokyon-personal.desktop")
+THUNAR = "share/Thunar/sendto/prokyon-protect.desktop"
+DOLPHIN = "share/kio/servicemenus/prokyon-dolphin.desktop"
 MARKER = b"/__PROKYON_PREFIX__"
+PROTECT = b'Exec="/__PROKYON_PREFIX__/bin/prokyon-personal" protect %f'
 LAUNCHERS = {
     APP_DESKTOP.as_posix(): b'Exec="/__PROKYON_PREFIX__/bin/prokyon-personal"',
     LAB_DESKTOP.as_posix(): b'Exec="/__PROKYON_PREFIX__/bin/prokyon-pq" desktop',
+    THUNAR: PROTECT,
+    DOLPHIN: PROTECT,
 }
 # Published releases are described by known.json, built from their archives.
 # Also recognize original 0.3.2 launchers and an interim visible Lab entry.
@@ -130,29 +135,55 @@ def look(name):
     return fingerprint(target)
 
 
-def data_fingerprint(data):
-    return "file:" + hashlib.sha256(data).hexdigest()
+def launcher_fingerprint(name, data):
+    kind = "exec:" if name == DOLPHIN else "file:"
+    return kind + hashlib.sha256(data).hexdigest()
 
 
-def valid_launcher_mode(mode):
-    return isinstance(mode, int) and mode & 0o400 and not mode & ~0o644
+def default_launcher_mode(name):
+    # Dolphin requires the user's service menu to be executable.
+    return 0o700 if name == DOLPHIN else 0o600
+
+
+def valid_launcher_mode(name, mode):
+    required = 0o500 if name == DOLPHIN else 0o400
+    allowed = default_launcher_mode(name) | 0o044
+    return isinstance(mode, int) and mode & required == required and not mode & ~allowed
 
 
 def launcher_mode(name):
     mode = stat.S_IMODE((PREFIX / name).lstat().st_mode)
-    verify(valid_launcher_mode(mode), f"Unsupported launcher mode at {name}")
+    verify(valid_launcher_mode(name, mode), f"Unsupported launcher mode at {name}")
     return mode
 
 
 def mode_matches(name, modes=None):
-    return name not in LAUNCHERS or launcher_mode(name) == (modes or {}).get(name, 0o600)
+    if name not in LAUNCHERS:
+        return True
+    expected = (modes or {}).get(name, default_launcher_mode(name))
+    return launcher_mode(name) == expected
 
 
 def check_launcher(name, data, command):
-    """Enforce our two single-entry templates independently of package hashes."""
+    """Enforce each desktop role independently of package hashes."""
     lines = data.splitlines()
     invalid = f"Invalid launcher command or metadata in {name}"
     verify(lines and lines[0] == b"[Desktop Entry]" and data.count(MARKER) == 1, invalid)
+    if name == DOLPHIN:
+        # Only the service menu may contain a second section and a MIME filter.
+        verify(lines[1:] == [
+            b"Type=Service",
+            b"MimeType=application/octet-stream;inode/directory;",
+            b"Actions=ProkyonProtect;",
+            b"X-KDE-RequiredNumberOfUrls=1",
+            b"X-KDE-Protocol=file",
+            b"",
+            b"[Desktop Action ProkyonProtect]",
+            b"Name=Protect with Prokyon",
+            b"Icon=prokyon-personal",
+            command,
+        ], invalid)
+        return
     lab = name == LAB_DESKTOP.as_posix()
     required = {
         b"Type": b"Application",
@@ -161,6 +192,8 @@ def check_launcher(name, data, command):
     }
     if lab:
         required[b"NoDisplay"] = b"true"
+    if name == THUNAR:
+        required[b"Name"] = b"Protect with Prokyon"
     # No additional actions, activation methods or working-directory override.
     labels = {b"Name", b"Comment", b"Icon", b"Categories", b"Keywords", b"StartupWMClass"}
     seen = {}
@@ -190,11 +223,20 @@ def render_launchers(source, manifest, prefix):
         "Unsupported installation prefix for desktop launchers.",
     )
     rendered = {}
+    verify(
+        "share/applications/prokyon-protect.desktop" not in manifest,
+        "Protect must be a file manager action only.",
+    )
     for name, command in LAUNCHERS.items():
+        if name in (THUNAR, DOLPHIN) and name not in manifest:
+            continue  # Packages predating the file manager actions.
         expected = manifest.get(name, "")
-        verify(expected.startswith("file:"), f"Missing or invalid launcher {name}")
+        verify(
+            expected.startswith("exec:" if name == DOLPHIN else "file:"),
+            f"Missing or invalid launcher {name}",
+        )
         data = (source / name).read_bytes()
-        verify(data_fingerprint(data) == expected, f"Launcher changed: {name}")
+        verify(launcher_fingerprint(name, data) == expected, f"Launcher changed: {name}")
         check_launcher(name, data, command)
         rendered[name] = data.replace(MARKER, path.encode("utf-8"))
     return rendered
@@ -209,7 +251,7 @@ def load_package():
     )
     # All comparisons, the resumable journal and rollback use installed bytes.
     rendered = render_launchers(source, files, PREFIX)
-    files.update({name: data_fingerprint(data) for name, data in rendered.items()})
+    files.update({name: launcher_fingerprint(name, data) for name, data in rendered.items()})
     known = {name: set(prints) for name, prints in INTERIM.items()}
     # Only derive prior installed bytes from an exact, pinned template.
     prior = ROOT / "known-launchers.json"
@@ -218,9 +260,9 @@ def load_package():
         for name, print_ in manifest.items():
             if name in LAUNCHERS and print_ in templates:
                 data = templates[print_].encode("utf-8")
-                if data_fingerprint(data) != print_ or data.count(MARKER) != 1:
+                if launcher_fingerprint(name, data) != print_ or data.count(MARKER) != 1:
                     continue
-                print_ = data_fingerprint(data.replace(MARKER, str(PREFIX).encode()))
+                print_ = launcher_fingerprint(name, data.replace(MARKER, str(PREFIX).encode()))
             known.setdefault(name, set()).add(print_)
     identity = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     return files, known, identity, rendered
@@ -236,7 +278,7 @@ def read_journal():
     modes = journal.get("launcher_modes", {})
     verify(
         isinstance(modes, dict)
-        and all(name in LAUNCHERS and valid_launcher_mode(mode) for name, mode in modes.items()),
+        and all(name in LAUNCHERS and valid_launcher_mode(name, mode) for name, mode in modes.items()),
         f"Invalid launcher permissions in {path}",
     )
     for name, _, _ in journal["changes"]:
@@ -292,7 +334,7 @@ def staging():
         shutil.rmtree(path, ignore_errors=True)
 
 
-def copy_entry(origin, copy, wanted, data=None, *, mode=0o600):
+def copy_entry(origin, copy, wanted, data=None, *, mode=None):
     if data is None and origin.is_symlink():
         copy.symlink_to(os.readlink(origin))
     else:
@@ -300,7 +342,9 @@ def copy_entry(origin, copy, wanted, data=None, *, mode=0o600):
             shutil.copyfile(origin, copy)
         else:
             copy.write_bytes(data)
-        copy.chmod(0o700 if wanted.startswith("exec:") else mode)
+        if mode is None:
+            mode = 0o700 if wanted.startswith("exec:") else 0o600
+        copy.chmod(mode)
         with copy.open("rb") as payload:
             os.fsync(payload.fileno())
     verify(fingerprint(copy) == wanted, "Incomplete copy.")
@@ -313,7 +357,7 @@ def restore(name, prior, stage, previous_modes):
         target.unlink()
     else:
         copy = stage / "restore"
-        copy_entry(backup_path(name, prior), copy, prior, mode=previous_modes.get(name, 0o600))
+        copy_entry(backup_path(name, prior), copy, prior, mode=previous_modes.get(name))
         os.replace(copy, target)
     sync_directory(target.parent)
 
@@ -369,17 +413,20 @@ def left_alone(files):
 
 
 def preview(files, changes, conflicts):
-    print(f"Prokyon Personal {VERSION} with PQ Lab {LAB_VERSION}. Preview only.")
+    print(f"Prokyon {VERSION} with PQ Lab {LAB_VERSION}. Preview only.")
     for name in files:
         if name.endswith(".desktop"):
             lines = (ROOT / "prefix" / name).read_text().splitlines()
             title = next((s[5:] for s in lines if s.startswith("Name=")), name)
-            hidden = "NoDisplay=true" in lines
-            print(f"{'Hidden' if hidden else 'Visible'} launcher: {title}")
+            if name in (DOLPHIN, THUNAR):
+                print(f"{'Dolphin' if name == DOLPHIN else 'Thunar'} action: {title}")
+            else:
+                hidden = "NoDisplay=true" in lines
+                print(f"{'Hidden' if hidden else 'Visible'} launcher: {title}")
     tools = [Path(n).name for n in files if Path(n).parent == Path("bin")]
     print("Tools:", ", ".join(sorted(tools)))
     for name, prior, wanted in sorted(changes):
-        reason = " (permissions only, 0600)" if prior == wanted else ""
+        reason = f" (permissions only, {default_launcher_mode(name):04o})" if prior == wanted else ""
         print(f"  {'add   ' if prior is None else 'update'} {PREFIX / name}{reason}")
     added = sum(prior is None for _, prior, _ in changes)
     print(
@@ -425,7 +472,7 @@ def install(*, dry_run=False):
         f"Verified {len(files)} entries under {PREFIX}. Installed or updated {len(changes)}."
     )
     print(
-        "Start Prokyon Personal with prokyon open. Run the separate lab with prokyon-pq check."
+        "Start Prokyon with prokyon open. Run the separate lab with prokyon-pq check."
     )
 
 

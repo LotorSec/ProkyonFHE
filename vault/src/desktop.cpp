@@ -46,12 +46,12 @@ public:
         return "prokyon-personal-unknown";
     }
     QString title() const {
-        if (state == Open) return tr("Prokyon Personal · Unlocked");
-        if (state == Locked) return tr("Prokyon Personal · Locked");
-        if (state == Locking) return tr("Prokyon Personal · Locking…");
-        if (state == Busy) return tr("Prokyon Personal · Still open — file in use");
-        if (state == Unknown) return tr("Prokyon Personal · Status unknown");
-        return "Prokyon Personal";
+        if (state == Open) return tr("Prokyon · Unlocked");
+        if (state == Locked) return tr("Prokyon · Locked");
+        if (state == Locking) return tr("Prokyon · Locking…");
+        if (state == Busy) return tr("Prokyon · Still open — file in use");
+        if (state == Unknown) return tr("Prokyon · Status unknown");
+        return "Prokyon";
     }
     QString status() const { return "Active"; }
     bool itemIsMenu() const { return false; }

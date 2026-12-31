@@ -29,6 +29,8 @@ private:
     friend class LifecycleTests;
     friend class DrivePairingTests;
     friend class FileLevelsTests;
+    friend class WorkspaceTests;
+    friend class VaultEditorTests;
     friend class RecoveryTests;
     friend class VolumesTests;
     using Inspect = std::function<QString(const QString &, quint64, bool *)>;

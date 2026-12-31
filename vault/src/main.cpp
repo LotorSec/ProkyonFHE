@@ -1,4 +1,4 @@
-// Prokyon Personal — local folder vaults and a separate synthetic FHE check.
+// Prokyon — local folder vaults and a separate synthetic FHE check.
 #include "answerpreview.h"
 #include "recoveryguide.h"
 #include "desktop.h"
@@ -10,6 +10,7 @@
 #include <QLockFile>
 #include <QTextStream>
 #include <fcntl.h>
+#include <sched.h>
 #include <unistd.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -25,6 +26,12 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "localchannel.h"
+#include "sharing.h"
+#include "shield.h"
+#include "vaulteditor.h"
+#include <QDir>
+#include <QLocalSocket>
 #include "brand.h"
 #include "theme.h"
 #include "translator.h"
@@ -47,8 +54,24 @@ int main(int argc, char *argv[]) {
     ::close(filter);
     if (filtered != 2)
         return 1;
+#ifdef PROKYON_EXCLUDED_CPUS
+    // Narrow inherited affinity before Qt starts any threads or helpers.
+    cpu_set_t cores;
+    if (::sched_getaffinity(0, sizeof(cores), &cores))
+        return 1;
+    for (const int id : {PROKYON_EXCLUDED_CPUS}) {
+        if (id >= CPU_SETSIZE) return 1;
+        CPU_CLR(id, &cores);
+    }
+    if (::sched_setaffinity(0, sizeof(cores), &cores))
+        return 1;
+#endif
     const auto command = argc > 1 ? QByteArray(argv[1]) : QByteArray();
-    if (!command.isEmpty() && (command != "open" || argc != 2) && !command.startsWith("-platform")) {
+    const bool review = command == "protect" && argc == 3;
+    const auto path = review ? QString::fromLocal8Bit(argv[2]) : QString();
+    if (review && (!QDir::isAbsolutePath(path) || path != QDir::cleanPath(path)
+                   || path.toLocal8Bit() != QByteArray(argv[2]))) return 2;
+    if (!review && !command.isEmpty() && (command != "open" || argc != 2) && !command.startsWith("-platform")) {
         QStringList args;
         for (int i = 1; i < argc; ++i) args.append(QString::fromLocal8Bit(argv[i]));
         QCoreApplication app(argc, argv);
@@ -105,6 +128,13 @@ int main(int argc, char *argv[]) {
         auto bus = QDBusConnection::sessionBus();
         const QString id = "org.lotorsec.ProkyonPersonal";
         if (!instance.tryLock(0)) {
+            if (review) {
+                std::unique_ptr<QLocalSocket> socket(LocalChannel::connectToApp(tools.runtime, 1500));
+                if (socket && LocalChannel::send(socket.get(), {"review-protection", path}, {})
+                    && LocalChannel::readResponse(socket.get())["ok"].toBool()) return 0;
+                QTextStream(stderr) << "Could not queue a review. Check the open Prokyon window." << Qt::endl;
+                return 1;
+            }
             auto message = QDBusMessage::createMethodCall(id, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate");
             message << 0 << 0;
             return bus.call(message, QDBus::Block, 1200).type() == QDBusMessage::ReplyMessage ? 0 : 1;
@@ -124,10 +154,23 @@ int main(int argc, char *argv[]) {
     AnswerPreview answerPreview;
     RecoveryGuide recoveryGuideExport;
     UnifiedController unified;
-    QObject::connect(&backend, &Backend::clearFields, &unified, &UnifiedController::close);
     QObject::connect(backend.compute(), &ComputeJob::cleared, &unified, &UnifiedController::close);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &unified, &UnifiedController::close);
+    ShieldController shield;
+    Sharing sharing(&backend);
+    VaultEditor editor(backend.desk());
+    const auto endAccess = [&] {
+        shield.stop();
+        sharing.clear();
+        editor.clear();
+        unified.close();
+    };
+    QObject::connect(&backend, &Backend::accessEnding, &app, endAccess);
+    QObject::connect(&backend, &Backend::clearFields, &app, endAccess);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, endAccess);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("shield", &shield);
+    engine.rootContext()->setContextProperty("sharingController", &sharing);
+    engine.rootContext()->setContextProperty("vaultEditor", &editor);
     engine.rootContext()->setContextProperty("unifiedController", &unified);
     engine.rootContext()->setContextProperty("answerPreview", &answerPreview);
     engine.rootContext()->setContextProperty("recoveryExport", &recoveryGuideExport);
@@ -137,6 +180,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("desktop", &desktop);
+    engine.setInitialProperties({{"auxiliary", QStringLiteral("workspace")}, {"width", 1190}});
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -148,13 +192,15 @@ int main(int argc, char *argv[]) {
     updateIcon();
     TerminalController commands(backend, theme, *window);
     if (interactive && !commands.listen(tools.runtime))
-        QTextStream(stderr) << "Prokyon Personal terminal controls unavailable." << Qt::endl;
+        QTextStream(stderr) << "Prokyon terminal controls unavailable." << Qt::endl;
     const auto show = [window] {
         window->showNormal();
         window->requestActivate();
     };
     QObject::connect(&desktop, &Desktop::showRequested, window, show);
     QObject::connect(&backend, &Backend::attention, window, show);
+
+    if (review && !commands.queueReview(path)) backend.desk()->offerRejected();
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

@@ -1,4 +1,4 @@
-# Prokyon Personal terminal guide
+# Prokyon terminal guide
 
 If you are running from a [source build](BUILD.md), replace `prokyon` in each command with the absolute path to `vault/build/cpu/prokyon`.
 
@@ -10,9 +10,24 @@ Run `prokyon connect` in a foreground terminal. If the desktop is closed, this o
 
 Use `prokyon disconnect`, the terminal icon in the top bar, or **Settings → Disconnect terminal** to revoke access. A vault lock request, shell exit, five minutes without a new protected command, or 30 minutes total also end the grant. A running copy, backup or restore can finish after access expires. In that case the terminal receives only the verification outcome and pairing state, with a generic message if verification failed. Reconnect before the next protected command.
 
-Commands launched by a different shell, a background process or with redirected standard input cannot use the approval. Do not run untrusted programs in an approved shell. There is no always-on service. **Lock** and **quit** require a running window. **Status** and **check** can also run independently when the app is closed. Without approval, a running desktop accepts basic status, opening the window, connection requests and lock requests. It withholds drive names, folder paths, file lists and job details. If you upgraded an open copy, lock it and reopen the app before using the CLI.
+Commands launched by a different shell, a background process or with redirected standard input cannot use the approval. Do not run untrusted programs in an approved shell. There is no always-on service. **Lock** and **quit** require a running window. **Status** and **check** can also run independently when the app is closed. Without approval, a running desktop accepts basic status, opening the window, file review requests, connection requests and lock requests. It withholds drive names, folder paths, file lists and job details. If you upgraded an open copy, lock it and reopen the app before using the CLI.
 
 **Worker diagnostic.** Use `prokyon check --json` to check the local ProkyonFHE worker. With the desktop running, lock any open vault first, then pair the shell again before running the command. With the desktop closed, the check runs independently. Look for `"ok": true` and `"fheSelfCheckPassed": true`. The diagnostic reads no vault files and verifies no backups. To run your own file, use [Compute](#run-encrypted-jobs).
+
+## Review a file or folder
+
+```bash
+prokyon protect "$HOME/Documents/Notes.txt"
+prokyon protect "$HOME/Documents"
+```
+
+Use one absolute local path. The desktop opens the same review as the Dolphin and Thunar actions. This works without pairing. It never grants the terminal access, unlocks a vault or starts a copy. Wait for the owner to review the item. Only one review can be pending. The path may appear in shell history.
+
+The separate [recovery utility](RECOVERY-CLI.md) works without a running desktop. It restores an encrypted vault into a fresh location. Keep your recovery file and the vault passphrase separate.
+
+```bash
+prokyon-recover --package "$VERSION_FOLDER" --key "$KEY_FILE" --to "$DESTINATION"
+```
 
 ## Check a drive
 
@@ -105,7 +120,8 @@ Prefix each line with `prokyon`. Square brackets mark optional arguments. A vert
 | --- | --- |
 | `help`, `--help`, `-h` | List commands with examples |
 | `--version` | Print the app version |
-| `open` | Open the window or bring it forward. See [opening behavior](#prokyon-personal-terminal-guide) |
+| `open` | Open the window or bring it forward. See [opening behavior](#prokyon-terminal-guide) |
+| `protect /absolute/path` | Ask the desktop to review a file or folder. No `--json` option |
 | `connect`, `disconnect` | Request or revoke access for the current terminal and shell |
 | `status` | Report engine and mount state. A paired session includes the selected drive, view, settings and job state |
 | `refresh` | Refresh drives and request an updated backup inventory |
@@ -132,7 +148,7 @@ Prefix each line with `prokyon`. Square brackets mark optional arguments. A vert
 | `snapshot` | Create and verify a local version of the selected locked vault. Also check any approved drive |
 | `history` | List signed versions with their IDs, times, vault identifiers, formats and destinations |
 | `recover VERSION_ID` | Open the desktop recovery flow for the exact ID returned by history. Choose the key if requested and a new destination on the desktop |
-| `show drive`, `show vaults`, `show files`, `show protection`, `show compute`, `show activity`, `show settings` | Open a page. Opening Compute enables it for this session |
+| `show workspace`, `show drive`, `show vaults`, `show files`, `show protection`, `show compute`, `show activity`, `show settings` | Open a page. Opening Compute enables it for this session |
 | `theme light`, `theme dark` | Save the light or dark appearance for this app, independently of the desktop |
 | `motion reduced`, `motion normal` | Reduce animations or restore normal motion, subject to desktop accessibility preferences |
 | `sidebar expand`, `sidebar collapse` | Slide the sidebar and resize the workspace |

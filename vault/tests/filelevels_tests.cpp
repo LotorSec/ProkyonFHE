@@ -4,6 +4,7 @@
 #include "recoverystore.h"
 #include "vaultguard.h"
 
+#include <QRandomGenerator>
 #include <QScopedValueRollback>
 #include <QStorageInfo>
 #include <unistd.h>
@@ -111,6 +112,66 @@ class FileLevelsTests : public QObject {
         single->applyLevel(row(ageName), 0);
         QTRY_VERIFY(!single->busy() && single->failed());
         QCOMPARE(read(exported), expected);
+    }
+
+    // Resilient always takes its vault folder from the workspace.
+    const QString recoveryPass = "independent disposable recovery passphrase";
+    struct Ninefold {
+        QString id, kit;
+        RecoveryStore::Policy policy;
+    };
+
+    bool ninefoldVault(const QString &offline, Ninefold &out) {
+        if (!Storage::initialize(tools, vault, vaultPass)) return false;
+        out.id = VaultCatalog::keyFor(vault);
+        RecoveryStore store(vault.root);
+        out.kit = store.makeKit(location(offline), out.policy.recipient);
+        return !out.kit.isEmpty() && store.configure(vault, out.id, out.policy) && openVault()
+            && QDir(Storage::view(tools).path).mkdir("Archive");
+    }
+
+    // The same pinned identity FileBrowser::fileDirectory() supplies.
+    Storage::Location vaultFolder() const {
+        auto folder = location(Storage::view(tools).path + "/Archive");
+        struct stat st{};
+        if (::stat(QFile::encodeName(folder.root).constData(), &st)) return {};
+        folder.inode = st.st_ino;
+        folder.device = st.st_dev;
+        return folder;
+    }
+
+    bool promptResilient(const QString &keys) {
+        picker.source = keys;
+        if (!QTest::qWaitFor([&] { return row(name) >= 0; })) return false;
+        single->applyFrom(files, row(name), 5, vaultFolder());
+        return QTest::qWaitFor([&] { return single->phase() == "prompt" || !single->busy(); })
+            && single->phase() == "prompt" && single->resilient() && single->level() == 4;
+    }
+
+    bool submitResilient() {
+        return single->submit(filePass, filePass) && single->recoveryPrompt()
+            && single->submit(recoveryPass, recoveryPass);
+    }
+
+    bool untouched(const QString &keys) const {
+        return read(source) == bytes && QDir(keys).isEmpty() && !QFileInfo::exists(source + ".pqk")
+            && !QFileInfo::exists(source + ".age");
+    }
+
+    // More than 64 MiB that cannot compress, so that copying takes a while.
+    bool growSource() {
+        QFile input(source);
+        if (!input.open(QIODevice::Append)) return false;
+        QRandomGenerator random(42);
+        QList<quint32> block(256 * 1024);
+        for (int n = 0; n < 65; ++n) {
+            random.fillRange(block.data(), block.size());
+            const auto size = block.size() * qsizetype(sizeof(quint32));
+            if (input.write(reinterpret_cast<const char *>(block.constData()), size) != size) return false;
+        }
+        input.close();
+        files->refresh();
+        return QTest::qWaitFor([&] { return row(name) >= 0; });
     }
 
 private slots:
@@ -687,6 +748,244 @@ private slots:
         QCOMPARE(app->folderRoot(), restored);
         QVERIFY(!QFileInfo::exists(Storage::view(tools).path + '/' + name));
         checkExport(name, bytes);
+    }
+
+    void resilientNeverDowngrades() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys, offline;
+        QVERIFY(keys.isValid() && offline.isValid());
+        picker.source = keys.path();
+        const int folders = picker.folderCalls;
+        const auto refused = [&](const Storage::Location &target, const QString &reason) {
+            single->clearNotice();
+            if (!QTest::qWaitFor([&] { return row(name) >= 0; })) return false;
+            single->applyFrom(files, row(name), 5, target);
+            return !single->busy() && single->failed() && !single->resilient()
+                && single->note().contains(reason, Qt::CaseInsensitive)
+                && picker.folderCalls == folders && untouched(keys.path());
+        };
+        QVERIFY2(refused({}, "vault"), qPrintable(single->note()));
+        QVERIFY(Storage::initialize(tools, vault, vaultPass));
+        app->refresh();
+        QVERIFY2(refused({}, "Unlock"), qPrintable(single->note()));
+        QVERIFY2(openVault(), qPrintable(app->message()));
+        const auto view = Storage::view(tools).path;
+        QVERIFY(QDir(view).mkdir("Archive"));
+        QVERIFY2(refused(vaultFolder(), "Ninefold"), qPrintable(single->note()));
+
+        const auto id = VaultCatalog::keyFor(vault);
+        RecoveryStore store(vault.root);
+        RecoveryStore::Policy policy;
+        QVERIFY(!store.makeKit(location(offline.path()), policy.recipient).isEmpty());
+        app->lock();
+        QTRY_VERIFY(!app->busy() && !app->mounted());
+        QVERIFY(store.configure(vault, id, policy));
+        // Settings written outside the app are read by a new controller.
+        app.reset();
+        app = std::make_unique<Backend>(tools, vault.root);
+        app->m_volumes.m_mountInfo = runtime.filePath("empty-mountinfo");
+        app->refresh();
+        single = app->singleFile();
+        files = app->files();
+        QVERIFY2(openVault(), qPrintable(app->message()));
+        files->chooseLocalFolder(QFileInfo(source).path());
+        QTRY_VERIFY(row(name) >= 0 && !files->inVault());
+        // No target, a local folder, or a stale folder is never replaced by a default.
+        QVERIFY2(refused({}, "destination vault folder"), qPrintable(single->note()));
+        QVERIFY2(refused(Backend::folderAt(offline.path(), runtime.path()), "destination vault folder"), qPrintable(single->note()));
+        auto stale = vaultFolder();
+        ++stale.inode;
+        QVERIFY2(refused(stale, "destination vault folder"), qPrintable(single->note()));
+
+        // An existing vault name stops the job before any key is created.
+        const auto occupied = vaultFolder().root + '/' + name + ".pqk";
+        QVERIFY(put(occupied, "existing archive"));
+        single->clearNotice();
+        single->applyFrom(files, row(name), 5, vaultFolder());
+        QTRY_VERIFY(!single->busy());
+        QVERIFY(single->failed() && untouched(keys.path()));
+        QCOMPARE(read(occupied), QByteArray("existing archive"));
+        QVERIFY(store.history(id).isEmpty() && app->canBrowse());
+    }
+
+    void resilientReviewIsHonestAndCancellable() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys, offline;
+        QVERIFY(keys.isValid() && offline.isValid());
+        Ninefold nine;
+        QVERIFY2(ninefoldVault(offline.path(), nine), qPrintable(app->message()));
+        QVERIFY2(promptResilient(keys.path()), qPrintable(single->note()));
+        const auto first = single->description();
+        for (const auto &part : {"Experimental", "original stays", "extra copy", "/Archive", "lock that vault",
+                                 "entire vault", "Ninefold", "keys are not included"})
+            QVERIFY2(first.contains(part), part);
+        QVERIFY(first.contains(keys.path()));
+        QVERIFY(single->submit(filePass, filePass) && single->recoveryPrompt());
+        QVERIFY(single->description().contains(name + ".recovery.pqkey"));
+        QVERIFY(!single->submit(filePass, filePass));
+        single->cancel();
+        QVERIFY(!single->busy() && !single->resilient() && untouched(keys.path()) && app->canBrowse());
+
+        // A plain post-quantum lock must not inherit any Resilient step.
+        single->applyLevel(row(name), 4);
+        QTRY_COMPARE(single->phase(), QString("prompt"));
+        QVERIFY(!single->resilient() && !single->description().contains("Ninefold"));
+        single->cancel();
+
+        // Changed settings during the review need a new review.
+        QVERIFY2(promptResilient(keys.path()), qPrintable(single->note()));
+        nine.policy.recipient.clear();
+        QVERIFY(RecoveryStore(vault.root).configure(vault, nine.id, nine.policy));
+        QVERIFY(!single->submit(filePass, filePass));
+        QVERIFY(single->failed() && !single->busy() && untouched(keys.path()));
+        QVERIFY(QDir(vaultFolder().root).isEmpty());
+    }
+
+    void resilient_data() {
+        QTest::addColumn<bool>("blockLock");
+        QTest::newRow("verified backup, recover five stores") << false;
+        QTest::newRow("open document, finish backup later") << true;
+    }
+
+    void resilient() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QFETCH(bool, blockLock);
+        QTemporaryDir keys, offline, replacement;
+        QVERIFY(keys.isValid() && offline.isValid() && replacement.isValid());
+        Ninefold nine;
+        QVERIFY2(ninefoldVault(offline.path(), nine), qPrintable(app->message()));
+        RecoveryStore store(vault.root);
+        auto *protection = app->protection();
+        QFile held(Storage::view(tools).path + "/In use");
+        if (blockLock) {
+            QVERIFY(put(held.fileName(), "open document"));
+            QVERIFY(held.open(QIODevice::ReadOnly));
+        }
+        double previous = -1;
+        bool monotone = true;
+        QObject observer;
+        connect(single, &SingleFile::progressChanged, &observer, [&] {
+            const auto fraction = single->progress();
+            if (fraction == -1) return;
+            monotone = monotone && fraction >= previous && fraction <= 1;
+            previous = fraction;
+        });
+        QVERIFY2(promptResilient(keys.path()), qPrintable(single->note()));
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        QVERIFY(single->phase() == "working" && single->level() == 4 && single->resilient());
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy(), 90000);
+        QVERIFY(monotone && !single->resilient());
+
+        const auto archive = read(source + ".pqk");
+        QVERIFY(archive.startsWith("Prokyon-PC1"));
+        QCOMPARE(read(source), bytes);
+        QVERIFY(!QFileInfo::exists(source + ".age"));
+        QCOMPARE(QDir(keys.path()).entryList(QDir::Files).size(), 2);
+        QVERIFY(single->note().contains(keys.path()));
+        if (blockLock) {
+            QVERIFY(app->mounted() && single->failed());
+            QVERIFY2(single->note().contains("Backup pending"), qPrintable(single->note()));
+            QCOMPARE(read(vaultFolder().root + '/' + name + ".pqk"), archive);
+            QVERIFY(store.history(nine.id).isEmpty() && protection->backupPending());
+            QVERIFY(!app->canBrowse()); // The lock attempt revoked access.
+            held.close();
+            app->lock();
+            QTRY_VERIFY(!app->busy() && !app->mounted() && !protection->busy());
+
+            // After unlocking, a second job must not replace the pending record.
+            QVERIFY2(openVault(), qPrintable(app->message()));
+            files->chooseLocalFolder(QFileInfo(source).path());
+            QTRY_VERIFY(row(name) >= 0);
+            single->applyFrom(files, row(name), 5, vaultFolder());
+            QVERIFY(!single->busy() && single->failed() && single->note().contains("pending backup"));
+            app->lock();
+            QTRY_VERIFY(!app->busy() && !app->mounted() && !protection->busy());
+            QVERIFY(store.history(nine.id).isEmpty() && protection->backupPending());
+            QVERIFY(protection->finishBackup());
+            QTRY_VERIFY_WITH_TIMEOUT(!protection->busy(), 30000);
+            QVERIFY2(!protection->failed(), qPrintable(protection->note()));
+        } else {
+            QVERIFY2(!single->failed(), qPrintable(single->note()));
+            QVERIFY(single->note().contains("Ninefold backup verified"));
+        }
+        QVERIFY(!protection->backupPending() && !app->mounted() && !Storage::view(tools).open());
+        const auto versions = store.history(nine.id);
+        QCOMPARE(versions.size(), 1);
+        QCOMPARE(versions.first().recipient, nine.policy.recipient);
+
+        // Recover the vault from five stores. It holds the same archive, no
+        // readable original and neither key.
+        const auto package = replacement.filePath(versions.first().id);
+        QVERIFY(QDir().mkpath(package + "/data"));
+        QVERIFY(QFile::copy(versions.first().path + "/record-3", package + "/record-3"));
+        for (int n : {1, 2, 4, 6, 8}) {
+            const auto suffix = "/data/store-" + QString::number(n);
+            QVERIFY(QFile::copy(versions.first().path + suffix, package + suffix));
+        }
+        const auto destination = home.filePath(QUuid::createUuid().toString(QUuid::Id128));
+        QVERIFY(QDir().mkpath(destination));
+        QString restored;
+        QCOMPARE(RecoveryStore(replacement.path()).recover(package, nine.kit, location(destination), restored),
+                 RecoveryStore::Result::Saved);
+        QVERIFY(app->selectFolder(restored));
+        QVERIFY2(openVault(), qPrintable(app->message()));
+        QCOMPARE(QDir(vaultFolder().root).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList{name + ".pqk"});
+        QCOMPARE(read(vaultFolder().root + '/' + name + ".pqk"), archive);
+    }
+
+    void resilientStops_data() {
+        QTest::addColumn<QString>("when");
+        QTest::addColumn<bool>("autoLock");
+        QTest::newRow("cancel during encryption") << "encrypting" << false;
+        QTest::newRow("auto-lock during encryption") << "encrypting" << true;
+        QTest::newRow("cancel after local save") << "saved" << false;
+        QTest::newRow("auto-lock after local save") << "saved" << true;
+        QTest::newRow("vault name taken after review") << "occupied" << false;
+    }
+
+    void resilientStops() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QFETCH(QString, when);
+        QFETCH(bool, autoLock);
+        QTemporaryDir keys, offline;
+        QVERIFY(keys.isValid() && offline.isValid());
+        Ninefold nine;
+        QVERIFY2(ninefoldVault(offline.path(), nine), qPrintable(app->message()));
+        QVERIFY(growSource());
+        const auto archive = source + ".pqk";
+        const auto copy = vaultFolder().root + '/' + name + ".pqk";
+        QVERIFY2(promptResilient(keys.path()), qPrintable(single->note()));
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        single->togglePause();
+        QTRY_VERIFY_WITH_TIMEOUT(single->paused(), 30000);
+        QVERIFY(!QFileInfo::exists(archive) && single->canCancel());
+        if (when == "occupied") QVERIFY(put(copy, "existing archive"));
+        if (when != "encrypting") {
+            single->togglePause();
+            QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(archive), 90000);
+        }
+        if (autoLock) app->autoLock();
+        else if (when != "occupied") single->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy(), 60000);
+        QVERIFY(!single->resilient() && !app->protection()->backupPending());
+        QCOMPARE(app->mounted(), !autoLock);
+        QCOMPARE(!single->lockNotice().isEmpty(), autoLock);
+        if (autoLock) QVERIFY(!single->lockNotice().contains(name) && !single->lockNotice().contains(keys.path()));
+        const bool saved = when != "encrypting";
+        QCOMPARE(QFileInfo::exists(archive), saved);
+        QCOMPARE(QDir(keys.path()).entryList(QDir::Files).size(), saved ? 2 : 0);
+        QVERIFY2(single->note().contains(saved ? "no Ninefold backup was made" : "No encrypted copy or keys were saved."),
+                 qPrintable(single->note()));
+        QCOMPARE(single->failed(), when == "occupied");
+        QVERIFY(QFileInfo(source).size() > 64 * 1024 * 1024);
+        QVERIFY(RecoveryStore(vault.root).history(nine.id).isEmpty());
+        if (autoLock) QVERIFY2(openVault(), qPrintable(app->message()));
+        const auto contents = QDir(vaultFolder().root).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        if (when == "occupied") {
+            QCOMPARE(read(copy), QByteArray("existing archive"));
+            QCOMPARE(contents.size(), 1);
+        } else QVERIFY2(contents.isEmpty(), qPrintable(contents.join(' ')));
     }
 };
 

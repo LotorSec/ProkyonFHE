@@ -39,6 +39,8 @@ QString Activity::append(Event event) {
     case Encrypt: tag = "RUN"; text = tr("Encrypting a copy"); break;
     case Compare: tag = "CHK"; text = tr("Reading back and comparing bytes"); break;
     case Imported: tag = "OK"; text = tr("Copy matches source"); break;
+    case Exported: tag = "OK"; text = tr("Readable copy verified outside the vault"); break;
+    case TransferInterrupted: tag = "WARN"; text = tr("Transfer interrupted."); break;
     case Created: tag = "OK"; text = tr("Vault created and locked"); break;
     case Unlocked: tag = "OK"; text = tr("Private view mounted"); break;
     case Locked: tag = "OK"; text = tr("Private view closed"); break;

@@ -13,6 +13,7 @@
 class FileBrowser final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
+    Q_PROPERTY(QString breadcrumb READ breadcrumb NOTIFY changed)
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
     Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -35,6 +36,10 @@ public:
 
     QVariantList rows() const { return m_current.rows; }
     QString folder() const;
+    QString breadcrumb() const {
+        if (!inVault()) return m_current.root + (canGoUp() ? '/' + m_current.steps.join('/') : QString());
+        return m_current.steps.join('/');
+    }
     bool canGoUp() const { return !m_current.steps.isEmpty(); }
     bool busy() const { return m_picking || m_scan; }
     bool inVault() const { return m_current.inside; }

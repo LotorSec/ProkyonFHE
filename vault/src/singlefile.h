@@ -9,6 +9,7 @@
 #include <QTimer>
 
 class Backend;
+class FileBrowser;
 class SecretBuffer;
 
 // The desktop owns the confirmation and the short-lived receipt. The CLI
@@ -18,6 +19,7 @@ class SingleFile final : public QObject {
     Q_PROPERTY(int level READ level NOTIFY changed)
     Q_PROPERTY(QString description READ description NOTIFY changed)
     Q_PROPERTY(bool pqAvailable READ pqAvailable CONSTANT)
+    Q_PROPERTY(bool resilient READ resilient NOTIFY changed)
     Q_PROPERTY(bool recoveryPrompt READ recoveryPrompt NOTIFY changed)
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -35,6 +37,7 @@ class SingleFile final : public QObject {
     Q_PROPERTY(bool paused READ paused NOTIFY progressChanged)
     Q_PROPERTY(bool pausePending READ pausePending NOTIFY progressChanged)
     Q_PROPERTY(bool canPause READ canPause NOTIFY progressChanged)
+    Q_PROPERTY(bool canCancel READ canCancel NOTIFY progressChanged)
 
 public:
     SingleFile(Backend *backend, const QString &runtime);
@@ -42,6 +45,8 @@ public:
     int level() const { return m_level; }
     QString description() const;
     bool pqAvailable() const { return available() && m_pqAvailable; }
+    // The level stays PostQuantum throughout, so progress and prompts match.
+    bool resilient() const { return m_resilient; }
     bool recoveryPrompt() const { return m_step == Prompt && bool(m_primary); }
     bool available() const { return !m_helper.isEmpty(); }
     bool busy() const { return m_step != Idle; }
@@ -59,6 +64,9 @@ public:
     bool paused() const { return m_stream.paused; }
     bool pausePending() const { return m_stream.pending; }
     bool canPause() const { return m_stream.stage >= 0 && m_stream.stage < 7 && !m_stream.cancelling; }
+    // A Resilient job can also stop while copying to the vault, after the
+    // local archive and keys are saved. That stage cannot be paused.
+    bool canCancel() const { return canPause() || (m_resilient && m_stream.stage >= Importing && !m_stream.cancelling); }
     bool review(const QString &path, bool seal, bool postQuantum = false);
     Q_INVOKABLE void choose(bool seal);
     Q_INVOKABLE void choosePostQuantum();
@@ -77,14 +85,22 @@ signals:
 
 private:
     friend class Backend;
+    friend class Workspace;
+    friend class FileLevelsTests;
+    void applyFrom(FileBrowser *files, int index, int level, const Storage::Location &target = {});
     friend class Protection;
     enum Step { Idle, Picking, Destination, Credential, Prompt, Working, Confirm, Removing, Saving };
-    enum Level { Unlock, FileLock, DoubleLock, WithRecovery, PostQuantum };
+    enum Level { Unlock, FileLock, DoubleLock, WithRecovery, PostQuantum, Resilient };
+    // Continue the portable helper's phases 1 to 7.
+    enum Stage { Publishing = 7, Importing, Binding };
     struct Work {
         IndividualFile::Receipt receipt;
         QString recovery;
         QByteArray tree;
         bool pending = false;
+        // Resilient only. Set once the vault copy matches the verified archive.
+        bool imported = false;
+        std::atomic<qint64> copied{0}, copyTotal{0};
         std::atomic_bool cancel{false};
         IndividualFile::StreamControl control;
     };
@@ -107,6 +123,14 @@ private:
     void chooseCredential(const QString &path);
     void chooseDestination(const QString &path);
     bool preparePrompt();
+    QString vaultName(const QString &folder) const;
+    QString vaultCopy() const;
+    QString keyReminder() const;
+    static IndividualFile::Result importArchive(Work &work, const Storage::Location &local, const QString &name,
+                                                const QString &stamp, const Storage::Location &folder,
+                                                const Storage::Location &vault);
+    void lockForBackup();
+    void importFinished(IndividualFile::Result result);
     bool sameVault(bool open) const;
     void startSnapshot();
     void snapshotFinished(bool saved, bool externalFailed = false);
@@ -120,7 +144,8 @@ private:
     Storage::Location m_destination;
     QString m_view, m_mount, m_key, m_output;
     QByteArray m_recipient;
-    bool m_inside = false;
+    bool m_inside = false, m_resilient = false;
+    Storage::Location m_vaultFolder; // Destination of the Resilient vault copy.
     bool m_seal = true, m_failed = false;
     bool m_lowSpace = false, m_interrupted = false;
     int m_wait = 0;

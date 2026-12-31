@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "seal" || os.Args[1] == "open") {
+	if len(os.Args) > 1 && (os.Args[1] == "seal" || os.Args[1] == "open" || os.Args[1] == "share" || os.Args[1] == "receive" || os.Args[1] == "identity") {
 		main()
 	}
 	os.Exit(m.Run())

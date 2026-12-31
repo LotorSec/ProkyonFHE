@@ -253,6 +253,57 @@ ColumnLayout {
         }
     }
     Card {
+        id: assistant
+        objectName: "recoveryAssistant"
+        visible: panel.hasPolicy && !panel.moved && !panel.protection.backupPending
+        readonly property var latest: panel.protection.history.find(v => v.selectedVault)
+        readonly property bool tested: !!latest && panel.protection.checkedVersion === latest.id
+        RowLayout {
+            Glyph { name: "key"; ink: panel.shell.quiet }
+            Heading { text: qsTr("Recovery assistant") }
+            Action {
+                objectName: "showRecoverySteps"
+                text: details.visible ? qsTr("Hide steps") : qsTr("Show steps")
+                onClicked: details.visible = !details.visible
+            }
+        }
+        Note {
+            text: panel.protection.listing ? qsTr("Reading backup history…")
+                : assistant.tested ? qsTr("Latest listed version restored in a recovery check at %1. Open the restored copy with your vault passphrase to finish testing.").arg(panel.protection.checkedAt)
+                : assistant.latest ? qsTr("Latest listed version saved %1. Test it with your separate recovery file.").arg(assistant.latest.when)
+                : qsTr("No backup listed for this vault. Lock it, save your recovery materials and take a snapshot.")
+        }
+        ColumnLayout {
+            id: details
+            visible: false
+            Layout.fillWidth: true
+            spacing: 10
+            Note {
+                text: panel.protection.ninefold
+                    ? qsTr("1. Keep the private Ninefold recovery file offline and separate from the backup. Keep the vault passphrase. For Resilient, also keep a .pqkey and its matching passphrase.")
+                    : qsTr("1. Save a verification key separately for Standard backups. Keep your vault passphrase. Ninefold setup below creates a separate private recovery file.")
+            }
+            Action {
+                visible: !panel.protection.ninefold
+                text: qsTr("Save verification key")
+                enabled: panel.canSave
+                onClicked: panel.protection.exportVerification()
+            }
+            Note { text: qsTr("2. Take a snapshot. Keep a backup on a separate drive and disconnect it after verification.") }
+            Action { text: qsTr("Take snapshot"); enabled: panel.canSave; onClicked: panel.protection.snapshot() }
+            Note {
+                text: qsTr("3. Select the recovery file for this version and a private destination. This creates a new encrypted vault. Your original stays in place.")
+            }
+            Action {
+                objectName: "testLatestVersion"
+                text: assistant.latest?.ninefold ? qsTr("Test latest Ninefold backup") : qsTr("Test latest Standard backup")
+                enabled: panel.canSave && !!assistant.latest && !panel.protection.listing
+                onClicked: panel.protection.checkRecovery(assistant.latest.id)
+            }
+        }
+    }
+
+    Card {
         objectName: "protectionSummary"
         visible: panel.hasPolicy && !panel.moved
         RowLayout {

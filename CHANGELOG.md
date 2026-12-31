@@ -1,5 +1,12 @@
 # Release history
 
+## Prokyon Vault · 0.4.0 development preview
+
+- **Workspace** puts local files and an open vault side by side. Keep multiple vaults in the sidebar, choose starter folders, copy new files with Auto-protect and edit private notes.
+- **Linux 0.4.0-preview.1** adds the Security center, file manager shortcuts, temporary access through Shield, encrypted recipient sharing, a Resilient protection preset and a [standalone recovery command](vault/docs/RECOVERY-CLI.md).
+- **Apple silicon build 40** brings the workspace to macOS 14 and later. The Mac app reads the same vault format without mounting it in Finder. [Compare platform features](vault/docs/EXPERIENCE.md#choose-the-right-action) before moving a vault.
+- **Verification** covers [Linux tests and CPU timings](vault/docs/EXPERIENCE.md#local-verification-record) and [native Mac staging checks](vault/macos/VERIFICATION.md). These are development sources. Keep independent backups and test with disposable files.
+
 ## Prokyon Vault · Personal 0.3.8 preview
 
 The Linux desktop now lives in [vault/](vault/README.md). This source preview adds encrypted folders, file locks, signed versions, Ninefold recovery and an experimental post-quantum archive format. The portable build targets x86-64 CPUs and includes a local encrypted computation worker. The existing ProkyonFHE Python package and research benchmarks keep their own version history.

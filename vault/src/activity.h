@@ -18,7 +18,7 @@ public:
     enum Event {
         JobInput, SealJob, SelectJob, ProtectJob, RecoveredJob, AccelerateJob, LocalJob, RemoteJob, Replay, CheckedJob, Stopped,
         Online, NoEngine, CheckDrive, Selected, New, Open, Close, BackUp, Recover, Test, Created, Unlocked,
-        Locked, Saved, Restored, Verified, Failed, TerminalFailed, TerminalSuspended, FolderSelected, StillOpen, Disconnected, Manual, Encrypt, Compare, Imported, WatchError, Write, Overflow
+        Locked, Saved, Restored, Verified, Failed, TerminalFailed, TerminalSuspended, FolderSelected, StillOpen, Disconnected, Manual, Encrypt, Compare, Imported, Exported, TransferInterrupted, WatchError, Write, Overflow
     };
     QString append(Event event);
     void watch(const QString &cipher);

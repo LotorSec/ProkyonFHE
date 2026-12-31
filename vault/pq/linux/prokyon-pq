@@ -35,7 +35,7 @@ Recovery options
   --measure              Time 30 recovery calls after three warmups.
 
 These checks use temporary test files. Existing vaults are unchanged.
-Use prokyon open for Prokyon Personal.
+Use prokyon open for Prokyon.
 """
 
 

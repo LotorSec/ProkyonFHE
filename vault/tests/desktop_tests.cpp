@@ -77,7 +77,7 @@ private slots:
         QVERIFY(item);
         QCOMPARE(item->property("Id").toString(), "prokyon-personal");
         QCOMPARE(item->property("IconName").toString(), "prokyon-personal-unknown");
-        QCOMPARE(item->property("Title").toString(), "Prokyon Personal");
+        QCOMPARE(item->property("Title").toString(), "Prokyon");
         QVERIFY(peer.connect(bus.baseService(), watcher.path, "org.kde.StatusNotifierItem",
                              "NewIcon", &watcher, SLOT(iconUpdated())));
         QSignalSpy title(item, SIGNAL(NewTitle()));
@@ -86,13 +86,13 @@ private slots:
         desktop.setUnlocked(false);
         QTRY_COMPARE(watcher.iconChanges, 1);
         QCOMPARE(item->property("IconName").toString(), "prokyon-personal-locked");
-        QCOMPARE(item->property("Title").toString(), "Prokyon Personal · Locked");
+        QCOMPARE(item->property("Title").toString(), "Prokyon · Locked");
         desktop.setVaultStatus("open");
         desktop.setUnlocked(true);
         QTRY_COMPARE(watcher.iconChanges, 2);
         QCOMPARE(title.size(), 2);
         QCOMPARE(icon.size(), 2);
-        QCOMPARE(item->property("Title").toString(), "Prokyon Personal · Unlocked");
+        QCOMPARE(item->property("Title").toString(), "Prokyon · Unlocked");
         auto get = QDBusMessage::createMethodCall(bus.baseService(), watcher.path,
                                                   "org.freedesktop.DBus.Properties", "Get");
         get << QString("org.kde.StatusNotifierItem") << QString("IconName");
@@ -103,7 +103,7 @@ private slots:
         for (const auto &state : {"empty", "working", "offline", "unavailable", "readonly", "other"}) {
             desktop.setVaultStatus(state);
             QCOMPARE(item->property("IconName").toString(), "prokyon-personal-unknown");
-            QCOMPARE(item->property("Title").toString(), "Prokyon Personal");
+            QCOMPARE(item->property("Title").toString(), "Prokyon");
         }
         QTRY_COMPARE(watcher.iconChanges, 3);
         QCOMPARE(icon.size(), 3);
@@ -117,10 +117,10 @@ private slots:
             return item->property("IconName").toString() == iconName
                 && item->property("Title").toString() == heading;
         };
-        QVERIFY(shows("unknown", "prokyon-personal-unknown", "Prokyon Personal · Status unknown"));
+        QVERIFY(shows("unknown", "prokyon-personal-unknown", "Prokyon · Status unknown"));
         QCOMPARE(icon.size(), 3);
-        QVERIFY(shows("locking", "prokyon-personal-open", "Prokyon Personal · Locking…"));
-        QVERIFY(shows("busy", "prokyon-personal-open", "Prokyon Personal · Still open — file in use"));
+        QVERIFY(shows("locking", "prokyon-personal-open", "Prokyon · Locking…"));
+        QVERIFY(shows("busy", "prokyon-personal-open", "Prokyon · Still open — file in use"));
         QCOMPARE(icon.size(), 4);
         QCOMPARE(title.size(), 7);
 

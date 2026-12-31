@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Protect with Prokyon
+Comment=Review this item before making an encrypted copy
+Exec="@PROKYON_DESKTOP_EXEC@" protect %f
+Icon=prokyon-personal
+Terminal=false

@@ -1,6 +1,6 @@
 # Prokyon single-file helper
 
-This Linux helper handles one explicitly confirmed file at a time. It uses the [age Go library v1.4.0](https://pkg.go.dev/filippo.io/age@v1.4.0) and standard binary, passphrase-protected age files. New files use the library's default scrypt work factor 18. Opening accepts only a single scrypt recipient with a factor of at most 18. Higher factors, ASCII armor and public-key recipients require another compatible age tool.
+This Linux helper handles one explicitly confirmed file at a time. It uses the [age Go library v1.4.0](https://pkg.go.dev/filippo.io/age@v1.4.0) and standard binary age files. For the original passphrase workflow, new files use the library's default scrypt work factor 18. Opening accepts only a single scrypt recipient with a factor of at most 18. Higher factors, and ASCII armor require another compatible age tool. See [Encrypted sharing](../docs/SHARING.md) for the separate public-key workflow.
 
 The [main desktop build](../docs/BUILD.md) includes this helper as `build/age-file`. The steps below build a standalone copy for development and interoperability checks.
 
@@ -34,7 +34,7 @@ From the `vault/` directory, supply both the helper and a trusted local upstream
 python3 -I -B tests/age_interop.py build/age-tools/age-file build/age-tools/age-reference
 ```
 
-## Parent process contract
+## Passphrase parent process contract
 
 - Pass only `seal` or `open` on the command line. Send one nonblank UTF-8 passphrase on stdin with a final LF, then close the pipe. No embedded LF, CR or NUL. The limit is 255 bytes before LF. Sealing requires at least 15 Unicode scalar values. Never put a secret or filename in arguments or environment variables.
 - Supply a readable regular file on fd 3 and a distinct, new, empty, private regular file on fd 4. The stage must be owned by the process user, opened read/write without append, mode 0600 or stricter, with at most one link. The helper seeks both descriptors to the start. The parent retains path and publication responsibilities.
@@ -51,3 +51,12 @@ The helper is covered by the project's [MIT license](../LICENSE). Distribute the
 - [filippo.io/hpke v0.4.0](LICENSE-hpke)
 - [golang.org/x/crypto v0.55.0](LICENSE-x-crypto)
 - [golang.org/x/sys v0.47.0](LICENSE-x-sys)
+
+
+## Recipient helper contract
+
+The desktop uses three additional actions. All keep the descriptor validation, private staging, process dump restrictions and one-line digest response. The new actions never issue an original-removal receipt.
+
+- `identity` accepts a new passphrase on stdin and two empty private outputs on fd 3 and 4. The digests cover the public key text and encrypted identity respectively.
+- `share` accepts one canonical native recipient on stdin followed by LF. The source is fd 3 and the encrypted stage is fd 4. Digests cover the source and package. Only the recipient can decrypt.
+- `receive` accepts the identity passphrase on stdin. The package is fd 3, the private plaintext stage is fd 4, and the passphrase-encrypted identity is fd 5. Digests cover the authenticated plaintext and package. The identity limit is 4096 bytes. The caller discards staging output on any failure.

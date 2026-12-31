@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
-"""Rehearse upgrades to 0.3.8 inside temporary HOMEs.
+"""Rehearse upgrades to 0.4.0 inside temporary HOMEs.
 
 Runs the installers from the given release archives, so pass trusted ones only.
 Supply every archive from 0.3.0 to the target and the target's SHA-256.
+For a 0.4.0 rehearsal supply an independent trusted 0.3.8 digest as well.
 Omit later versions to replay verification of targets from 0.3.3 onwards.
 Nothing is built and the real HOME is not used.
 """
@@ -28,7 +29,7 @@ PINS = {
     "0.3.6": "da77898e7d4baf856772a221f311660833228f95639f719080f939736268dbf7",
     "0.3.7": "38d3a40373dbc52c99063c8a3f0e221526e3f51b373e69bc8f5888f0532885aa",
 }
-TARGET = "0.3.8"
+TARGET = "0.4.0"
 # Installer bookkeeping (lock, backups, journal) legitimately outlives rollback.
 STATE = "share/prokyon-install"
 
@@ -81,31 +82,38 @@ def run(package, home, *flags):
 
 def check_installed(package, prefix):
     manifest = json.loads((package / "manifest.json").read_text())
+    launchers = {
+        "share/applications/prokyon-personal.desktop": ("prokyon-personal", []),
+        "share/applications/prokyon-pq.desktop": ("prokyon-pq", ["desktop"]),
+        "share/Thunar/sendto/prokyon-protect.desktop": ("prokyon-personal", ["protect", "%f"]),
+        "share/kio/servicemenus/prokyon-dolphin.desktop": ("prokyon-personal", ["protect", "%f"]),
+    }
     for name, wanted in manifest.items():
         path = prefix / name
-        if name in (
-            "share/applications/prokyon-personal.desktop",
-            "share/applications/prokyon-pq.desktop",
-        ):
+        if name in launchers:
             # Old archives contain literal entries. New ones bind the path at install.
+            dolphin = path.name == "prokyon-dolphin.desktop"
+            kind = "exec:" if dolphin else "file:"
             template = (package / "prefix" / name).read_bytes()
             verify(
-                wanted == "file:" + hashlib.sha256(template).hexdigest(),
+                wanted == kind + hashlib.sha256(template).hexdigest(),
                 f"unexpected template for {name}",
             )
             expected = template.replace(b"/__PROKYON_PREFIX__", str(prefix).encode())
-            wanted = "file:" + hashlib.sha256(expected).hexdigest()
+            wanted = kind + hashlib.sha256(expected).hexdigest()
             if b"/__PROKYON_PREFIX__" in template:
-                lab = path.name == "prokyon-pq.desktop"
-                tool = "prokyon-pq" if lab else "prokyon-personal"
-                args = [str(prefix / "bin" / tool)] + (["desktop"] if lab else [])
+                tool, arguments = launchers[name]
+                lab = tool == "prokyon-pq"
+                args = [str(prefix / "bin" / tool), *arguments]
                 lines = path.read_text().splitlines()
                 commands = [shlex.split(line[5:]) for line in lines if line.startswith("Exec=")]
                 verify(commands == [args], f"unexpected installed command for {name}")
                 verify(("NoDisplay=true" in lines) == lab, f"wrong visibility for {name}")
-                verify([s for s in lines if s.startswith("Terminal=")] ==
-                       ["Terminal=true" if lab else "Terminal=false"], f"wrong terminal mode for {name}")
-                verify(stat.S_IMODE(path.lstat().st_mode) == 0o600, f"wrong mode for {name}")
+                terminal = [] if dolphin else ["Terminal=true" if lab else "Terminal=false"]
+                verify([s for s in lines if s.startswith("Terminal=")] == terminal,
+                       f"wrong terminal mode for {name}")
+                mode = 0o700 if dolphin else 0o600
+                verify(stat.S_IMODE(path.lstat().st_mode) == mode, f"wrong mode for {name}")
         if wanted.startswith("link:"):
             ok = path.is_symlink() and "link:" + os.readlink(path) == wanted
         else:
@@ -150,7 +158,7 @@ def rehearse(old, new, home):
 
 def parse_archives(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    versions = (*PINS, TARGET)
+    versions = (*PINS, "0.3.8", TARGET)
     first = versions.index("0.3.3")
     flags = {version: "v" + version.replace(".", "") for version in versions}
     for index, (version, flag) in enumerate(flags.items()):
@@ -183,6 +191,13 @@ def parse_archives(argv=None):
     checksum = args[flag + "_sha256"]
     if not checksum:
         parser.error(f"--{flag} requires --{flag}-sha256")
+    if target == TARGET:
+        # 0.3.8 was a local build. Require its own trusted digest rather
+        # than deriving a pin from the input archive.
+        prior = args["v038_sha256"]
+        if not prior or len(prior) != 64 or any(c not in "0123456789abcdef" for c in prior.lower()):
+            parser.error("--v040 requires a trusted --v038-sha256")
+        previous[-1] = (*previous[-1], prior)
     return target, candidate, checksum, previous
 
 
@@ -192,8 +207,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="prokyon-rehearsal-") as temporary:
         work = Path(temporary)
         new = unpack(candidate, checksum, target, work)
-        for version, archive in previous:
-            old = unpack(archive, PINS[version], version, work)
+        for version, archive, *provided in previous:
+            old = unpack(archive, provided[0] if provided else PINS[version], version, work)
             count = rehearse(old, new, work / f"home-{version}")
             print(f"PASS {version} -> {target}: {count} entries restored by rollback")
 

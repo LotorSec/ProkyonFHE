@@ -1,11 +1,18 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="SecurityCenter.qml">SecurityCenter.qml</file>
+        <file alias="VaultEditor.qml">VaultEditor.qml</file>
+        <file alias="ShieldPanel.qml">ShieldPanel.qml</file>
+        <file alias="SharingPanel.qml">SharingPanel.qml</file>
+        <file alias="WorkspaceView.qml">WorkspaceView.qml</file>
+        <file alias="WorkspacePane.qml">WorkspacePane.qml</file>
         <file alias="Main.qml">Main.qml</file>
         <file alias="AnswerDialog.qml">AnswerDialog.qml</file>
         <file alias="RecoveryGuide.qml">RecoveryGuide.qml</file>
         <file alias="Glyph.qml">Glyph.qml</file>
         <file alias="Navigation.qml">Navigation.qml</file>
         <file alias="IconButton.qml">IconButton.qml</file>
+        <file alias="ActionTip.qml">ActionTip.qml</file>
         <file alias="SlideSwitch.qml">SlideSwitch.qml</file>
         <file alias="ProtectionPanel.qml">ProtectionPanel.qml</file>
         <file alias="UnifiedPanel.qml">UnifiedPanel.qml</file>

@@ -11,7 +11,7 @@ ApplicationWindow {
     minimumWidth: 680
     minimumHeight: 540
     visible: true
-    title: "Prokyon Personal"
+    title: inDesk ? "Prokyon Vault — " + qsTr("Workspace") : "Prokyon"
     color: win.canvas
     readonly property string mono: Qt.fontFamilies().includes("JetBrainsMono Nerd Font") ? "JetBrainsMono Nerd Font" : "monospace"
     readonly property bool dark: theme.darkMode
@@ -33,7 +33,10 @@ ApplicationWindow {
     readonly property var protectedSession: typeof unifiedController !== "undefined" ? unifiedController : null
     readonly property bool unifiedEnabled: !!protectedSession && protectedSession.configured
     property bool computing: false
+    property int workspaceLevel: 1
     property string auxiliary: ""
+    property bool returnToDesk: false
+    readonly property bool inDesk: auxiliary === "workspace"
     readonly property bool onDrive: !computing && !auxiliary
     readonly property bool rtl: Application.layoutDirection === Qt.RightToLeft
     readonly property color quiet: dark ? "#ababab" : "#5c6a63"
@@ -43,9 +46,16 @@ ApplicationWindow {
     readonly property int inset: Math.round(Math.max(18, Math.min(38, (workspace.width - 470) / 6 + 18)))
     readonly property int step: backend.completed ? 4 : backend.mounted ? (backend.copied ? 3 : 2) : backend.exists ? 1 : 0
     readonly property bool choosing: !backend.busy && !backend.mounted && backend.known && !win.job.busy
-    readonly property bool modalOpen: fileDialog.visible || folderDialog.visible || forgetDialog.visible || driveDialog.visible || pairing.visible || commands.visible || labelDialog.visible || password.visible || help.visible || copyDialog.visible || sendDialog.visible || answerDialog.visible || protectionPage.guideOpen
+    readonly property bool modalOpen: (deskPage.item?.modalOpen ?? false) || sharing.visible || fileDialog.visible || folderDialog.visible || forgetDialog.visible || driveDialog.visible || pairing.visible || commands.visible || labelDialog.visible || password.visible || help.visible || copyDialog.visible || sendDialog.visible || answerDialog.visible || protectionPage.guideOpen
+    Binding { target: backend.desk.inbox; property: "suspended"; value: win.modalOpen || !!backend.desk.requestPath }
     readonly property bool activityExpanded: log.visible && !log.collapsed
     AnswerDialog { id: answerDialog; shell: win }
+    readonly property alias sharingPanel: sharing
+    SharingPanel {
+        id: sharing
+        shell: win
+        session: typeof sharingController !== "undefined" ? sharingController : null
+    }
     Shortcut { sequence: "Ctrl+L"; enabled: answerDialog.visible || protectionPage.guideOpen; onActivated: backend.autoLock() }
     readonly property bool hiddenMount: backend.mounted && !backend.canBrowse && !backend.busy
     readonly property bool canNavigate: !win.modalOpen && !backend.busy && !win.job.busy
@@ -130,6 +140,7 @@ ApplicationWindow {
         }
     }
     function showDrive() {
+        returnToDesk = false
         auxiliary = ""
         computing = false
     }
@@ -152,6 +163,7 @@ ApplicationWindow {
     function showCompute() {
         if (!canNavigate) return
         if (!job.allowed) job.setAllowed(true)
+        returnToDesk = false
         auxiliary = ""
         computing = true
     }
@@ -171,6 +183,11 @@ ApplicationWindow {
     }
     function showAuxiliary(section: string) {
         if (!canNavigate) return
+        if (section === "" && returnToDesk) section = "workspace"
+        if (section === "workspace") {
+            computing = false
+            returnToDesk = false
+        } else if (inDesk) returnToDesk = true
         const restoreFocus = auxiliary === "settings" && (section === "" || section === "settings")
         auxiliary = section
         if (restoreFocus) navigation.focusSettings()
@@ -222,25 +239,34 @@ ApplicationWindow {
             folderDialog.close()
             forgetDialog.close()
             driveDialog.close()
-            win.showDrive()
+            if (!win.inDesk) win.showDrive()
             pairing.accepted = false; pairing.close(); commands.close(); labelDialog.close(); sendDialog.close(); help.close(); password.close(); copyDialog.close()
             workspace.forceActiveFocus()
             first.clear(); second.clear()
         }
         function onCloseReady() { win.close() }
     }
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        context: Qt.ApplicationShortcut
+        onActivated: backend.autoLock()
+    }
     Shortcut { sequence: "F1"; enabled: !win.modalOpen; onActivated: win.openHelp() }
     Shortcut { sequence: "Ctrl+?"; enabled: !win.modalOpen || help.visible; onActivated: win.openHelp() }
     Shortcut { sequence: "Ctrl+Q"; enabled: !win.modalOpen; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.modalOpen; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+L"; enabled: !win.modalOpen; onActivated: backend.autoLock() }
+    Shortcut {
+        sequence: "Ctrl+L"; context: win.inDesk ? Qt.ApplicationShortcut : Qt.WindowShortcut
+        enabled: !win.modalOpen; onActivated: backend.autoLock()
+    }
     Shortcut { sequence: "Ctrl+E"; enabled: win.onDrive && backend.canBrowse && !win.modalOpen; onActivated: backend.chooseFile() }
     Shortcut { sequence: "Ctrl+O"; enabled: win.onDrive && backend.canBrowse && !win.modalOpen; onActivated: backend.browse() }
     Shortcut {
         sequence: "Ctrl+R"
         enabled: !win.modalOpen && !backend.busy
         onActivated: {
-            if (win.auxiliary === "files" && backend.files.hasFolder) backend.files.refresh()
+            if (win.inDesk) { backend.refresh(); backend.desk.refresh() }
+            else if (win.auxiliary === "files" && backend.files.hasFolder) backend.files.refresh()
             else {
                 backend.refresh()
                 if (win.auxiliary === "protection") backend.protection.refresh()
@@ -254,11 +280,11 @@ ApplicationWindow {
         onActivated: primary.clicked()
     }
     Shortcut { sequence: "Ctrl+I"; enabled: win.canNavigate && !win.auxiliary; onActivated: win.computing ? win.showDrive() : win.showCompute() }
-    Shortcut { sequence: "Ctrl+B"; enabled: !win.modalOpen; onActivated: navigation.fold() }
+    Shortcut { sequence: "Ctrl+B"; enabled: !win.modalOpen; onActivated: win.inDesk ? theme.sidebarCollapsed = !theme.sidebarCollapsed : navigation.fold() }
     Shortcut { sequence: "Ctrl+,"; enabled: win.canNavigate; onActivated: win.showAuxiliary(win.auxiliary === "settings" ? "" : "settings") }
     Shortcut {
         sequence: "Escape"
-        enabled: win.canNavigate && win.auxiliary.length > 0
+        enabled: win.canNavigate && !win.inDesk && win.auxiliary.length > 0
         onActivated: filesPage.finding ? filesPage.endSearch() : win.showAuxiliary("")
     }
 
@@ -354,7 +380,18 @@ ApplicationWindow {
             }
         }
     }
+    Shortcut { sequence: "Ctrl+1"; enabled: win.canNavigate; onActivated: win.showAuxiliary("workspace") }
+    Loader {
+        id: deskPage
+        anchors.fill: parent
+        active: win.inDesk
+        sourceComponent: WorkspaceView {
+            shell: win
+            secretInput: Component { Passphrase { caption: ""; maximumLength: 255 } }
+        }
+    }
     RowLayout {
+        visible: !win.inDesk
         anchors.fill: parent
         spacing: 0
         LayoutMirroring.enabled: win.rtl
@@ -365,6 +402,7 @@ ApplicationWindow {
             objectName: "workspace"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            Layout.preferredWidth: 1
             Layout.fillHeight: true
             spacing: 0
             RowLayout {
@@ -414,6 +452,14 @@ ApplicationWindow {
                     onClicked: backend.terminalAccess.revoke()
                 }
                 IconButton {
+                    objectName: "returnWorkspace"
+                    text: qsTr("Workspace")
+                    glyph: "folder"
+                    ink: win.quiet
+                    enabled: win.canNavigate
+                    onClicked: win.showAuxiliary("workspace")
+                }
+                IconButton {
                     objectName: "darkMode"
                     text: win.dark ? qsTr("Light mode") : qsTr("Dark mode")
                     ink: win.quiet
@@ -451,6 +497,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     onAccessRequested: win.requestVaultAccess()
                     onAnswerRequested: answerDialog.open()
+                    onReceivePackage: index => sharing.openFor(backend.files, index, true)
                 }
             }
             ScrollView {
@@ -573,7 +620,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            Note { text: "Prokyon Personal  " + Application.version; font.family: win.mono; font.pixelSize: 12 }
+                            Note { text: "Prokyon  " + Application.version; font.family: win.mono; font.pixelSize: 12 }
                             Action { objectName: "commandsButton"; text: qsTr("Terminal commands"); onClicked: commands.open() }
                             Action { objectName: "settingsHelp"; flat: true; text: qsTr("Help and keys"); onClicked: win.openHelp() }
                         }
@@ -1523,11 +1570,20 @@ ApplicationWindow {
         property bool creating: false
         function send() {
             if (!first.length || (creating && !second.length)) return
-            backend.submit(creating, first.text, second.text)
+            if (creating && win.inDesk)
+                backend.desk.createVault(deskPage.item.newLabel, deskPage.item.newFolders, first.text, second.text)
+            else backend.submit(creating, first.text, second.text)
             close()
         }
         onOpened: first.forceActiveFocus()
-        onClosed: workspace.forceActiveFocus()
+        onClosed: {
+            if (!win.inDesk) workspace.forceActiveFocus()
+            else {
+                deskPage.item.newLabel = ""
+                deskPage.item.newFolders = []
+                if (!backend.busy && !backend.mounted) deskPage.item.waiting = []
+            }
+        }
         onAboutToHide: { first.revealed = false; second.revealed = false; first.clear(); second.clear() }
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: win.rtl
@@ -1642,6 +1698,7 @@ ApplicationWindow {
                     text: fileDialog.verified ? qsTr("Encrypted copy verified")
                         : fileDialog.postQuantum && !fileDialog.operation.sealing ? qsTr("Unlock post-quantum file")
                         : fileDialog.asking && fileDialog.recovery ? qsTr("Set a recovery passphrase")
+                        : fileDialog.operation.resilient ? qsTr("Resilient · Post-quantum and Ninefold")
                         : fileDialog.postQuantum ? qsTr("Post-quantum lock")
                         : fileDialog.operation.level === 3 ? qsTr("With recovery")
                         : fileDialog.operation.level === 2 ? qsTr("Double lock")
@@ -1767,7 +1824,7 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Action {
                     objectName: "cancelFile"
-                    enabled: !fileDialog.streaming || fileDialog.operation.canPause
+                    enabled: !fileDialog.streaming || fileDialog.operation.canCancel
                     text: qsTr("Cancel")
                     onClicked: fileDialog.operation.cancel()
                     flat: true
@@ -1790,7 +1847,7 @@ ApplicationWindow {
                     highlighted: true
                     enabled: !fileDialog.operation.waitSeconds && !!filePassword.length
                              && (!fileDialog.operation.sealing || !!fileRepeat.length)
-                    text: fileDialog.operation.level === 3 ? qsTr("Encrypt, lock vault and back up")
+                    text: fileDialog.operation.level === 3 || (fileDialog.operation.resilient && fileDialog.recovery) ? qsTr("Encrypt, lock vault and back up")
                         : fileDialog.postQuantum && fileDialog.operation.sealing && !fileDialog.recovery ? qsTr("Continue to recovery key")
                         : fileDialog.operation.sealing ? qsTr("Encrypt and verify") : qsTr("Unlock file")
                     onClicked: fileDialog.submit()
@@ -2062,6 +2119,8 @@ ApplicationWindow {
                     Note { text: desktop.trayAvailable ? qsTr("Click the tray icon to show this window. Middle-click to lock.") : qsTr("Tray unavailable. Keep the window open while using the vault.") }
                     Repeater {
                         model: [
+                            ["Ctrl+1", qsTr("Workspace")], ["Ctrl+N", qsTr("New file")],
+                            ["Ctrl+Shift+N", qsTr("New folder")], ["Ctrl+S", qsTr("Save in vault")],
                             ["Space", qsTr("Highlighted action")], ["Ctrl+L", qsTr("Lock vault")],
                             ["Ctrl+E", qsTr("Encrypt a copy")], ["Ctrl+O", qsTr("Open in file manager")], ["Ctrl+R", qsTr("Refresh view")],
                             ["Ctrl+B", qsTr("Toggle sidebar")], ["Ctrl+,", qsTr("Settings")],

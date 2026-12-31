@@ -27,6 +27,23 @@ private:
 
 bool identify(const QString &source, QString &token);
 
+// Recipient shares are independent copies. They never mint a removal receipt.
+enum class ShareAction { None, Send, Receive, Generate };
+struct ShareRequest {
+    ShareAction action = ShareAction::None;
+    QString source, token, identity, identityToken;
+    Storage::Location destination, listedFolder;
+    QString listedStamp;
+    bool inVault = false;
+    QByteArray recipient;
+    QString output;
+    QString publicPath() const { return destination.root + "/Prokyon-public.txt"; }
+};
+Storage::Location shareDestination(const QString &path);
+bool readRecipient(const QString &path, QByteArray &recipient);
+Result processShare(const QString &helper, const ShareRequest &request, QByteArrayView password,
+                    const std::atomic_bool *cancel, QString *publicFingerprint = nullptr);
+
 // Immutable, standalone portable copies. Credentials are never embedded in the
 // archive. On restore either credential and its own passphrase are sufficient.
 struct PortableFile {
@@ -50,7 +67,7 @@ struct StreamControl {
 };
 Result processPortable(const PortableFile &request, QByteArrayView password,
                        QByteArrayView recovery, const std::atomic_bool *cancel,
-                       StreamControl *control = nullptr);
+                       StreamControl *control = nullptr, QString *publishedStamp = nullptr);
 // Worker only. A successful operation publishes a new sibling, preserving the input.
 Result process(const QString &helper, const QString &source, bool seal, QByteArrayView password,
                const std::atomic_bool *cancel, Receipt &receipt, const QString &expectedToken = {});

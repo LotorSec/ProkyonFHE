@@ -130,10 +130,10 @@ with temporary_desktop() as root:
     run("unlock", "argument-not-allowed", ok=False)
     run("unlock", ok=False, terminal=False)
     assert not (runtime / "prokyon-personal.sock").exists()
-    def start(program):
+    def start(program, *arguments):
         socket = runtime / "prokyon-personal.sock"
         old = socket.stat().st_ctime_ns if socket.exists() else 0
-        app = subprocess.Popen([program, "open"], cwd=home, env=env, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
+        app = subprocess.Popen([program, *(arguments or ("open",))], cwd=home, env=env, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
         limit = time.monotonic() + 10
         while not socket.exists() or socket.stat().st_ctime_ns == old:
             assert app.poll() is None and time.monotonic() < limit, "No terminal listener"
@@ -160,6 +160,11 @@ with temporary_desktop() as root:
         run("forget-folder", "folder-" + "a" * 64, ok=False)
         run("theme", "dark", ok=False)
         run("connect", terminal=False, ok=False)
+        candidate = home / "a file with spaces.txt"
+        candidate.write_bytes(b"untouched")
+        subprocess.run([desktop, "protect", candidate], env=env, timeout=10, check=True)
+        assert candidate.read_bytes() == b"untouched" and not candidate.with_suffix(".txt.age").exists()
+        assert not run("status")["paired"]
         assert run("lock")["openViews"] == 0
     finally:
         screen.terminate()
@@ -234,6 +239,7 @@ with temporary_desktop() as root:
         assert other.returncode == 1 and b"prokyon connect" in other.stderr
         assert run("open")["view"] == "drive"
         assert not run("vaults")["scanning"]
+        assert run("show", "workspace")["view"] == "workspace"
         settings = run("show", "settings")
         assert settings["view"] == "settings" and not settings["activityVisible"]
         assert settings["activityPreference"] and settings["appearanceSaved"]
@@ -439,6 +445,19 @@ with temporary_desktop() as root:
         logs = b"".join(screen.communicate())
         assert secret not in logs and b"fixture.txt" not in logs
         assert b"QMetaObject::invokeMethod" not in logs and b"qrc:/" not in logs, logs
+
+        # Cold launch with existing vault state. Wait for a real, visible
+        # review and dismiss it without granting permission to make a copy.
+        marker = home / ".test-click"
+        marker.write_text("closeReview")
+        screen = start(exe, "protect", candidate)
+        deadline = time.monotonic() + 12
+        while marker.exists():
+            assert time.monotonic() < deadline and screen.poll() is None, "No review on startup"
+            time.sleep(.05)
+        assert candidate.read_bytes() == b"untouched" and not candidate.with_suffix(".txt.age").exists()
+        screen.terminate()
+        screen.wait(timeout=8)
 
         # An already suspended terminal stays suspended when the real
         # desktop starts. Status and emergency locking must still work.

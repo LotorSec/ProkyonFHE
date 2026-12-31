@@ -1,6 +1,6 @@
 # Protection and recovery
 
-LotorSec · Prokyon Personal · Linux desktop preview 0.3.8
+[Prokyon on Linux](../README.md) · [Recovery card](RECOVERY-CARD.md) · [Standalone recovery](RECOVERY-CLI.md)
 
 **Start with a disposable vault.** Keep an independent offline backup and the original vault passphrase. The new controls start off for each vault. No existing vault needs conversion.
 

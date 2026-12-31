@@ -12,6 +12,7 @@ ColumnLayout {
     readonly property bool showFolder: browser.hasFolder && (!browser.inVault || backend.canBrowse)
     readonly property bool inside: showFolder && browser.inVault
     readonly property bool outsidePreview: showFolder && !browser.inVault
+    signal receivePackage(int index)
     signal accessRequested()
     // Main opens the answer dialog. Nothing from the listing is passed along.
     signal answerRequested()
@@ -81,7 +82,7 @@ ColumnLayout {
         if (!file.eligible) return -1
         // The suffix chooses an action only. It says nothing about protection.
         if (file.name.endsWith(".age")) return 0
-        if (file.name.endsWith(".pqkey")) return -1
+        if (/\.(pqkey|identity|prokyon-key)$/.test(file.name)) return -1
         if (file.name.endsWith(".pqk"))
             return file.status === "outside" && singleFile.pqAvailable ? 0 : -1
         if (file.status === "inside") return 2
@@ -91,6 +92,7 @@ ColumnLayout {
     // Where a level would put things. The dialog that follows still confirms it.
     function planFor(name: string, level: int, inVault: bool): string {
         const shown = name.length > 32 ? name.slice(0, 18) + "\u2026" + name.slice(-12) : name
+        if (name.endsWith(".share.age")) return qsTr("Open this package with the recipient’s private identity and passphrase.")
         const text = level === 4
             ? qsTr("Keep the readable original and create a .pqk copy here. Pick another folder for the two key files.")
             : level === 0 && name.endsWith(".pqk")
@@ -113,7 +115,8 @@ ColumnLayout {
             return
         }
         stale = false
-        singleFile.applyLevel(file.sourceIndex, level)
+        if (file.name.endsWith(".share.age")) receivePackage(file.sourceIndex)
+        else singleFile.applyLevel(file.sourceIndex, level)
     }
 
     function orderedRows(rows: var): var {
@@ -162,7 +165,7 @@ ColumnLayout {
         const dot = name.lastIndexOf(".")
         if (dot < 0) return "document"
         const extension = name.slice(dot + 1).toLowerCase()
-        if (extension === "pqkey") return "key"
+        if (["pqkey","identity","prokyon-key"].includes(extension)) return "key"
         if (/^(xls|xlsx|xlsm|ods|csv|tsv|numbers)$/.test(extension)) return "spreadsheet"
         if (/^(jpg|jpeg|png|gif|heic|heif|avif|svg|webp|bmp|tif|tiff|dng|raw)$/.test(extension)) return "photo"
         if (/^(zip|7z|tar|gz|rar|bz2|xz|zst)$/.test(extension)) return "archive"
@@ -789,7 +792,7 @@ ColumnLayout {
                         Label {
                             visible: row.modelData.eligible && row.level < 0
                             anchors.centerIn: parent
-                            text: row.modelData.name.endsWith(".pqkey") ? qsTr("Key file")
+                            text: /\.(pqkey|identity|prokyon-key)$/.test(row.modelData.name) ? qsTr("Key file")
                                 : badge.inside ? qsTr("Open outside vault") : qsTr("Unavailable")
                             font.pixelSize: list.narrow ? 11 : 12
                             color: view.shell.quiet
@@ -854,7 +857,7 @@ ColumnLayout {
                             primary: false
                             textOnly: list.textActions
                             glyph: row.opens ? "unlock" : "lock"
-                            text: row.opens ? qsTr("Unlock") : qsTr("Lock")
+                            text: row.modelData.name.endsWith(".share.age") ? qsTr("Receive") : row.opens ? qsTr("Unlock") : qsTr("Lock")
                             Accessible.name: text + " " + row.modelData.name
                             Accessible.description: row.planText
                             onActiveFocusChanged: if (activeFocus) row.showPlan(this)

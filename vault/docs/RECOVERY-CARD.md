@@ -4,7 +4,7 @@ Print this page, or use **Protection → Recovery guide → Save printable PDF**
 
 ## Gather
 
-- A Linux computer with Prokyon Personal, using a Linux drive that keeps private file permissions.
+- A Linux computer with Prokyon or [the recovery command](RECOVERY-CLI.md) and a drive that keeps private file permissions.
 - The complete version folder, named `v1-…`. On a backup drive, look in `Prokyon Recovery`. Do not rename or edit its files.
 - The original vault passphrase. It cannot be reset.
 - For an `.age` file inside the vault, its separate file passphrase.

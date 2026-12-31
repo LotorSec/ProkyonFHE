@@ -24,6 +24,7 @@ class Protection final : public QObject {
     Q_PROPERTY(QStringList previousLocations READ previousLocations NOTIFY changed)
     Q_PROPERTY(bool backupPending READ backupPending NOTIFY changed)
     Q_PROPERTY(QString externalStatus READ externalStatus NOTIFY changed)
+    Q_PROPERTY(QString checkedAt READ checkedAt NOTIFY changed)
     Q_PROPERTY(QString checkedVersion READ checkedVersion NOTIFY changed)
 
 public:
@@ -43,6 +44,7 @@ public:
     QVariantList history() const;
     QStringList previousLocations() const { return m_previous.keys(); }
     bool backupPending() const { return !m_policy.pendingTree.isEmpty(); }
+    QString checkedAt() const { return m_checkedAt; }
     QString checkedVersion() const { return m_checked; }
     QString externalStatus() const;
     Q_INVOKABLE QString planSummary(const QString &path) const;
@@ -106,7 +108,7 @@ private:
     RecoveryStore m_repo;
     RecoveryStore::Policy m_policy;
     QMap<QString,RecoveryStore::Policy> m_previous;
-    QString m_checked, m_externalCheck;
+    QString m_checked, m_checkedAt, m_externalCheck;
     QByteArray m_drillSigner;
     bool m_drill = false, m_waitingDrive = false;
     QString m_key, m_root, m_note, m_restored, m_kit, m_package, m_expected;

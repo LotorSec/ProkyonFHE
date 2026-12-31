@@ -1,4 +1,5 @@
 #include "individualfile.h"
+#include "importfile.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -355,14 +356,15 @@ struct HelperProgress {
 
 Result run(const QString &helper, bool seal, QByteArrayView password, int input, int output,
            const std::atomic_bool *cancel, QByteArray &response, int key = -1,
-           int backup = -1, QByteArrayView recovery = {}, StreamControl *control = nullptr) {
-    const bool portable = key >= 0;
+           int backup = -1, QByteArrayView recovery = {}, StreamControl *control = nullptr,
+           ShareAction shareAction = ShareAction::None) {
+    const bool portable = key >= 0 && shareAction == ShareAction::None;
     const Fd source(::fcntl(input, F_DUPFD_CLOEXEC, 7)), target(::fcntl(output, F_DUPFD_CLOEXEC, 7));
     const Fd pass(passwordPipe(password, recovery));
-    const Fd primary(portable ? ::fcntl(key, F_DUPFD_CLOEXEC, 7) : -1);
+    const Fd primary(key >= 0 ? ::fcntl(key, F_DUPFD_CLOEXEC, 7) : -1);
     const Fd secondary(backup >= 0 ? ::fcntl(backup, F_DUPFD_CLOEXEC, 7) : -1);
     if (source.fd < 0 || target.fd < 0 || pass.fd < 0
-        || (portable && (primary.fd < 0 || (seal && secondary.fd < 0)))) return Result::Failed;
+        || (key >= 0 && primary.fd < 0) || (portable && seal && secondary.fd < 0)) return Result::Failed;
     // The GUI worker owns the scratch tree so cancellation can safely kill
     // the child even in the middle of a temporary PC1 database transaction.
     std::unique_ptr<QTemporaryDir> scratch;
@@ -381,7 +383,7 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     child.setStandardErrorFile(QProcess::nullDevice());
     QProcess::UnixProcessParameters params;
     params.flags = QProcess::UnixProcessFlag::CloseFileDescriptors | QProcess::UnixProcessFlag::DisableCoreDumps;
-    params.lowestFileDescriptorToClose = portable ? (seal ? 7 : 6) : 5;
+    params.lowestFileDescriptorToClose = key >= 0 ? (backup >= 0 ? 7 : 6) : 5;
     child.setUnixProcessParameters(params);
     child.setChildProcessModifier([&child, in=source.fd, out=target.fd, secret=pass.fd,
                                    owner=primary.fd, fallback=secondary.fd, parent=::getpid()] {
@@ -393,7 +395,13 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
             || (owner >= 0 && ::dup2(owner, 5) < 0) || (fallback >= 0 && ::dup2(fallback, 6) < 0))
             child.failChildProcessModifier("dup2", errno);
     });
-    const QString action = seal ? "seal" : "open";
+    QString action;
+    switch (shareAction) {
+    case ShareAction::Send: action = "share"; break;
+    case ShareAction::Receive: action = "receive"; break;
+    case ShareAction::Generate: action = "identity"; break;
+    case ShareAction::None: action = seal ? "seal" : "open"; break;
+    }
     if (portable) {
         const auto pq = runtime();
         if (!pq.available()) return Result::Failed;
@@ -476,6 +484,128 @@ bool exportReady(const QString &output, const Storage::Location &destination) {
     return probe.create() && destination.current();
 }
 
+Storage::Location shareDestination(const QString &path) {
+    Directory dir;
+    if (!dir.open(path + "/Prokyon-public.txt", Place::Local, {}) || dir.location.root != path)
+        return {};
+    Stage probe(dir);
+    return probe.create() && dir.location.current() ? dir.location : Storage::Location{};
+}
+
+static bool recipientShape(QByteArrayView key) {
+    // Reject multiple lines and non-native encodings before previewing the key.
+    // age performs the actual encoding and checksum validation before use.
+    if (!key.startsWith("age1") || key.size() < 62 || key.size() > 2048) return false;
+    for (const char ch : key)
+        if (!(ch >= 'a' && ch <= 'z') && !(ch >= '0' && ch <= '9')) return false;
+    return true;
+}
+
+bool readRecipient(const QString &path, QByteArray &recipient) {
+    recipient.clear();
+    Directory dir;
+    Input input;
+    const auto name = QFile::encodeName(QFileInfo(path).fileName());
+    if (!dir.open(path, Place::Local, {}) || !input.open(dir, name)
+        || input.info.st_size < 62 || input.info.st_size > 2049) return false;
+    QByteArray line(input.info.st_size, Qt::Uninitialized);
+    const auto wipe = qScopeGuard([&] { ::explicit_bzero(line.data(), size_t(line.size())); });
+    if (::pread(input.handle.fd, line.data(), size_t(line.size()), 0) != line.size()
+        || !dir.matches(name, input.info) || !dir.location.current()) return false;
+    auto key = QByteArrayView(line);
+    if (key.endsWith('\n')) key.chop(1);
+    if (!recipientShape(key)) return false;
+    recipient = QByteArray(key.data(), key.size());
+    return true;
+}
+
+Result processShare(const QString &helper, const ShareRequest &request, QByteArrayView password,
+                    const std::atomic_bool *cancel, QString *publicFingerprint) {
+    if (publicFingerprint) publicFingerprint->clear();
+    if (cancelled(cancel)) return Result::Cancelled;
+    const bool generate = request.action == ShareAction::Generate;
+    const bool receive = request.action == ShareAction::Receive;
+    const bool send = request.action == ShareAction::Send;
+    if (!safePath(helper) || !safePath(request.output) || !request.destination.inode
+        || QFileInfo(request.output).path() != request.destination.root
+        || (generate && request.output != request.destination.root + "/Prokyon-private.identity")
+        || (request.inVault && ((!send && !receive) || !request.listedFolder.inode || request.listedStamp.isEmpty()))
+        || (send && (!recipientShape(request.recipient) || !password.isEmpty()
+                     || !request.output.endsWith(".share.age")))
+        || (receive && (!request.source.endsWith(".age") || !request.output.endsWith(".received")))
+        || (!send && ((!generate && !receive) || !Storage::validPassphrase(password, generate))))
+        return Result::Invalid;
+
+    const auto leaf = [](const QString &path) { return QFile::encodeName(QFileInfo(path).fileName()); };
+    const auto inputName = leaf(request.source), keyName = leaf(request.identity);
+    const auto outputName = leaf(request.output), publicName = leaf(request.publicPath());
+    Directory from, to, keys;
+    Input input, credential;
+    const auto sourcePlace = request.inVault ? Place::Vault : Place::Local;
+    if (!to.open(request.output, Place::Local, {}) || !request.destination.matches(to.root.fd)
+        || (!generate && (!from.open(request.source, sourcePlace, request.listedFolder.mountId)
+                          || !input.open(from, inputName) || tokenFor(from, input.info) != request.token))
+        || (request.listedFolder.inode && (!request.listedFolder.matches(from.root.fd)
+            || request.listedFolder.root != from.location.root || listedFileStamp(input.info) != request.listedStamp))
+        || (receive && (!keys.open(request.identity, Place::Local, {}) || !credential.open(keys, keyName)
+                        || tokenFor(keys, credential.info) != request.identityToken)))
+        return Result::Changed;
+    const auto vacant = [&](const QByteArray &name) {
+        struct stat st{};
+        return ::fstatat(to.root.fd, name.constData(), &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT;
+    };
+    if (!vacant(outputName) || (generate && !vacant(publicName))) return Result::Exists;
+
+    Stage output(to), pub(to);
+    if (!output.create() || (generate && !pub.create())) return writeFailure();
+    const int first = generate ? pub.file.fd : input.handle.fd;
+    QByteArray response;
+    auto result = run(helper, !receive, send ? QByteArrayView(request.recipient) : password,
+                      first, output.file.fd, cancel, response, credential.handle.fd, -1, {}, nullptr, request.action);
+    if (result != Result::Ok) return result;
+    struct stat staged{}, publicStat{};
+    const auto inspectStage = [](const Stage &stage, struct stat &st) {
+        return !::fsync(stage.file.fd) && !::fstat(stage.file.fd, &st) && st.st_nlink == 0
+            && (st.st_mode & 07777) == 0600 && st.st_uid == ::getuid() && st.st_size >= 0;
+    };
+    if (!inspectStage(output, staged) || (generate && !inspectStage(pub, publicStat))) return Result::Failed;
+    QByteArray firstHash, outputHash;
+    result = digest(first, generate ? publicStat.st_size : input.info.st_size, cancel, firstHash);
+    if (result != Result::Ok) return result;
+    result = digest(output.file.fd, staged.st_size, cancel, outputHash);
+    if (result != Result::Ok) return result;
+    if (response != (receive ? outputHash + ' ' + firstHash : firstHash + ' ' + outputHash) + '\n')
+        return Result::Failed;
+
+    const auto current = [&] {
+        return to.location.current() && (generate || (from.location.current() && from.matches(inputName, input.info)))
+            && (!receive || (keys.location.current() && keys.matches(keyName, credential.info)));
+    };
+    const auto publish = [&](Stage &stage, const QByteArray &name, struct stat &st) {
+        struct stat now{};
+        if (!current() || ::fstat(stage.file.fd, &now) || !unchanged(st, now)) return Result::Changed;
+        auto saved = stage.publish(name, st, nullptr);
+        if (saved != Result::Ok) return saved;
+        if (::fsync(stage.file.fd) || !to.sync() || ::fstat(stage.file.fd, &now)) return writeFailure();
+        if (!sameFile(st, now) || now.st_nlink != 1 || !to.matches(name, now)) return Result::Changed;
+        st = now;
+        return Result::Ok;
+    };
+    // Check cancellation before committing. Publish the encrypted identity
+    // first so no public key can be sent before a verified private copy exists.
+    if (cancelled(cancel)) return Result::Cancelled;
+    result = publish(output, outputName, staged);
+    if (result != Result::Ok) return result;
+    if (generate) {
+        if (!to.matches(outputName, staged)) return Result::Changed;
+        result = publish(pub, publicName, publicStat);
+        if (result != Result::Ok) return result;
+    }
+    if (!current() || !to.matches(outputName, staged)) return Result::Changed;
+    if (generate && publicFingerprint) *publicFingerprint = QString::fromLatin1(firstHash);
+    return Result::Ok;
+}
+
 bool portableAvailable() {
     return runtime().available();
 }
@@ -508,7 +638,9 @@ bool PortableFile::ready() const {
 }
 
 Result processPortable(const PortableFile &request, QByteArrayView password,
-                       QByteArrayView recovery, const std::atomic_bool *cancel, StreamControl *control) {
+                       QByteArrayView recovery, const std::atomic_bool *cancel, StreamControl *control,
+                       QString *publishedStamp) {
+    if (publishedStamp) publishedStamp->clear();
     const bool seal = request.seal;
     if (control) {
         control->phase = 0;
@@ -601,6 +733,8 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
     result = publish(output, outputName, sealed);
     if (result != Result::Ok) return result;
     if (!current() || !keysReady()) return Result::Changed;
+    // publish() refreshed sealed with a post-link fstat on the pinned output.
+    if (seal && publishedStamp) *publishedStamp = listedFileStamp(sealed);
     if (control) control->done = totalWork;
     return Result::Ok;
 }

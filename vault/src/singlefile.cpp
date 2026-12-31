@@ -1,5 +1,6 @@
 #include "singlefile.h"
 #include "backend.h"
+#include "importfile.h"
 #include "secretbuffer.h"
 #include "snapshot.h"
 #include "unlocklimit.h"
@@ -9,6 +10,8 @@
 #include <QStorageInfo>
 #include <QStringEncoder>
 #include <QtConcurrentRun>
+
+#include <sys/stat.h>
 
 using IndividualFile::Result;
 
@@ -73,7 +76,7 @@ void SingleFile::choosePostQuantum() {
 
 bool SingleFile::reviewPortable(const QString &path, bool seal) {
     const QFileInfo file(path);
-    if (!pqAvailable() || path.endsWith(".pqkey") || path.endsWith(".age")
+    if (!pqAvailable() || (path.endsWith(".pqkey") || path.endsWith(".identity")) || path.endsWith(".age")
         || (seal ? path.endsWith(".pqk") : !path.endsWith(".pqk") || file.fileName().size() <= 4)
         || path.startsWith(m_runtime + '/') || !IndividualFile::identify(path, m_token)) {
         finish(tr("Choose a supported file outside the vault in a private local folder. Check that the post-quantum tools are installed."), true);
@@ -130,6 +133,15 @@ void SingleFile::chooseCredential(const QString &path) {
         const auto available = storage.bytesAvailable();
         m_lowSpace = storage.isValid() && storage.isReady() && available >= 0
             && available < QFileInfo(m_path).size() * 1.85L + 256 * 1024;
+        if (m_resilient) {
+            // The vault receives a second archive. The Ninefold snapshot needs
+            // more again and Protection checks that budget separately.
+            const QStorageInfo drive(m_backend->m_selected.root);
+            const auto free = drive.bytesAvailable();
+            const int copies = drive.device() == storage.device() ? 2 : 1;
+            m_lowSpace = m_lowSpace || (drive.isValid() && drive.isReady() && free >= 0
+                && free < copies * (QFileInfo(m_path).size() * 1.85L + 256 * 1024));
+        }
     }
     preparePrompt();
 }
@@ -138,19 +150,41 @@ QString SingleFile::description() const {
     if (m_level == PostQuantum) {
         if (!m_seal)
             return tr("Enter the passphrase for %1. A readable copy will be saved at %2. The encrypted file stays in place.").arg(m_portable.keyPath, m_output);
+        if (m_resilient && recoveryPrompt())
+            return tr("Choose a different recovery passphrase of at least 15 characters. Next we encrypt, copy the .pqk into %1, lock that vault and back up the entire vault. Move %2 offline afterwards. The vault copy also needs the vault passphrase. Restoring a backup also needs your Ninefold recovery file. There is no reset.").arg(vaultName(m_vaultFolder.root), m_portable.recoveryPath());
+        if (m_resilient)
+            return tr("Experimental. The readable original stays. We’ll save a .pqk copy beside it, two encrypted keys in %1 and an extra copy of the .pqk inside %2. Then we lock that vault and back up the entire vault with Ninefold on the vault’s drive. Close open documents first. The keys are not included in the vault or its backup, so back them up separately. Choose a unique file passphrase of at least 15 characters.").arg(m_portable.keyFolder.root, vaultName(m_vaultFolder.root));
         if (recoveryPrompt())
             return tr("Choose a different recovery passphrase of at least 15 characters. Move %1 offline after verification. Either key with its matching passphrase opens the file. There is no reset.").arg(m_portable.recoveryPath());
         return tr("Experimental. Keep a backup. The readable original stays. We’ll save a .pqk copy beside it and two encrypted keys in %1. Choose a unique file passphrase of at least 15 characters.").arg(m_portable.keyFolder.root);
     }
-    if (m_level == WithRecovery)
-        return tr("Use a separate file passphrase of at least 15 characters. Save the .age copy inside %1, lock that vault and back up the entire vault with Ninefold. Close open documents first. The readable original stays outside. Keep both passphrases and the recovery key.").arg(m_backend->label());
-    if (m_level == DoubleLock)
-        return tr("Save a verified .age copy inside %1. Use a different passphrase of at least 15 characters. You will need both passphrases. You decide whether to keep the readable original.").arg(m_backend->label());
+    if (m_level == WithRecovery || m_level == DoubleLock) {
+        const auto target = vaultName(m_destination.root);
+        if (m_level == WithRecovery)
+            return tr("Use a separate file passphrase of at least 15 characters. Save the .age copy inside %1, lock that vault and back up the entire vault with Ninefold. Close open documents first. The readable original stays outside. Keep both passphrases and the recovery key.").arg(target);
+        return tr("Save a verified .age copy inside %1. Use a different passphrase of at least 15 characters. You will need both passphrases. You decide whether to keep the readable original.").arg(target);
+    }
     if (m_inside)
         return tr("Save a readable copy at %1. It stays readable after locking the vault. The encrypted file stays inside.").arg(m_output);
     return m_seal
         ? tr("Use a unique passphrase of at least 15 characters. Save it separately. There is no reset. We will verify the .age file here before asking about the original.")
         : tr("A readable copy will appear in this folder. The encrypted file stays in place. Locking a vault will not hide the readable copy.");
+}
+
+QString SingleFile::vaultName(const QString &folder) const {
+    auto target = m_backend->currentVault().value("name").toString();
+    if (target.isEmpty()) target = m_backend->selectedId().isEmpty() ? tr("Personal") : m_backend->label();
+    if (folder.startsWith(m_view + '/'))
+        target += folder.mid(m_view.size());
+    return target;
+}
+
+QString SingleFile::vaultCopy() const {
+    return m_vaultFolder.root + '/' + QFileInfo(m_output).fileName();
+}
+
+QString SingleFile::keyReminder() const {
+    return tr("The readable original, verified local .pqk and both keys remain outside the vault. Move the recovery key from %1 to a separate offline backup.").arg(m_portable.keyFolder.root);
 }
 
 bool SingleFile::sameVault(bool open) const {
@@ -160,7 +194,7 @@ bool SingleFile::sameVault(bool open) const {
         || VaultCatalog::keyFor(app.m_selected) != m_key || !view.known || view.open() != open) return false;
     if (open && (!app.m_ours || view.path != m_view || m_mount.isEmpty()
         || Storage::identity(m_view) != m_mount || m_mount == Storage::identity(m_runtime))) return false;
-    if (m_level != WithRecovery) return true;
+    if (m_level != WithRecovery && !m_resilient) return true;
     const auto &backups = app.m_protection;
     const auto policy = backups.m_repo.policy(app.m_selected, m_key);
     return policy.valid && backups.m_policy.valid && backups.m_key == m_key && m_recipient.size() == 32
@@ -170,8 +204,11 @@ bool SingleFile::sameVault(bool open) const {
 }
 
 void SingleFile::applyLevel(int index, int level) {
+    applyFrom(m_backend->files(), index, level);
+}
+
+void SingleFile::applyFrom(FileBrowser *files, int index, int level, const Storage::Location &target) {
     if (!available() || m_backend->busy() || m_backend->compute()->busy()) return;
-    auto *files = m_backend->files();
     const auto folder = files->fileDirectory();
     const auto rows = files->rows();
     if (index < 0 || index >= rows.size() || !folder.inode || !folder.current()) {
@@ -185,7 +222,7 @@ void SingleFile::applyLevel(int index, int level) {
     const bool encryptedName = name.endsWith(".age") || portable;
     if (row["folder"].toBool() || row["size"].toLongLong() < 0
         || row["status"] != (inside ? "inside" : "outside")
-        || level < Unlock || level > PostQuantum || name.endsWith(".pqkey")
+        || level < Unlock || level > Resilient || (name.endsWith(".pqkey") || name.endsWith(".identity")) || name.endsWith(".prokyon-key")
         || (inside && portable) || encryptedName != (level == Unlock)
         || (inside && !encryptedName && level != DoubleLock))
         return finish(tr("This file cannot use that lock level."), true);
@@ -201,12 +238,13 @@ void SingleFile::applyLevel(int index, int level) {
     if (!m_backend->canBrowse())
         return finish(tr("Unlock the destination vault in Drive, then choose the file again."), true);
     m_inside = inside;
-    m_level = Level(level);
+    m_resilient = level == Resilient;
+    m_level = m_resilient ? PostQuantum : Level(level);
     m_seal = level != Unlock;
     m_view = m_backend->m_view.path;
     m_mount = Storage::identity(m_view);
     m_key = m_backend->m_selectedKey;
-    if (level == WithRecovery) {
+    if (level == WithRecovery || m_resilient) {
         if (m_backend->m_protection.backupPending())
             return finish(tr("Finish the pending backup in Protection before locking another file with recovery."), true);
         m_recipient = m_backend->m_protection.m_policy.recipient;
@@ -215,13 +253,27 @@ void SingleFile::applyLevel(int index, int level) {
     }
     if (!sameVault(true) || (inside && (folder.mountId != m_mount || !path.startsWith(m_view + '/'))))
         return finish(tr("The vault or drive changed. Check the connection and retry."), true);
+    if (m_resilient) {
+        // Never guess a destination. The caller supplies the reviewed folder.
+        if (!target.inode || target.mountId != m_mount || !target.current()
+            || (target.root != m_view && !target.root.startsWith(m_view + '/')))
+            return finish(tr("Open the destination vault folder in Workspace, then choose Resilient again."), true);
+        if (name.startsWith('.'))
+            return finish(tr("Rename this hidden file before copying it into the vault."), true);
+        m_vaultFolder = target;
+        reviewPortable(path, true);
+        return;
+    }
     if (inside ? !IndividualFile::identifyVault(path, m_mount, m_token)
                : path.startsWith(m_runtime + '/') || !IndividualFile::identify(path, m_token))
         return finish(tr("Choose a regular file you own in a private, writable local folder. Links are excluded."), true);
     m_path = path;
     if (m_seal) {
-        m_output = (inside ? path : m_view + '/' + name) + ".age";
-        if (inside) m_destination = folder;
+        if (target.inode && (inside || target.mountId != m_mount || !target.current()
+            || (target.root != m_view && !target.root.startsWith(m_view + '/'))))
+            return finish(tr("The vault folder changed. Select it again."), true);
+        m_output = (inside ? path : (target.inode ? target.root : m_view) + '/' + name) + ".age";
+        m_destination = inside ? folder : target;
         preparePrompt();
         return;
     }
@@ -247,7 +299,8 @@ void SingleFile::chooseDestination(const QString &path) {
 }
 
 bool SingleFile::preparePrompt() {
-    if (QFileInfo::exists(m_output) || QFileInfo(m_output).isSymLink()) {
+    if (QFileInfo::exists(m_output) || QFileInfo(m_output).isSymLink()
+        || (m_resilient && (QFileInfo::exists(vaultCopy()) || QFileInfo(vaultCopy()).isSymLink()))) {
         finish(tr("The destination already exists. Rename one file first. Nothing was replaced."), true);
         return false;
     }
@@ -263,7 +316,7 @@ bool SingleFile::review(const QString &path, bool seal, bool postQuantum) {
     static const QRegularExpression controls("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
     const auto name = QFileInfo(path).fileName();
     if (postQuantum || (!seal && name.endsWith(".pqk"))) return reviewPortable(path, seal);
-    if (name.endsWith(".pqkey") || name.endsWith(".pqk")) {
+    if ((name.endsWith(".pqkey") || name.endsWith(".identity")) || name.endsWith(".pqk")) {
         finish(tr("Choose Unlock file for a .pqk copy and select a .pqkey when asked."), true);
         return false;
     }
@@ -321,6 +374,7 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
     QString current;
     if ((!m_view.isEmpty() && !sameVault(true)) || (m_destination.inode && !m_destination.current())
         || (m_level == PostQuantum && !m_portable.ready())
+        || (m_resilient && !m_vaultFolder.current())
         || Storage::fileHelper() != m_helper
         || !(m_inside ? IndividualFile::identifyVault(m_path, m_mount, current)
                       : IndividualFile::identify(m_path, current)) || current != m_token) {
@@ -344,6 +398,10 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
         finish(tr("Choose a private, writable local folder you own for the readable copy."), true);
         return false;
     }
+    if (m_resilient && (QFileInfo::exists(vaultCopy()) || QFileInfo(vaultCopy()).isSymLink())) {
+        finish(tr("The destination already exists. Rename one file first. Nothing was replaced."), true);
+        return false;
+    }
     if (!m_seal && !UnlockLimit::reserve(m_runtime, m_token)) {
         checkDelay();
         return false;
@@ -364,14 +422,19 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
                                        work=m_work, secret, size, mount=m_mount, output=m_output,
                                        destination=m_destination, source=m_backend->m_selected,
                                        portable=m_portable, primary=std::move(m_primary), primarySize=m_primarySize,
+                                       folder=m_vaultFolder, resilient=m_resilient,
                                        backup=m_level == WithRecovery] {
         const auto bytes = QByteArrayView(secret->data(), size);
         if (!portable.source.isEmpty()) {
+            QString stamp;
             const auto result = IndividualFile::processPortable(portable,
                 primary ? QByteArrayView(primary->data(), primarySize) : bytes,
-                primary ? bytes : QByteArrayView{}, &work->cancel, &work->control);
+                primary ? bytes : QByteArrayView{}, &work->cancel, &work->control,
+                resilient ? &stamp : nullptr);
             if (primary) ::explicit_bzero(primary->data(), SecretBuffer::Capacity);
             ::explicit_bzero(secret->data(), SecretBuffer::Capacity);
+            if (result == Result::Ok && resilient)
+                return importArchive(*work, destination, QFileInfo(output).fileName(), stamp, folder, source);
             return result;
         }
         auto result = mount.isEmpty()
@@ -389,6 +452,39 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
         return result;
     }));
     return true;
+}
+
+// Worker only. The local archive and both keys are already published and
+// verified. Copy exactly that archive, identified by its publication stamp.
+Result SingleFile::importArchive(Work &work, const Storage::Location &local, const QString &name,
+                                 const QString &stamp, const Storage::Location &folder,
+                                 const Storage::Location &vault) {
+    work.control.phase = Importing;
+    if (work.cancel) return Result::Cancelled;
+    if (stamp.isEmpty()) return Result::Changed;
+    const auto copied = importListedFile(local, name, stamp, folder, [&work](qint64 done, qint64 total) {
+        work.copyTotal = total;
+        work.copied = done;
+    }, &work.cancel);
+    if (copied == ImportResult::Exists) return Result::Exists;
+    if (work.cancel) return Result::Cancelled;
+    if (copied != ImportResult::Ok)
+        return copied == ImportResult::Changed ? Result::Changed : Result::Failed;
+    work.control.phase = Binding;
+    struct stat st{};
+    if (::lstat(QFile::encodeName(folder.root + '/' + name).constData(), &st) || !S_ISREG(st.st_mode))
+        return Result::Changed;
+    // Hash the encrypted tree between identifying and comparing the copy. An
+    // edit to it in between changes the stamp and fails the comparison. A later
+    // edit changes the tree, so the snapshot will refuse the recorded hash.
+    const auto tree = vaultFingerprint(vault.cipher(), vault.mountId);
+    const bool same = !tree.isEmpty()
+        && compareListedFiles(local, name, stamp, folder, listedFileStamp(st), &work.cancel) == FileMatch::Same;
+    if (work.cancel) return Result::Cancelled;
+    if (!same) return Result::Changed;
+    work.tree = tree;
+    work.imported = true;
+    return Result::Ok;
 }
 
 void SingleFile::keepBoth() {
@@ -442,7 +538,13 @@ void SingleFile::pollProgress() {
     const auto total = control.total.load();
     const auto done = control.done.load();
     if (total && done <= total) {
-        const auto fraction = double(done) / double(total);
+        auto fraction = double(done) / double(total);
+        if (m_resilient) {
+            // Reserve the last fifth for copying to the vault and reading back.
+            const auto copyTotal = m_work->copyTotal.load();
+            fraction *= 0.8;
+            if (copyTotal > 0) fraction += 0.2 * double(m_work->copied.load()) / double(copyTotal);
+        }
         if (m_stream.stage >= 2 && wasRunning && !paused() && !pausePending()) {
             if (m_stream.firstFraction < 0) m_stream.firstFraction = fraction;
             else {
@@ -467,7 +569,9 @@ QString SingleFile::progressText() const {
     case 4: return tr("Verifying with the recovery key…");
     case 5: return tr("Restoring file…");
     case 6: return tr("Checking both files…");
-    case 7: return tr("Saving verified copy…");
+    case Publishing: return tr("Saving verified copy…");
+    case Importing: return tr("Copying the .pqk into the vault…");
+    case Binding: return tr("Checking the vault copy…");
     default: return {};
     }
 }
@@ -499,7 +603,8 @@ void SingleFile::cancel() {
     if (m_step == Confirm) return keepBoth();
     if (m_step == Working) {
         // Once publication starts, let the worker finish saving verified files.
-        if (m_work->control.phase.load() >= 7 || m_work->cancel.exchange(true)) return;
+        // A Resilient job then stops before copying to the vault or locking it.
+        if ((!m_resilient && m_work->control.phase.load() >= Publishing) || m_work->cancel.exchange(true)) return;
         m_work->control.pause = false;
         pollProgress();
         return;
@@ -526,8 +631,9 @@ void SingleFile::completed() {
     }
     if (m_level == PostQuantum) {
         updateStreamPhase(); // Short jobs may finish between timer ticks.
+        if (m_resilient && m_stream.stage >= Importing) return importFinished(result);
         if (result != Result::Ok) {
-            if (m_stream.stage < 7) {
+            if (m_stream.stage < Publishing) {
                 const auto outcome = m_seal ? tr("No encrypted copy or keys were saved.")
                                             : tr("No restored file was saved.");
                 if (result == Result::Cancelled && m_stream.lockRequested)
@@ -567,16 +673,7 @@ void SingleFile::completed() {
     }
     if (m_level == WithRecovery) {
         if (m_work->cancel || m_work->tree.isEmpty() || !sameVault(true)) return snapshotFinished(false);
-        // Remember the verified tree before locking, so that a failed backup
-        // can be finished later without encrypting the file again.
-        m_work->pending = m_backend->m_protection.recordPending(m_work->tree);
-        if (!m_work->pending)
-            return finish(tr("Could not record the pending backup. The original was kept. Check the verified .age copy in the vault, then lock the vault and create a manual snapshot in Protection. Do not encrypt the file again."), true);
-        m_step = Saving;
-        m_note = tr("File verified. Locking the vault for a Ninefold backup…");
-        emit changed();
-        m_backend->lock();
-        return;
+        return lockForBackup();
     }
     if (m_level == DoubleLock && !sameVault(true))
         return finish(tr("The vault or drive changed. Check the connection and retry."), true);
@@ -584,6 +681,44 @@ void SingleFile::completed() {
     if (m_work->cancel) return keepBoth();
     m_note.clear();
     emit changed();
+}
+
+void SingleFile::lockForBackup() {
+    // Remember the verified tree before locking, so that a failed backup
+    // can be finished later without encrypting the file again.
+    m_work->pending = m_backend->m_protection.recordPending(m_work->tree);
+    if (!m_work->pending)
+        return finish(m_resilient
+            ? tr("Could not record the pending backup. Check the verified .pqk copy in the vault, then lock the vault and create a manual snapshot in Protection. Do not encrypt the file again.") + ' ' + keyReminder()
+            : tr("Could not record the pending backup. The original was kept. Check the verified .age copy in the vault, then lock the vault and create a manual snapshot in Protection. Do not encrypt the file again."), true);
+    m_step = Saving;
+    m_note = tr("File verified. Locking the vault for a Ninefold backup…");
+    if (m_progressTimer.isActive()) {
+        m_progressTimer.stop();
+        m_stream = {};
+        emit progressChanged();
+    }
+    emit changed();
+    m_backend->lock();
+}
+
+// The local archive and keys are saved in every case here. Report the vault
+// copy and backup separately, without calling a partial result Resilient.
+void SingleFile::importFinished(Result result) {
+    const bool open = sameVault(true);
+    if (result == Result::Ok && !m_work->cancel && open) return lockForBackup();
+    const auto copy = m_work->imported
+        ? tr("The vault copy was verified, but no Ninefold backup was made.")
+        : tr("The vault copy was not confirmed and no Ninefold backup was made. Check the vault folder.");
+    // This notice can appear on the lock screen, so leave out paths.
+    if (m_stream.lockRequested)
+        return finish(tr("Locking stopped the Resilient steps. The local .pqk and both keys were saved. %1").arg(copy), false, true);
+    if (m_work->cancel && open)
+        return finish(tr("Cancelled.") + ' ' + copy + ' ' + keyReminder(), false);
+    if (result == Result::Exists)
+        return finish(tr("A file with that name is already in the vault folder. Nothing was replaced and no Ninefold backup was made.") + ' ' + keyReminder(), true);
+    finish((open ? tr("Could not finish the Resilient steps.") : tr("The vault or drive changed."))
+           + ' ' + copy + ' ' + keyReminder(), true);
 }
 
 void SingleFile::startSnapshot() {
@@ -596,13 +731,17 @@ void SingleFile::startSnapshot() {
 
 void SingleFile::snapshotFinished(bool saved, bool externalFailed) {
     if (saved && sameVault(false)) {
+        if (m_resilient)
+            return finish((externalFailed ? tr("Local Ninefold backup verified. External backup failed.")
+                                          : tr("Vault locked. Ninefold backup verified in Protection.")) + ' ' + keyReminder(), externalFailed);
         if (externalFailed)
             return finish(tr("Local Ninefold backup verified. External backup failed. The readable original remains outside."), true);
         return finish(tr("Vault locked. Ninefold backup verified in Protection. The readable original remains outside."), false);
     }
+    const auto keys = m_resilient ? ' ' + keyReminder() : QString{};
     if (m_work && m_work->pending && m_backend->m_protection.backupPending())
-        return finish(tr("Encrypted copy saved. Backup pending. The readable original was kept. Close open documents, lock the vault, then choose Finish backup in Protection."), true);
-    finish(tr("Ninefold backup unconfirmed. The original was kept. Check the vault and Protection before retrying."), true);
+        return finish(tr("Encrypted copy saved. Backup pending. The readable original was kept. Close open documents, lock the vault, then choose Finish backup in Protection.") + keys, true);
+    finish(tr("Ninefold backup unconfirmed. The original was kept. Check the vault and Protection before retrying.") + keys, true);
 }
 
 void SingleFile::finish(const QString &text, bool error, bool interrupted) {
@@ -628,6 +767,8 @@ void SingleFile::finish(const QString &text, bool error, bool interrupted) {
     m_output.clear();
     m_recipient.clear();
     m_inside = false;
+    m_resilient = false;
+    m_vaultFolder = {};
     m_level = FileLock;
     m_work.reset();
     m_lowSpace = false;

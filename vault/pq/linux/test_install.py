@@ -62,6 +62,14 @@ class RehearsalTests(unittest.TestCase):
                     ),
                 )
 
+    def test_preview_requires_independent_previous_digest(self):
+        args = self.archives(8) + ["--v040", "new.tar.gz", "--v040-sha256", "e" * 64]
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.release["parse_archives"](args)
+        target, _, _, previous = self.release["parse_archives"](args + ["--v038-sha256", "d" * 64])
+        self.assertEqual(target, "0.4.0")
+        self.assertEqual(previous[-1], ("0.3.8", Path("8.tar.gz"), "d" * 64))
+
     def test_rehearsal_rejects_incomplete_or_unpinned_inputs(self):
         for args in (
             self.archives(5),
@@ -106,17 +114,22 @@ class InstallTests(unittest.TestCase):
         self.put(payload / inst.LAB_SCRIPT, b"runtime")
         (payload / "bin/prokyon").symlink_to("prokyon-personal")
         (payload / "bin/prokyon-pq").symlink_to("../" + str(inst.LAB_SCRIPT))
-        (payload / inst.APP_DESKTOP.parent).mkdir(parents=True)
-        (payload / inst.APP_DESKTOP).write_bytes(
-            PERSONAL_032.replace(
-                b"Exec=prokyon-personal", b'Exec="/__PROKYON_PREFIX__/bin/prokyon-personal"'
-            )
-        )
+        self.add_launcher(inst.APP_DESKTOP)
         (payload / inst.LAB_DESKTOP).write_bytes(
             Path(__file__).with_name(inst.LAB_DESKTOP.name).read_bytes()
         )
         self.known = {"old": {inst.APP.as_posix(): self.exec_print(b"previous")}}
         self.save(inst)
+
+    def add_launcher(self, name):
+        entry = self.installer.ROOT / "prefix" / name
+        template = Path(__file__).resolve().parents[2] / "share" / (entry.name + ".in")
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry.write_bytes(template.read_bytes().replace(
+            b"@PROKYON_DESKTOP_EXEC@", b"/__PROKYON_PREFIX__/bin/prokyon-personal"
+        ))
+        entry.chmod(0o700 if name == self.installer.DOLPHIN else 0o600)
+        return entry
 
     @staticmethod
     def exec_print(data):
@@ -197,6 +210,50 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual("NoDisplay=true" in lines, entry == inst.LAB_DESKTOP)
             self.assertIn("updated 0.", self.install())
         self.assertEqual(inst.inventory(source), original)
+
+    def test_file_manager_actions_upgrade_and_rollback(self):
+        inst = self.installer
+        inst.PREFIX = inst.ROOT / "Århus home" / ".local"
+        inst.PREFIX.parent.mkdir()
+        self.install()
+        before = self.snapshot()
+        for name in (inst.THUNAR, inst.DOLPHIN):
+            self.add_launcher(name)
+        self.save(inst)
+        with contextlib.redirect_stdout(io.StringIO()) as preview:
+            inst.install(dry_run=True)
+        for label in ("Visible launcher: Prokyon", "Thunar action: Protect with Prokyon",
+                      "Dolphin action: Protect with Prokyon"):
+            self.assertIn(label, preview.getvalue().splitlines())
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("updated 2.", self.install())
+        check = runpy.run_path(Path(__file__).with_name("rehearse_upgrade.py"))["check_installed"]
+        check(inst.ROOT, inst.PREFIX)
+        self.assertIn("updated 0.", self.install())
+        with contextlib.redirect_stdout(io.StringIO()):
+            inst.rollback()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_service_menu_permission_rollback(self):
+        inst = self.installer
+        self.add_launcher(inst.DOLPHIN)
+        self.save(inst)
+        self.install()
+        menu = inst.PREFIX / inst.DOLPHIN
+        menu.chmod(0o744)
+        self.assertIn("updated 1.", self.install())
+        self.assertEqual(stat.S_IMODE(menu.stat().st_mode), 0o700)
+        with contextlib.redirect_stdout(io.StringIO()):
+            inst.rollback()
+        self.assertEqual(stat.S_IMODE(menu.stat().st_mode), 0o744)
+
+    def test_protect_is_not_an_application_handler(self):
+        inst = self.installer
+        self.add_launcher("share/applications/prokyon-protect.desktop")
+        self.save(inst)
+        with self.assertRaisesRegex(SystemExit, "file manager action"):
+            self.install()
+        self.assertFalse(inst.PREFIX.exists())
 
     def legacy_modes(self):
         inst = self.installer
@@ -297,6 +354,8 @@ class InstallTests(unittest.TestCase):
     def test_desktop_policy_is_independent_of_manifest(self):
         # Even a newly generated manifest must describe the approved app roles.
         inst = self.installer
+        self.add_launcher(inst.THUNAR)
+        self.add_launcher(inst.DOLPHIN)
         cases = (
             (inst.APP_DESKTOP, b"Terminal=false", b"Terminal=true"),
             (inst.LAB_DESKTOP, b"Terminal=true", b"Terminal=false"),
@@ -305,6 +364,10 @@ class InstallTests(unittest.TestCase):
             (inst.APP_DESKTOP, b"Type=Application", b"Type=Application\nDBusActivatable=true"),
             (inst.APP_DESKTOP, b"Type=Application", b"Type=Application\n[Desktop Action Extra]"),
             (inst.LAB_DESKTOP, b"Terminal=true", b"Terminal=true\nTerminal=true"),
+            (inst.THUNAR, b"Terminal=false", b"Terminal=false\nNoDisplay=true"),
+            (inst.THUNAR, b"protect %f", b"protect %F"),
+            (inst.DOLPHIN, b"protect %f", b"protect %u"),
+            (inst.DOLPHIN, b"X-KDE-Protocol=file", b"X-KDE-Protocol=https"),
         )
         for index, (entry, previous, changed) in enumerate(cases):
             with self.subTest(entry=entry, changed=changed):

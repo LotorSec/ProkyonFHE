@@ -14,6 +14,7 @@ class TerminalController final : public QObject {
     Q_OBJECT
 public:
     TerminalController(Backend &backend, Theme &theme, QQuickWindow &window);
+    bool queueReview(const QString &path);
     bool listen(const QString &runtime) { return m_channel.listen(runtime); }
 
 private slots:
@@ -22,7 +23,7 @@ private slots:
 
 private:
     QPointer<QLocalSocket> m_requesting;
-    QString m_requestLabel;
+    QString m_requestLabel, m_reviewPath;
     void request(QLocalSocket *socket, const QStringList &args, QByteArray password);
     void waitFor(QLocalSocket *socket, const QString &operation);
     void show(const QString &section);

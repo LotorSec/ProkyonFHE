@@ -15,6 +15,7 @@
 #include "volumes.h"
 #include "vaultcatalog.h"
 #include "filebrowser.h"
+#include "workspace.h"
 #include "terminalaccess.h"
 #include <QFutureWatcher>
 #include <functional>
@@ -31,6 +32,7 @@ class Backend : public QObject {
     Q_PROPERTY(TerminalAccess *terminalAccess READ terminalAccess CONSTANT)
     Q_PROPERTY(QString terminalNotice READ terminalNotice NOTIFY changed)
     Q_PROPERTY(int unlockWait READ unlockWait NOTIFY changed)
+    Q_PROPERTY(Workspace *desk READ desk CONSTANT)
     Q_PROPERTY(FileBrowser *files READ files CONSTANT)
     Q_PROPERTY(SingleFile *singleFile READ singleFile CONSTANT)
     Q_PROPERTY(QVariantList drives READ drives NOTIFY changed)
@@ -77,6 +79,7 @@ public:
     ComputeJob *compute() { return &m_compute; }
     Activity *activity() { return &m_activity; }
     TerminalAccess *terminalAccess() { return &m_access; }
+    Workspace *desk() { return &m_desk; }
     FileBrowser *files() { return &m_files; }
     Protection *protection() { return &m_protection; }
     SingleFile *singleFile() { return &m_single; }
@@ -160,6 +163,7 @@ public:
 signals:
     void changed();
     void progressChanged();
+    void accessEnding();
     void clearFields();
     void closeReady();
     void attention();
@@ -170,10 +174,13 @@ private:
     friend class LifecycleTests;
     friend class DrivePairingTests;
     friend class FileLevelsTests;
+    friend class WorkspaceTests;
+    friend class VaultEditorTests;
     friend class Protection;
     friend class SingleFile;
+    friend class Workspace;
     friend class RecoveryTests;
-    enum Action { None, Init, Open, Close, Backup, Restore, Sample, Pick, Import, PairDrive, ForgetDrive };
+    enum Action { None, Init, Open, Close, Backup, Restore, Sample, Pick, Import, DeskJob, PairDrive, ForgetDrive };
     enum PickMode { File, VaultRoot, FolderCopy };
     PickMode m_pickMode = File;
     enum Report { Idle, BadPassword, Mismatch, ErrorInit, ErrorOpen, ErrorClose, ErrorBrowse,
@@ -220,6 +227,7 @@ private:
     Volumes m_volumes;
     VaultCatalog m_catalog;
     FileBrowser m_files;
+    Workspace m_desk;
     SingleFile m_single;
     Protection m_protection;
     TerminalAccess m_access;

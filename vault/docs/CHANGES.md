@@ -1,10 +1,23 @@
-# Prokyon Personal 0.3.8
+# Prokyon Vault desktop previews
+
+## 0.4.0 preview
+
+The [workspace](../README.md) keeps your vaults in a sidebar and shows local and protected files side by side. The [platform guide](EXPERIENCE.md) explains which features are available in each build and what stays readable when you lock.
+
+| Platform | Changes | Verification |
+|---|---|---|
+| [Linux 0.4.0-preview.1](BUILD.md) | Auto-protect, private notes, Security center, Shield, encrypted sharing, file manager shortcuts, Resilient protection and a recovery CLI | [39 CTest suites, installer and interoperability checks](EXPERIENCE.md#local-verification-record) · [CPU measurements](TIMINGS.md) |
+| [Apple silicon build 40](../macos/README.md) | Native workspace, vault library, individual starter folders, private notes and Auto-protect | [Native staging, helper and workspace checks](../macos/VERIFICATION.md) |
+
+Use test files and keep separate backups. Both builds are development previews. Professional security review, Apple notarization and physical removable-drive restore testing remain open.
+
+## Prokyon Personal 0.3.8
 
 **Linux desktop development preview** · [Build and reproduce](BUILD.md) · [How the layers work](ENCRYPTION.md) · [CPU timings](TIMINGS.md)
 
 This is the first desktop source preview in the ProkyonFHE repository. The [desktop guide](../README.md) covers encrypted folders, separate file locks, signed snapshots, Ninefold recovery and the optional post-quantum file format.
 
-## What changed
+### What changed
 
 - **Backup signing.** The [recovery store](../src/recoverystore.cpp) now reads and generates its Ed25519 signing secret directly in a [noncopyable buffer](../src/secretbuffer.h). The buffer requests memory locking and exclusion from dumps, then wipes the mapping before release. Locking is best effort. A malformed signing key stops signing and stays in place for inspection.
 - **Settings.** [Appearance and Compute settings](../src/privatepreferences.cpp) reject group- or world-writable preference files and directories, linked files and unsafe configuration roots. When access returns, [appearance settings](../src/theme.cpp) retry only the changes you made. Other saved preferences survive a failed read.
@@ -12,7 +25,7 @@ This is the first desktop source preview in the ProkyonFHE repository. The [desk
 - **CPU compatibility.** The default [build](../bin/build) uses generic x86-64 compiler settings, Go’s `GOAMD64=v1` and stock Microsoft SEAL. The encrypted [selector tests](../tests/selection.py) check results with only one or two logical CPUs available and with Ninefold both enabled and disabled.
 - **Build recovery.** The build prepares SEAL in a temporary directory, preserves an incomplete cache from an earlier run and moves the new dependency tree into place after a successful build. A clean build with an intentionally incomplete cache preserved the old contents and passed the desktop suite.
 
-## What passed
+### What passed
 
 The test machine ran Arch Linux on an AMD Ryzen CPU. The builds used GCC 16.2.1, Qt 6.12.1, Go 1.27.5, Python 3.14.10, OpenSSL 4.1.1, libsodium 1.0.22 and SEAL 4.1.2. Tests used disposable data and CPU execution.
 

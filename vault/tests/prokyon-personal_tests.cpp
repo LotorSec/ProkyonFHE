@@ -15,6 +15,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlIncubationController>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -778,6 +779,14 @@ private slots:
         QCOMPARE(fixed->property("text").toString(), QString("Double lock"));
         applyLevel(1, 1, 0);
         applyLevel(0, 0, 2);
+        // Tear down the list while its window can still polish delegates.
+        // The preceding reorder may have scheduled another incubation pass.
+        window->setProperty("vault", false);
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        if (auto *controller = engine.incubationController())
+            QTRY_COMPARE(controller->incubatingObjectCount(), 0);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
     void windowLoadsAndAnswersTheKeyboard() {

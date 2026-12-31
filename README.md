@@ -1,58 +1,95 @@
-# Prokyon Vault
+<h1 align="center">
+  <img src="vault/docs/prokyon-vault.svg" width="100%" alt="Prokyon Vault — encrypted storage for Linux and macOS">
+</h1>
 
-**Encrypted folders, recoverable backups and private computation for Linux.**
+<p align="center">
+  <strong>Keep files encrypted on your own devices. See which copies are still readable.</strong><br>
+  Local vaults, verified recovery and tools to limit what software can access.
+</p>
 
-[Build the desktop app](vault/docs/BUILD.md) · [Encryption explained](vault/docs/ENCRYPTION.md) · [Ninefold recovery](vault/docs/PROTECTION.md) · [Measured timings](vault/docs/TIMINGS.md) · [What changed](vault/docs/CHANGES.md) · [ProkyonFHE research](#prokyonfhe)
+<p align="center">
+  <a href="vault/docs/BUILD.md"><strong>Build for Linux</strong></a> &nbsp; · &nbsp;
+  <a href="vault/macos/README.md#local-build"><strong>Build for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="vault/docs/ENCRYPTION.md">How it works</a> &nbsp; · &nbsp;
+  <a href="#prokyonfhe">FHE research</a>
+</p>
 
-Prokyon Vault is built to protect personal files as the threats to them change. A stolen drive is one risk. Malware, a compromised account or an AI agent with broad file access can also expose documents while you’re using your computer.
+![Linux workspace with local files on the left, the open vault on the right and a vault list in the sidebar](vault/docs/workspace-preview.png)
 
-Prokyon encrypts folders on your computer or external drive. You can keep sensitive files locked behind a second passphrase while you work in the rest of the folder. Signed **Ninefold** backups give you a way to recover an encrypted vault even if four of the nine backup pieces are lost.
+<p align="center">
+  <a href="CHANGELOG.md">0.4.0 development preview</a> &nbsp; · &nbsp;
+  <a href="vault/docs/EXPERIENCE.md">Platform support</a> &nbsp; · &nbsp;
+  <a href="vault/docs/TERMINAL.md">Terminal guide</a> &nbsp; · &nbsp;
+  <a href="LICENSE">MIT license</a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="vault/docs/locked-dark.png">
-  <img src="vault/docs/locked-light.png" alt="Prokyon Personal on Linux showing a locked local vault and the steps to unlock, encrypt and lock again" width="100%">
-</picture>
+## Start with one folder
 
-**Desktop preview 0.3.8 · In active development.** The launcher calls the app **Prokyon Personal**. The default source build targets Intel and AMD x86-64 Linux computers and works without a dedicated GPU. [See hardware requirements and test coverage](vault/docs/BUILD.md).
+Create a vault on your computer or an external drive. Pick the folders you want, select files on the left and review where they’ll go on the right. Prokyon remembers your vaults in the sidebar. You can create and edit notes directly inside a vault.
 
-### What stays protected
+| Platform | Getting started | What’s included |
+|---|---|---|
+| **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, file locks, sharing, Shield, Ninefold recovery and private computation |
+| **macOS 14+** · Apple silicon | [Set up the workspace](vault/macos/README.md#create-and-organize) | The same vault format, multiple vaults, private notes and Auto-protect inside the app |
 
-While a vault is locked, its stored file contents and names are encrypted. Once you unlock it, software with your account’s permissions can read ordinary files through the open vault. **Double lock** keeps selected files encrypted until you enter their separate passphrase.
+Both previews work without an account or a dedicated GPU. To move a vault between systems, [follow the transfer guide](vault/macos/README.md#moving-a-vault-between-linux-and-macos).
 
-Malware that controls your computer may capture a passphrase or copy an open document. Anyone with write access may still delete encrypted files. Keep independent offline backups and practice restoring them. This preview has no independent security audit. Test it with disposable files.
+> [!IMPORTANT]
+> **Sending a file keeps the original.** [Auto-protect](vault/docs/EXPERIENCE.md#auto-protect) also copies new files while your vault is open. Locking protects the vault copy. Files left outside are still readable.
 
-| What you want to protect | Where to start |
+<details>
+<summary><strong>See how the Linux Security center checks for readable copies</strong></summary>
+
+Compare the two displayed folders to see which files match. Hidden files, subfolders and other locations are outside this check. You can also review backup status and start a recovery test here.
+
+![Security center showing one matching file outside the vault and the recovery controls](vault/docs/security-center.png)
+
+</details>
+
+## Control what software can read
+
+A lost drive is one risk. A program or AI assistant with access to your files can also copy a document while you work. Prokyon encrypts stored file contents and names when the vault is locked. On Linux, an unlocked vault behaves like a folder that other programs running as you can read.
+
+| Linux feature | What you control |
 |---|---|
-| Working documents on your desktop or a USB drive | [Create a vault](vault/README.md#try-it-in-five-minutes-after-building) with encrypted contents and filenames |
-| A file that needs its own passphrase | [Choose a lock level](vault/README.md#choose-a-lock-level) and verify the new copy |
-| A backup that can survive missing pieces | [Understand the five-of-nine rule](vault/docs/ENCRYPTION.md#ninefold-recovery) and [practice a restore](vault/docs/RECOVERY-CARD.md) |
-| A portable archive with two independent recovery routes | [Explore experimental post-quantum files](vault/docs/PORTABLE.md) |
+| [Double lock](vault/README.md#choose-a-lock-level) | Keep a document behind a separate passphrase while the rest of the vault is open. |
+| [Shield](vault/docs/SHIELD.md) | Give one compatible local command-line tool a read-only copy of one file for a limited time. Shield only restricts the tool it starts. |
+| [Encrypted sharing](vault/docs/SHARING.md) | Verify a recipient’s key and make an encrypted package to deliver yourself. |
+| [Post-quantum archives](vault/docs/PORTABLE.md) | Create an experimental portable copy with independent file and recovery credentials. |
+| [Private computation](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) | Approve a calculation, check the result and decide separately whether to release it. The local demo uses generated records and has no live AI connection. |
 
-### Private computation
+[Homomorphic encryption](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) lets a worker calculate with encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the answer. File storage and recovery work independently of this research feature.
 
-**Homomorphic encryption** lets a worker do arithmetic on encrypted numbers. Your computer prepares the numbers, keeps the secret key and checks the worker’s answer. The [worked examples](vault/docs/ENCRYPTION.md#how-homomorphic-computation-fits-in) show which parts see plaintext.
+## Recover a backup with five of nine pieces
 
-The experimental [owner approval flow](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) explores how an assistant could request a calculation without gaining access to the underlying files. You approve the calculation, inspect the result and decide whether to share it. The preview uses 4,096 generated records and runs locally without a live AI connection.
+[Ninefold](vault/docs/ENCRYPTION.md#ninefold-recovery) splits an encrypted backup into nine pieces. With the signed record and private recovery file, any five valid pieces can rebuild the encrypted vault. You still need its original passphrase to open it.
 
-### What we measured
+**All 126 five-piece combinations recovered. All 126 four-piece combinations were refused.** The [test record](vault/docs/CHANGES.md#what-passed) covers the recovery threshold. A drive holding all nine pieces can still fail. Keep a separate offline backup and store the recovery file away from it.
 
-These are median times from seven runs on an AMD Ryzen CPU using a memory-backed Linux filesystem.
+[Practice a restore](vault/docs/RECOVERY-CARD.md) · [Recover without the desktop](vault/docs/RECOVERY-CLI.md) · [Combine a file lock and backup](vault/docs/RESILIENT.md)
+
+> [!WARNING]
+> This development preview has no independent professional security audit. Use disposable files first. A compromised computer can capture a passphrase or copy an open document. Anyone with write access may still delete encrypted files. [Read the security limits](SECURITY.md).
+
+## Measured on a Linux desktop
+
+These are 0.4.0 preview medians from seven measured runs after one warmup on an AMD Ryzen CPU using a memory-backed Linux filesystem. Some tests ran concurrently. External drives and other computers will have different timings.
 
 | Task | Median | What was checked |
 |---|---:|---|
-| Import 16 MiB into an open vault | 42 ms | Read back the staged copy and compare every byte through the vault view |
-| Save a Ninefold snapshot | 445 ms | Package the locked vault and verify its signed records |
-| Restore that snapshot | 158 ms | Verify the signed record and reconstructed vault. A separate unlock and byte comparison also passed. |
-| Protect a 16 MiB file with the post-quantum format | 851 ms | Reopen through both independent credential routes |
-| Select between 4,096 pairs of encrypted integers | 29 ms | Launch local processes, run diagnostics and verify every answer |
+| Import 16 MiB into an open vault | 42.7 ms | Read back the staged copy and compare every byte through the vault view |
+| Save a Ninefold snapshot | 445.1 ms | Package the locked vault and verify its signed records |
+| Restore that snapshot | 158.5 ms | Verify the signed record and reconstructed vault. A separate unlock and byte comparison also passed. |
+| Protect a 16 MiB file with the post-quantum format | 852.7 ms | Reopen through both independent credential routes |
+| Select between 4,096 pairs of encrypted integers | 27.3 ms | Launch local processes, run diagnostics and verify every answer |
 
-[Read the timing breakdown and reproduce it](vault/docs/TIMINGS.md) · [Inspect the raw data](vault/bench/ryzen-cpu.jsonl)
+[Read the timing breakdown and reproduce it](vault/docs/TIMINGS.md) · [Inspect the raw data](vault/bench/preview-040-cpu.jsonl)
 
-Recovery tests tried **every combination** at the threshold. All 126 five-piece sets recovered and all 126 four-piece sets were refused. Each snapshot stores all nine pieces on one device. Keep another copy elsewhere, the private recovery file separate and the original vault passphrase safe. The [test record](vault/docs/CHANGES.md) explains what still needs real hardware testing.
+[Linux test results](vault/docs/EXPERIENCE.md#local-verification-record) · [Apple silicon checks](vault/macos/VERIFICATION.md)
 
-### Help shape the preview
+## Help shape the preview
 
-We welcome [suggestions, bug reports and usability feedback](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore or building on different Linux hardware. Use invented examples and leave private information out of public issues.
+We welcome [suggestions, bug reports and usability feedback](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore, building on different Linux hardware or moving a test vault between Linux and macOS. Use invented examples and leave private information out of public issues.
 
 [Vault source and user guide](vault/README.md) · [Terminal guide](vault/docs/TERMINAL.md) · [Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md#reporting-concerns)
 

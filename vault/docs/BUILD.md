@@ -1,20 +1,21 @@
 # Build Prokyon Vault on Linux
 
-[Desktop guide](../README.md) · [Verification results](CHANGES.md) · [Encryption and recovery](ENCRYPTION.md)
+[Desktop guide](../README.md) · [Verification results](EXPERIENCE.md#local-verification-record) · [Encryption and recovery](ENCRYPTION.md)
 
-**Personal 0.3.8 is a source preview.** Build as your ordinary desktop user in a fresh checkout. Start with a disposable account and sample documents. A second checkout under the same login can still see your existing application settings and vaults.
+**Prokyon 0.4.0-preview.1 is a development build.** Build as your ordinary desktop user in a fresh checkout. Start with a disposable account and sample documents. A second checkout under the same login can still see your existing application settings and vaults.
 
 ## Which computers can run it?
 
-The default build targets **Intel and AMD x86-64 CPUs**. It runs the vault and encrypted calculations on the CPU. A dedicated GPU, CUDA, Intel HEXL and AVX-512 are unnecessary. A computer with Radeon, Intel or NVIDIA graphics can use this same build. Only the AMD Ryzen system in the [test record](CHANGES.md) has been verified here. This preview has no Radeon or Intel GPU compute backend. Windows, macOS and ARM builds remain untested and outside the desktop build target.
+The default build targets **Intel and AMD x86-64 CPUs**. It runs the vault and encrypted calculations on the CPU. A dedicated GPU, CUDA, Intel HEXL and AVX-512 are unnecessary. A computer with Radeon, Intel or NVIDIA graphics can use this same build. Only the AMD Ryzen system in the [test record](EXPERIENCE.md#local-verification-record) has been verified here. This preview has no Radeon or Intel GPU compute backend. This Linux build targets x86-64. A [separate native Mac target](../macos/README.md) supports Apple silicon. There is no Windows build.
 
 ## Prerequisites
 
 Use your distribution’s development packages and a recent Linux desktop session. The reference environment is Arch Linux.
 
 - **Desktop** — Qt 6 development files for Core, Gui, Network, DBus, Concurrent, Qml, Quick, QuickControls2, Test and QuickTest. Include QML runtime modules for Quick Controls Material, Templates, Layouts and Shapes, the SVG image plugin and your desktop’s Qt platform plugin. Qt 6.12.1 was tested.
-- **Build tools** — Bash, Git or a source ZIP, curl, tar, gzip, GNU coreutils, CMake 3.21 or newer, Ninja, pkg-config, GCC with C++17 support, Python 3 and Go 1.27.5 or newer on `PATH`. Install the development files for OpenSSL 3 or newer, libsodium and Zstandard.
+- **Build tools** — Bash, Git or a source ZIP, curl, tar, gzip, GNU coreutils, CMake 3.21 or newer, Ninja, pkg-config, GCC with C++17 support, Python 3 and Go 1.27.5 or newer on `PATH`. Install the development files for OpenSSL 3 or newer, libsodium, libzip 1.6 or newer and Zstandard.
 - **Vault** — gocryptfs (tested with 2.7), FUSE 3 with `/usr/bin/fusermount3` and user access to `/dev/fuse`. The app needs a private, absolute `XDG_RUNTIME_DIR`, a D-Bus session and a working file chooser portal. Use a local filesystem with Unix permissions. Linux must support `openat2`. Individual file locks outside the vault require a destination with unnamed temporary file support.
+- **[Shield](SHIELD.md)** — install libseccomp development files (2.5 or later) before configuring CMake and Bubblewrap at `/usr/bin/bwrap`. The kernel must allow unprivileged user namespaces. Missing support disables the tool launch. Check the Shield test output for skips.
 - **Tests** — `dbus-run-session`, a writable temporary directory and a second writable mount for the recovery fixture. If the checkout and `/tmp` share a mount, the fixture uses `/dev/shm`. Install `desktop-file-validate` and make Python 3.14 available to CMake to include both installer suites.
 
 ## Build, check and open
@@ -32,6 +33,10 @@ build/cpu/prokyon open
 The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules in [filelock](../filelock/go.mod). It uses a local gocryptfs executable. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
 
 [Tests](../bin/test) use temporary settings, a private session bus, real FUSE mounts and offscreen rendering. Wait for CTest to pass and the final diagnostic to show `"ok":true`. Check `build/cpu/Testing/Temporary/LastTest.log` for skipped cases. If the desktop has rendering issues, try `QT_QUICK_BACKEND=software LIBGL_ALWAYS_SOFTWARE=1 build/cpu/prokyon open`.
+
+### Local CPU exclusions
+
+The default build inherits the caller’s CPU affinity. For installations that already exclude specific logical CPUs, pass `-DPROKYON_EXCLUDED_CPUS=3,10,15,22` to CMake, replacing the example numbers with the local exclusions. The desktop and CLI drop those CPUs from their inherited set before starting any helpers. The setting never changes system-wide affinity. Use an empty value to clear the option on a subsequent build. Run the build and tests under the same affinity constraints.
 
 ## Add post-quantum files
 
@@ -90,9 +95,9 @@ stage=$(mktemp -d "$PWD/build/stage.XXXXXXXX") &&
   "$stage/bin/prokyon" check --json
 ```
 
-The staged tree includes the desktop entry, icons, helpers and notices. It still depends on system libraries and, when enabled, the source PQ runtime. For a first trial, use [the desktop walkthrough](../README.md#try-it-in-five-minutes-after-building).
+The staged tree includes the desktop entry, Dolphin and Thunar actions, icons, helpers, `prokyon-recover` and notices. It still depends on system libraries and, when enabled, the source PQ runtime. For a first trial, use [the desktop walkthrough](../README.md#try-it-in-five-minutes-after-building).
 
-The scripts under [pq/linux](../pq/linux/) test packaging and upgrades for a separate preassembled bundle. They expect a prepared runtime, inventory, manifest and offline guide. Those bundle inputs are outside this source preview. Use the source build above for post-quantum files.
+The scripts under [pq/linux](../pq/linux/) test packaging and upgrades for a separate preassembled bundle. They expect a prepared runtime, inventory, manifest and offline guide. Those bundle inputs are outside this source preview. Use the source build above for post-quantum files. Maintainers with a trusted previous local bundle can [rehearse an upgrade and package a preview](PACKAGING.md).
 
 ## Licenses and attribution
 

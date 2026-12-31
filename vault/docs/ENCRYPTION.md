@@ -111,6 +111,12 @@ The optional **Compute preview** runs this flow on 4,096 generated records. It u
 
 Ordinary [Compute jobs](COMPUTE.md) are separate. Their local inputs and results may be plaintext. Their verification includes local computation and assumes a trusted owner machine. Compute does not change file encryption.
 
+### Temporary access for a local program
+
+[Shield](SHIELD.md) runs a supported command-line tool in a Linux sandbox. The program gets a read-only plaintext snapshot of one approved file. It can print sensitive output. Shield requires a new owner decision for each launch. It neither uses FHE nor restricts other applications that already have access to your account.
+
+[Recipient packages](SHARING.md) encrypt a file for one public key. Verify the fingerprint separately. An exported or received plaintext file remains readable after locking. [Resilient](RESILIENT.md) serves a different purpose. It keeps a post-quantum archive inside a backed-up vault and retains a local encrypted copy. A recovery snapshot cannot substitute for the file credentials.
+
 ### What an AI agent can still do
 
 | If the agent can… | What to expect |

@@ -12,9 +12,7 @@ AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
     Accessible.name: text
-    ToolTip.visible: (hovered || visualFocus) && text.length > 0
-    ToolTip.delay: 550
-    ToolTip.text: text
+    ActionTip { text: control.text; visible: (control.hovered || control.visualFocus) && text.length > 0 }
     background: Rectangle {
         radius: 9
         color: Qt.alpha(control.ink, control.down ? 0.14 : control.hovered ? 0.08 : 0)

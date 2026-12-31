@@ -18,10 +18,11 @@ Popup {
         {
             heading: qsTr("Gather"),
             steps: [
-                qsTr("A Linux computer with Prokyon Personal, using a Linux drive that keeps private file permissions."),
+                qsTr("A Linux computer with Prokyon, using a Linux drive that keeps private file permissions."),
                 qsTr("The backup: a complete version folder whose name starts with v1-. On a backup drive, look in Prokyon Recovery. Do not rename or edit its files."),
                 qsTr("Your original vault passphrase. It cannot be reset."),
-                qsTr("For any .age file inside the vault, its separate file passphrase.")
+                qsTr("For any .age file inside the vault, its separate file passphrase."),
+                qsTr("For Resilient files, export the .pqk intact and open it with a separately stored .pqkey and that key’s passphrase.")
             ]
         },
         {
@@ -49,7 +50,7 @@ Popup {
             ]
         }
     ]
-    readonly property string footer: qsTr("Written for Prokyon Personal %1. Save a new copy when your recovery setup changes.").arg(Qt.application.version)
+    readonly property string footer: qsTr("Written for Prokyon %1. Save a new copy when your recovery setup changes.").arg(Qt.application.version)
 
     function savePdf() {
         if (!exporter || exporter.busy) return

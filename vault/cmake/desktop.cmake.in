@@ -33,3 +33,16 @@ if(appdir MATCHES "^/usr/(local/)?share/applications$")
   list(APPEND modes GROUP_READ WORLD_READ)
 endif()
 file(INSTALL DESTINATION "${appdir}" TYPE FILE FILES "${launcher}" PERMISSIONS ${modes})
+
+# Keep Protect in the file managers' own menus. Installing it under applications
+# could register the action as a default handler for files and directories.
+cmake_path(GET appdir PARENT_PATH datadir)
+foreach(action protect dolphin)
+  set(entry "@CMAKE_CURRENT_BINARY_DIR@/prokyon-${action}.desktop")
+  configure_file("@CMAKE_CURRENT_SOURCE_DIR@/share/prokyon-${action}.desktop.in" "${entry}" @ONLY)
+  if(action STREQUAL "protect")
+    file(INSTALL DESTINATION "${datadir}/Thunar/sendto" TYPE FILE FILES "${entry}" PERMISSIONS ${modes})
+  else()
+    file(INSTALL DESTINATION "${datadir}/kio/servicemenus" TYPE FILE FILES "${entry}" PERMISSIONS ${modes} OWNER_EXECUTE)
+  endif()
+endforeach()

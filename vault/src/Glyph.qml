@@ -15,6 +15,8 @@ Item {
 
     function outline(key: string): string {
         switch (key) {
+        case "shield": return "M12 2 L21 5 V11 Q21 18 12 22 Q3 18 3 11 V5 Z M8 12 L11 15 L16 9"
+        case "share": return "M12 14 V2 M8 6 L12 2 L16 6 M6 9 H4 V21 H20 V9 H18"
         case "search": return "M17 10.5 A6.5 6.5 0 1 1 4 10.5 A6.5 6.5 0 1 1 17 10.5 M15 15 L21 21"
         case "drive": return "M3 13 L5.5 5.5 Q5.9 4.5 7 4.5 H17 Q18.1 4.5 18.5 5.5 L21 13 M5 12 H19 Q21 12 21 14 V17.5 Q21 19.5 19 19.5 H5 Q3 19.5 3 17.5 V14 Q3 12 5 12 Z M6.5 15.8 H7 M10 15.8 H10.5"
         case "compute": return "M7 5 H17 Q19 5 19 7 V17 Q19 19 17 19 H7 Q5 19 5 17 V7 Q5 5 7 5 Z M9 9 H15 V15 H9 Z M9 2 V5 M15 2 V5 M9 19 V22 M15 19 V22 M2 9 H5 M2 15 H5 M19 9 H22 M19 15 H22"

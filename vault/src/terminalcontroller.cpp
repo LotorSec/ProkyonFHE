@@ -47,6 +47,9 @@ TerminalController::TerminalController(Backend &backend, Theme &theme, QQuickWin
     connect(&m_channel, &LocalChannel::requested, this, &TerminalController::request, Qt::DirectConnection);
     // Let the complete backend transition (especially a deferred lock) finish
     // before answering. Don't block the event loop waiting for helper processes.
+    const auto forgetReview = [this] { m_reviewPath.clear(); };
+    connect(&backend, &Backend::accessEnding, this, forgetReview);
+    connect(&backend, &Backend::clearFields, this, forgetReview);
     connect(&backend, &Backend::changed, this, &TerminalController::settle, Qt::QueuedConnection);
     connect(backend.files(), &FileBrowser::changed, this, &TerminalController::settle, Qt::QueuedConnection);
     connect(backend.compute(), &ComputeJob::changed, this, &TerminalController::settle, Qt::QueuedConnection);
@@ -97,7 +100,23 @@ void TerminalController::waitFor(QLocalSocket *socket, const QString &operation)
     QTimer::singleShot(0, this, &TerminalController::settle);
 }
 
+bool TerminalController::queueReview(const QString &path) {
+    // A file manager request may arrive during a startup backup. Hold only
+    // one path in memory and drop it on lock. No transfer starts here.
+    if (!m_reviewPath.isEmpty() || !m_backend.desk()->requestPath().isEmpty()
+        || path.isEmpty() || path.size() > 4096) return false;
+    m_reviewPath = path;
+    QTimer::singleShot(0, this, &TerminalController::settle);
+    return true;
+}
+
 void TerminalController::settle() {
+    if (!m_reviewPath.isEmpty() && !m_requesting && !m_pending
+        && !m_window.property("modalOpen").toBool() && !m_backend.busy() && !m_backend.compute()->busy()) {
+        const auto path = std::exchange(m_reviewPath, {});
+        show("workspace");
+        if (!m_backend.desk()->offer(path)) m_backend.desk()->offerRejected();
+    }
     if (!m_pending) return;
     auto &b = m_backend;
     auto *job = b.compute();
@@ -162,6 +181,7 @@ void TerminalController::settle() {
     auto *client = m_pending.data();
     m_pending.clear();
     LocalChannel::finish(client, result);
+    if (!m_reviewPath.isEmpty()) QTimer::singleShot(0, this, &TerminalController::settle);
 }
 
 void TerminalController::decide(bool approved) {
@@ -205,6 +225,14 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
     const bool locking = cmd == "lock" && (n == 1 || (n == 2 && arg == "retry"));
     if (b.terminalBlocked() && !locking)
         return reject("Terminal control suspended. Check the desktop app and unlock the affected vault there.");
+    // The same executable may raise a review dialog without pairing. Never
+    // return a listing, decision, path validation or transfer result to it.
+    if (cmd == "review-protection" && n == 2) {
+        m_window.showNormal();
+        m_window.requestActivate();
+        if (!queueReview(arg)) return reject("Finish the current file review first.");
+        return LocalChannel::finish(socket, {{"ok", true}});
+    }
     if (cmd == "connect" && n == 2) {
         if (m_requesting || m_pending || b.busy() || job->busy() || m_window.property("modalOpen").toBool())
             return reject("Finish the open dialog or operation first.");
@@ -285,7 +313,7 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
     }
     if (cmd == "refresh" && n == 1) {
         b.refresh();
-    } else if (cmd == "show" && n == 2 && QStringList{"drive", "vaults", "files", "protection", "compute", "activity", "settings"}.contains(arg)) {
+    } else if (cmd == "show" && n == 2 && QStringList{"workspace", "drive", "vaults", "files", "protection", "compute", "activity", "settings"}.contains(arg)) {
         show(arg);
         m_window.showNormal();
         m_window.requestActivate();

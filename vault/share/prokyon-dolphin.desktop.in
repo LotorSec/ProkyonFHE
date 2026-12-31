@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;inode/directory;
+Actions=ProkyonProtect;
+X-KDE-RequiredNumberOfUrls=1
+X-KDE-Protocol=file
+
+[Desktop Action ProkyonProtect]
+Name=Protect with Prokyon
+Icon=prokyon-personal
+Exec="@PROKYON_DESKTOP_EXEC@" protect %f

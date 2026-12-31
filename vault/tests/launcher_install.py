@@ -11,6 +11,32 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+def check_actions(installed, prefix, mode):
+    share = installed / "share"
+    if (share / "applications/prokyon-protect.desktop").exists():
+        raise RuntimeError("Protect must not be installed as a file handler")
+    thunar = share / "Thunar/sendto/prokyon-protect.desktop"
+    dolphin = share / "kio/servicemenus/prokyon-dolphin.desktop"
+    for action in (thunar, dolphin):
+        lines = action.read_text().splitlines()
+        commands = [line for line in lines if line.startswith("Exec=")]
+        if commands != [f'Exec="{prefix}/bin/prokyon-personal" protect %f']:
+            raise RuntimeError(f"unexpected Protect command in {action}")
+        if "Name=Protect with Prokyon" not in lines or "NoDisplay=true" in lines:
+            raise RuntimeError(f"missing or hidden Protect action in {action}")
+        expected = mode if action == thunar else mode | stat.S_IXUSR
+        if stat.S_IMODE(action.lstat().st_mode) != expected:
+            raise RuntimeError(f"unexpected permissions for {action}")
+        if action == thunar:
+            subprocess.run(["desktop-file-validate", action], check=True)
+        elif not {
+            "Type=Service", "MimeType=application/octet-stream;inode/directory;",
+            "Actions=ProkyonProtect;", "X-KDE-RequiredNumberOfUrls=1",
+            "X-KDE-Protocol=file", "[Desktop Action ProkyonProtect]",
+        }.issubset(lines):
+            raise RuntimeError("unexpected Dolphin service menu")
+
+
 def main(build):
     source = Path(__file__).resolve().parents[1]
     cmake = shutil.which("cmake")
@@ -43,12 +69,15 @@ def main(build):
             env = dict(os.environ)
             env.pop("DESTDIR",None)
             if staged:
-                env["DESTDIR"] = folder
+                env["DESTDIR"] = str(root)
             subprocess.run([cmake,"--install",build,"--prefix",pfx],env=env,
                            check=True,stdout=subprocess.DEVNULL)
             installed = root/pfx.relative_to("/") if staged else pfx
             launcher = installed/"share/applications/prokyon-personal.desktop"
-            lines = [x for x in launcher.read_text().splitlines() if x.startswith("Exec=")]
+            metadata = launcher.read_text().splitlines()
+            if "Name=Prokyon" not in metadata or any(x.startswith("MimeType=") for x in metadata):
+                raise RuntimeError("unexpected desktop application name or file association")
+            lines = [x for x in metadata if x.startswith("Exec=")]
             if lines != [f'Exec="{pfx}/bin/prokyon-personal"'] or not os.access(
                     installed/"bin/prokyon-personal",os.X_OK):
                 raise RuntimeError("installed command mismatch")
@@ -63,6 +92,9 @@ def main(build):
                 if stat.S_IMODE(launcher.lstat().st_mode) != 0o600:
                     raise RuntimeError("existing launcher permissions did not update")
             subprocess.run(["desktop-file-validate",launcher],check=True)
+            check_actions(installed, pfx, mode)
+            if not os.access(installed / "bin/prokyon-recover", os.X_OK):
+                raise RuntimeError("missing recovery command")
             if (installed/"share/prokyon-personal/linear.prokyon").read_bytes() != (
                     source/"examples/linear.prokyon").read_bytes():
                 raise RuntimeError("unexpected compute example")

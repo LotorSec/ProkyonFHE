@@ -32,18 +32,19 @@
 #include <utility>
 
 namespace {
-constexpr auto usage = R"(Prokyon Personal
+constexpr auto usage = R"(Prokyon
 Usage: prokyon COMMAND [ARGUMENTS] [--json]
 
 Desktop
   help | --help | -h              Show this guide
   --version                       Show the application version
   open                            Open the desktop window
+  protect /absolute/path          Review an item in the desktop before protecting it
   connect                         Match the number in the app and approve this shell
   disconnect                      Revoke this shell's access
   status                          Check engine, mount state and pairing
   check                           Run a local ProkyonFHE self-check
-  show drive|vaults|files|protection|compute|activity|settings
+  show workspace|drive|vaults|files|protection|compute|activity|settings
   theme light|dark                Set the application theme
   motion reduced|normal           Set the app's animation preference
   sidebar expand|collapse         Resize the sidebar and workspace
@@ -178,7 +179,7 @@ bool prepare(QStringList &args) {
     if (cmd == "forget-folder") return folderId(arg);
     if (cmd == "backup") return numeric(arg);
     if (cmd == "recover") return arg.startsWith("v1-") && arg.size() == 56;
-    if (cmd == "show") return QStringList{"drive", "vaults", "files", "protection", "compute", "activity", "settings"}.contains(arg);
+    if (cmd == "show") return QStringList{"workspace", "drive", "vaults", "files", "protection", "compute", "activity", "settings"}.contains(arg);
     if (cmd == "files") return QStringList{"vault", "up", "refresh", "clear"}.contains(arg);
     if (cmd == "activity") return QStringList{"show", "hide", "clear"}.contains(arg);
     if (cmd == "theme") return arg == "light" || arg == "dark";
@@ -303,7 +304,7 @@ int runTerminalClient(QStringList args, const QString &runtime) {
         return 0;
     }
     if (args.size() == 1 && cmd == "--version") {
-        std::puts("Prokyon Personal " PROKYON_VERSION);
+        std::puts("Prokyon " PROKYON_VERSION);
         return 0;
     }
     const auto fail = [compact](const QString &error) {
@@ -322,13 +323,13 @@ int runTerminalClient(QStringList args, const QString &runtime) {
         args.append(number);
         const int console = ::open("/dev/tty", O_WRONLY | O_CLOEXEC | O_NOCTTY);
         if (console < 0) return fail("No controlling terminal.");
-        const auto prompt = "Approve only the matching number in Prokyon Personal: " + number.toLatin1() + '\n';
+        const auto prompt = "Approve only the matching number in Prokyon: " + number.toLatin1() + '\n';
         const auto written = ::write(console, prompt.constData(), prompt.size());
         ::close(console);
         if (written != prompt.size()) return fail("Could not show the verification number.");
     }
     auto socket = connectDesktop(runtime, cmd);
-    if (!socket) return fail("No verified desktop session. Open this version of Prokyon Personal and run prokyon connect.");
+    if (!socket) return fail("No verified desktop session. Open this version of Prokyon and run prokyon connect.");
     if (needsSecret) {
         if (!LocalChannel::send(socket.get(), {"status"}, {})) return fail("Could not check the selected drive.");
         const auto status = LocalChannel::readResponse(socket.get());

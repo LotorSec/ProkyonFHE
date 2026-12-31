@@ -1,3 +1,4 @@
+#include "importfile.h"
 #include "filebrowser.h"
 
 #include <QDir>
@@ -32,13 +33,6 @@ bool displayable(const QString &name) {
     return !name.isEmpty() && !name.startsWith('.') && !name.contains(controls);
 }
 
-// Opaque to QML. A replaced, rewritten, renamed or re-permissioned file differs.
-QString stamp(const struct stat &st) {
-    return QStringLiteral("%1:%2:%3:%4.%5:%6.%7")
-        .arg(quint64(st.st_dev)).arg(quint64(st.st_ino)).arg(qint64(st.st_size))
-        .arg(qint64(st.st_mtim.tv_sec)).arg(qint64(st.st_mtim.tv_nsec))
-        .arg(qint64(st.st_ctim.tv_sec)).arg(qint64(st.st_ctim.tv_nsec));
-}
 } // namespace
 
 FileBrowser::FileBrowser(Storage::Tools tools) : m_tools(std::move(tools)) {
@@ -185,7 +179,7 @@ bool FileBrowser::unchanged(int index) const {
     if (item < 0) return false;
     const auto closeItem = qScopeGuard([item] { ::close(item); });
     struct stat st{};
-    return ::fstat(item, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 && stamp(st) == expected;
+    return ::fstat(item, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 && listedFileStamp(st) == expected;
 }
 
 void FileBrowser::scan(Snapshot next) {
@@ -279,7 +273,8 @@ FileBrowser::Snapshot FileBrowser::readFolder(Snapshot folder, const Cancellatio
         if (child) folder.children.insert(name, {st.st_ino, st.st_dev});
         folder.rows.append(QVariantMap{{"name", name}, {"folder", child}, {"size", qint64(regular ? st.st_size : -1)},
                                       {"status", child || regular ? status : QStringLiteral("unknown")},
-                                      {"stamp", regular ? stamp(st) : QString()}});
+                                      {"modified", known ? qint64(st.st_mtim.tv_sec) * 1000 : 0},
+                                      {"stamp", regular ? listedFileStamp(st) : QString()}});
     }
     std::sort(folder.rows.begin(), folder.rows.end(), [](const QVariant &a, const QVariant &b) {
         const auto left = a.toMap(), right = b.toMap();

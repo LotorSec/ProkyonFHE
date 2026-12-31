@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Prokyon</string>
+    <key>CFBundleName</key>
+    <string>Prokyon</string>
+    <key>CFBundleExecutable</key>
+    <string>ProkyonPersonal</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.lotorsec.prokyon.personal</string>
+    <key>CFBundleIconFile</key>
+    <string>ProkyonPersonal.icns</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.4.0</string>
+    <key>CFBundleVersion</key>
+    <string>40</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 LotorSec</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Open vaults and transfer files you select on removable drives.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Open vaults and transfer files you select in Documents.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Open vaults and transfer files you select in Downloads.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Open vaults and transfer files you select on your Desktop.</string>
+</dict>
+</plist>

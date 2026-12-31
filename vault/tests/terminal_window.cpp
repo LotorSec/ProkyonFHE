@@ -22,6 +22,12 @@ static void operateTestWindow() {
             if (button == "approveTerminal" || button == "denyTerminal") {
                 auto *dialog = window->findChild<QObject *>("terminalPairing");
                 if (!dialog || !dialog->property("opened").toBool()) continue;
+            } else if (button == "closeReview") {
+                auto *popup = window->findChild<QObject *>("protectionRequest");
+                if (!popup || !popup->property("opened").toBool()) continue;
+                QTest::keyClick(window, Qt::Key_Escape);
+                input.remove();
+                continue;
             } else if (button == "closeHelp") {
                 auto *help = window->findChild<QObject *>("help");
                 if (!help || !help->property("opened").toBool()) continue;

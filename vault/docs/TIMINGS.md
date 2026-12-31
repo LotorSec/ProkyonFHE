@@ -1,8 +1,25 @@
 # What the protection costs
 
-[Desktop guide](../README.md) · [Encryption explained](ENCRYPTION.md) · [Test record](CHANGES.md) · [Raw measurements](../bench/ryzen-cpu.jsonl)
+[Desktop guide](../README.md) · [Encryption explained](ENCRYPTION.md) · [Test record](CHANGES.md) · [Preview measurements](../bench/preview-040-cpu.jsonl)
 
-On an AMD Ryzen CPU, importing a 16 MiB file into an open vault and verifying it took **42.2 ms** at the median. Restoring a Ninefold snapshot of that vault took **158.1 ms**. The owner still needs the vault passphrase to open the restored files.
+## 0.4.0 preview
+
+The [Linux preview](EXPERIENCE.md#cpu-measurements) ran on an AMD Ryzen CPU with 20 logical CPUs available and a memory-backed filesystem. The table excludes one warmup and covers seven measured runs. Some tests ran at the same time. The small sample and overlapping workloads limit comparisons with earlier runs.
+
+| Operation | Median (ms) | Minimum (ms) | Maximum (ms) |
+|---|---:|---:|---:|
+| Import and verify 16 MiB | 42.684 | 39.604 | 45.697 |
+| Save a Ninefold snapshot | 445.061 | 441.400 | 450.194 |
+| Restore a Ninefold snapshot | 158.547 | 157.405 | 159.997 |
+| Create a PQ archive and check both credentials | 852.740 | 843.740 | 858.720 |
+| Exact selection of 4,096 values, complete job | 27.332 | 26.017 | 31.443 |
+| Exact sum of 4,096 values, complete job | 53.438 | 53.140 | 54.319 |
+
+The restore timer ends before the separate unlock and byte comparison. Both checks passed. The computation jobs include launching the processes and checking the results. From the repository root, run `python3 -B vault/bench/summary.py vault/bench/preview-040-cpu.jsonl` to regenerate all stage timings.
+
+## 0.3.8 reference measurements
+
+The detailed tables below retain the [original data](../bench/ryzen-cpu.jsonl). On an AMD Ryzen CPU, importing a 16 MiB file into an open vault and verifying it took **42.2 ms** at the median. Restoring a Ninefold snapshot of that vault took **158.1 ms**. The owner still needs the vault passphrase to open the restored files.
 
 The most useful distinction for private computation is the time between starting a job and receiving a checked answer. For 4,096 private choices, the worker spent **0.135 ms** on the arithmetic. Launching the processes, preparing fresh keys, running diagnostics, computing and checking the answer took **29.2 ms** in total. This is why the desktop timings differ from [research measurements](../../docs/VERIFICATION.md) made with other timing boundaries.
 

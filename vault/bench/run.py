@@ -31,8 +31,8 @@ def storage():
     vault = execute([CPU / "vault-timing"])
     phrase = os.urandom(24).hex().encode() + b"\n"
     data = random.Random(498).randbytes(16 << 20)
-    seal, locked = timed(helper, ROOT / "build/age-file", "seal", data, phrase)
-    restore, plain = timed(helper, ROOT / "build/age-file", "open", locked, phrase)
+    seal, locked = timed(helper, AGE, "seal", data, phrase)
+    restore, plain = timed(helper, AGE, "open", locked, phrase)
     assert data == plain
     pq = execute([sys.executable, "-B", ROOT / "pq/tools/bench_streaming.py", "16", "--workers", "3"])
     assert pq["matched"] and pq["input_bytes"] == len(data)
@@ -68,12 +68,19 @@ if __name__ == "__main__":
         raise SystemExit("Use Python with assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--build-dir", type=Path, default=CPU, help="Trusted CMake CPU build directory")
     args = parser.parse_args()
+    CPU = args.build_dir.resolve()
     if args.runs < 1:
         parser.error("At least one measured run is required")
     os.umask(0o077)
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    if "PROKYON_CUDA:BOOL=OFF" not in (CPU / "CMakeCache.txt").read_text().splitlines():
+    cache = (CPU / "CMakeCache.txt").read_text().splitlines()
+    age = next((v.split("=", 1)[1] for v in cache if v.startswith("FILE_HELPER:FILEPATH=")), "")
+    if not age or not Path(age).is_file():
+        raise SystemExit("Configure this build with FILE_HELPER")
+    AGE = Path(age)
+    if "PROKYON_CUDA:BOOL=OFF" not in cache:
         raise SystemExit("Build the CPU profile with bash bin/build --with-pq")
     for i in range(args.runs + 1):
         record = {"run": i, "warmup": i == 0, "logical_cpus": len(os.sched_getaffinity(0)),

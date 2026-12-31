@@ -1,0 +1,77 @@
+# Prokyon 0.4.0 preview
+
+**Private files. Controlled access.** The left pane can still contain readable originals after you lock. Compare the two folders and make a separate backup before deciding what to do with an original.
+
+[Desktop guide](../README.md) · [Build](BUILD.md) · [Mac](../macos/README.md) · [Encryption](ENCRYPTION.md) · [Packaging](PACKAGING.md)
+
+![Security center in the Linux workspace](security-center.png)
+
+## Choose the right action
+
+| Task | Linux | Apple silicon preview |
+|---|---|---|
+| Keep a folder private | Create or select a vault and send files into it | Same encrypted format, no Finder mount |
+| Protect from a file manager | Dolphin service menu or Thunar Send To opens a review | Use the workspace |
+| Copy new files automatically | Auto-protect while unlocked | Available for one open session |
+| Edit without a manual export | [Save a revision](EDITOR.md) as a new note | Replace the note after a revision check |
+| End temporary access | **Ctrl+Shift+L** | **⇧⌘L** |
+| Give a local tool one file | [Shield](SHIELD.md) | Unavailable |
+| Send an encrypted copy | [Recipient sharing](SHARING.md) | Unavailable |
+| Lock a file separately | Standard, Advanced and [Resilient](RESILIENT.md) with the required helpers | Opens the outer vault layer only |
+| Check backups, drives and readable copies | **Security** or **Ctrl+Shift+S** | Use separate backups and check a restored test copy manually |
+| Recover without the desktop | [prokyon-recover](RECOVERY-CLI.md) restores an encrypted vault | Transfer a complete restored vault |
+
+The app remembers several vaults. One vault is active at a time. The lock shortcut works within the application. It discards unsaved edits, stops the watch and ends temporary grants. If an external document keeps the Linux mount open, close it and choose **Retry lock for 10 minutes**. Wait for a confirmed lock. Exports and copies already received remain outside Prokyon's control.
+
+## Auto-protect
+
+1. Unlock a vault. Open a dedicated local folder on the left and the destination folder on the right.
+2. Choose **Auto-protect** and check both paths. Start watching. Wait for the initial listing before adding files.
+3. Put a new document in the inbox. For long downloads, finish writing elsewhere and move it in once ready.
+4. Review the result and any warnings before locking. Reopen a sample after locking and unlocking.
+
+Navigating elsewhere keeps the original folders selected for the watch. It skips existing names, subfolders, hidden entries, links, recognized key files, temporary suffixes, zero-byte placeholders and downloads with a matching `.part` or `.crdownload` file. It polls about every two seconds and waits at least six seconds without an observed change. A stalled writer can still look finished. When a copy fails and the source changes, Linux waits for the new version to settle. Changes observed after a successful copy require manual review. Existing destinations are never replaced.
+
+Use up to 500 items and 2,000 tracked names per session. On Linux choose a source you own, outside the vault and separate from your home root. Copying pauses for dialogs and pending reviews. Locking clears the list of issues and ends the watch. A verification count describes a past read-back. Future edits need another check.
+
+## What to check before relying on it
+
+- **Tools.** Shield grants one compatible process a readable snapshot of up to 64 MiB for 30 seconds, two minutes or five minutes. It requires kernel support, Bubblewrap and libseccomp. Processes already running under your account, online assistants and applications opened normally have no Shield policy applied to them. An isolated tool can display its input.
+- **Recovery.** The [recovery assistant](PROTECTION.md) can check an actual backup. Open the recovered copy with your passphrase too. Five valid Ninefold pieces still require the signed record and independent recovery file. Keeping every piece on one disk leaves a common point of failure. Keep offline versions beyond the reach of a compromised account.
+- **Status.** Pairing recognizes a drive. It does not encrypt a disk. Dashboard counts apply to two listed folders and exclude hidden and nested files. A recent restore test belongs to this session and version.
+- **Trust.** Professional security review, a trusted release signing identity, Apple notarization, full feature parity and a Windows client remain outstanding. The preview makes no guarantee against physical loss of all copies or an attacker controlling an unlocked account.
+
+## Reproduce the checks
+
+Follow [the build guide](BUILD.md). Use a test profile with FUSE available. The optional computation checks need a working PQ build and its CPU workers.
+
+```bash
+export QT_QUICK_BACKEND=software QSG_RHI_BACKEND=software QT_QPA_PLATFORM=offscreen
+export LIBGL_ALWAYS_SOFTWARE=1 CUDA_VISIBLE_DEVICES=''
+PROKYON_TEST_UNIFIED_BRIDGE=1 ctest --test-dir build/cpu -j3 --output-on-failure
+python3 -IB pq/linux/test_install.py
+(cd filelock && go mod verify && go test -count=1 ./... && go vet ./...)
+```
+
+The tests exercise real encrypted folders in temporary homes. They cover a busy lock and retry, interrupted copies, a file that changes during copying, empty placeholders, cold and warm review requests, editing, offline sharing and isolation. A separate watch test starts gocryptfs with an **eight-second test timeout**. The desktop still requests 15 minutes. It checks whether a watch pointing at a subfolder allows the real filesystem to unmount while idle. It does not measure the full production timeout.
+
+See [the Mac guide](../macos/README.md#local-build) for native checks and [the interoperability drill](../macos/tests/interop.py) for cross-reading the same vault format. The shared helper passed a Linux interoperability run including a 66 MiB + 1 byte file. Check removable hardware, menu placement and translated layouts on your desktop.
+
+## CPU measurements
+
+The [preview run](../bench/preview-040-cpu.jsonl) used an AMD Ryzen CPU, 20 available logical CPUs, temporary files on tmpfs and the CPU build. The median of seven trials after one warmup was 42.7 ms to import and verify 16 MiB and 158.5 ms to restore its Ninefold snapshot. The recovery check separately unlocked the restored vault and compared the bytes. A 4,096-choice exact selection took 27.3 ms including process setup and verification. The short run overlapped some automated tests. It establishes observed timings only. It cannot establish a speedup or characterize external drives, GPU performance or tail latencies.
+
+Follow [the measurement instructions](TIMINGS.md#reproduce-locally). For a different CPU build directory pass `--build-dir PATH` to the runner. It reads the exact file helper path from CMake. To see all stages run `python3 -B bench/summary.py bench/preview-040-cpu.jsonl`.
+
+## Local verification record
+
+Linux x86-64, December 31, 2026. Qt 6.12.1 rendered in software. CUDA, native-only CPU optimizations and SSH integration tests were disabled. All test data came from disposable fixtures.
+
+- All 39 configured CTest suites passed. The final log contained no Qt test skips or QML warnings. The CPU bridge exercised sum, count, weighted sum and average.
+- The file helper passed Go module verification, tests and vet. A separate rebuild gave the same helper digest. The Mac helper passed its Go tests, vet, protocol smoke test and bidirectional Linux FUSE interchange.
+- The installer passed 33 Python tests. The preview package passed a clean install with 278 entries, upgrade from the previous local workspace, repeat installation, dry runs and rollback. The installed CPU diagnostic passed. Packaging twice from the same inputs gave identical archive bytes. This checks packaging determinism only.
+- A disposable signing key verified the test archive. Verification rejected a truncated copy. The local preview is unsigned. No production key or publisher identity was used.
+- English, Arabic and Danish catalogs have 1,091 matching keys. Security center rendered in all three languages. The entire application has not had independent linguistic or accessibility review.
+- Claude reviewed integration code. Follow-up changes covered partial downloads, interrupted saves, idle lock, recovery navigation, file-manager requests and lock retry. This was an engineering review. No professional audit or security certification is implied.
+- The Linux desktop upgrade from 0.3.8+workspace.1 updated 12 entries and verified all 278. The launcher and installed CPU self-check passed. Direct Thunar and Dolphin menu interaction and a physical removable-drive restore remain unverified.
+- The [Apple silicon staging build](../macos/VERIFICATION.md) passed its native checks, including the updated watcher, download handling, changed-file detection and the 500-item limit. The tests did not install the Mac update or launch its graphical interface.
