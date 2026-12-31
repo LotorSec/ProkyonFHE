@@ -1,6 +1,6 @@
 # CPU reruns · December 26, 2026
 
-OpenAI Codex rebuilt [revision 390144b](https://github.com/LotorSec/ProkyonFHE/tree/390144bcfa7023cf4df8fce44636e6babb2e5a86) on a shared Linux host using synthetic data. The optimized BGV selector reduced median request latency by 33.4% in the primary run. The SHA-256 digests of all three executables matched the [original manifest](../../performance/cpu/results/manifest.json). GPU checks used saved records only.
+OpenAI Codex rebuilt [revision 390144b](https://github.com/LotorSec/Prokyon-Vault/tree/390144bcfa7023cf4df8fce44636e6babb2e5a86) on a shared Linux host using synthetic data. The optimized BGV selector reduced median request latency by 33.4% in the primary run. The SHA-256 digests of all three executables matched the [original manifest](../../performance/cpu/results/manifest.json). GPU checks used saved records only.
 
 ## BGV selection
 

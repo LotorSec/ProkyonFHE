@@ -7,7 +7,7 @@ authors:
     website: "https://github.com/LotorSec"
 version: "0.1.0-alpha.2"
 date-released: "2026-12-26"
-repository-code: "https://github.com/LotorSec/ProkyonFHE"
+repository-code: "https://github.com/LotorSec/Prokyon-Vault"
 license: MIT
 abstract: >-
   CPU and CUDA implementations of packed BGV selection, bounded four-feature

@@ -14,7 +14,7 @@ dependencies = ["numpy>=1.26,<3"]
 authors = [{name = "LotorSec"}]
 
 [project.urls]
-Repository = "https://github.com/LotorSec/ProkyonFHE"
+Repository = "https://github.com/LotorSec/Prokyon-Vault"
 
 [project.scripts]
 prokyonfhe = "prokyonfhe.__main__:main"

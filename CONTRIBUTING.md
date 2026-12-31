@@ -2,7 +2,7 @@
 
 ## Vault and desktop
 
-You can help without writing code. [Open an issue](https://github.com/LotorSec/ProkyonFHE/issues) with one thing you tried, what you expected and where you got stuck. Please use made-up filenames and data. For security concerns, follow the [private reporting instructions](SECURITY.md#reporting-concerns).
+You can help without writing code. [Open an issue](https://github.com/LotorSec/Prokyon-Vault/issues) with one thing you tried, what you expected and where you got stuck. Please use made-up filenames and data. For security concerns, follow the [private reporting instructions](SECURITY.md#reporting-concerns).
 
 - **First use and recovery.** Try the [walkthrough](vault/README.md) and [restore checklist](vault/docs/RECOVERY-CARD.md) with a disposable folder. Tell us where an action, message or color left you unsure what was protected.
 - **Hardware coverage.** Try the [CPU build](vault/docs/BUILD.md) on an Intel or AMD computer. Include Linux distribution, CPU model, Qt version, build profile, test results and any skipped cases. Omit computer names, serial numbers, paths and personal data.

@@ -4,7 +4,7 @@ This page covers the public alpha installation. The [newer opt-in builds](../per
 
 **December 20, 2026** · [Hardware records](../results/verification/README.md) · [Changes in this release](../CHANGELOG.md)
 
-We downloaded the [first public alpha](https://github.com/LotorSec/ProkyonFHE/releases/tag/v0.1.0-alpha) as a ZIP and cloned the tag. Both copies contained the same 217 files. We built from empty caches and checked the installed Python interfaces from outside the source tree. Three separate GPU hosts cloned the same revision, `bda3345`. We then tested the fixes in `v0.1.0-alpha.1` against those builds.
+We downloaded the [first public alpha](https://github.com/LotorSec/Prokyon-Vault/releases/tag/v0.1.0-alpha) as a ZIP and cloned the tag. Both copies contained the same 217 files. We built from empty caches and checked the installed Python interfaces from outside the source tree. Three separate GPU hosts cloned the same revision, `bda3345`. We then tested the fixes in `v0.1.0-alpha.1` against those builds.
 
 ## What broke on a fresh machine
 

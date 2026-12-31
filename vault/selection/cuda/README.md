@@ -1,6 +1,6 @@
 # Local BGV evaluator on CUDA
 
-This optional worker uses `pg7.cu` verbatim from [ProkyonFHE](https://github.com/LotorSec/ProkyonFHE/tree/86d11776fc7c88757809bd37669075eaa1874b43/ports/a100), copyright 2026 ProkyonFHE contributors, under the [MIT license](../../licenses/ProkyonFHE.txt). The copy matches [the repository kernel](../../../ports/a100/pg7.cu). Source SHA-256 is `d48690fe386f9150419b62136b6db97ee3bcdbcdf35f141e3ea67244ee8a33a5`.
+This optional worker uses `pg7.cu` verbatim from [ProkyonFHE](https://github.com/LotorSec/Prokyon-Vault/tree/86d11776fc7c88757809bd37669075eaa1874b43/ports/a100), copyright 2026 ProkyonFHE contributors, under the [MIT license](../../licenses/ProkyonFHE.txt). The copy matches [the repository kernel](../../../ports/a100/pg7.cu). Source SHA-256 is `d48690fe386f9150419b62136b6db97ee3bcdbcdf35f141e3ea67244ee8a33a5`.
 
 The [desktop build](../../docs/BUILD.md) is CPU-only. This experimental evaluator has no GPU performance or compatibility result for the public preview. In a separate CUDA-enabled CMake configuration, `-DPROKYON_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86` targets SM86. Numeric architecture lists and native builds are supported. Reconfigure and rebuild from a new directory when changing architecture. CMake embeds a device binary from the local toolkit. There is no runtime kernel path. The CPU-only build omits this subdirectory.
 

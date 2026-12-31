@@ -24,11 +24,11 @@ Use your distribution’s development packages and a recent Linux desktop sessio
 
 ## Build, check and open
 
-From a directory where you keep source code, run these commands. If you [downloaded the ZIP](https://github.com/LotorSec/ProkyonFHE/archive/refs/heads/main.zip), extract it, enter its `vault` directory and start with `bash bin/build`.
+From a directory where you keep source code, run these commands. If you [downloaded the ZIP](https://github.com/LotorSec/Prokyon-Vault/archive/refs/heads/main.zip), extract it, enter its `vault` directory and start with `bash bin/build`.
 
 ```bash
-git clone --depth 1 https://github.com/LotorSec/ProkyonFHE.git
-cd ProkyonFHE/vault
+git clone --depth 1 https://github.com/LotorSec/Prokyon-Vault.git
+cd Prokyon-Vault/vault
 bash bin/build
 bash bin/test
 build/cpu/prokyon open

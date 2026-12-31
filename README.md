@@ -103,7 +103,7 @@ These are 0.4.0 preview medians from seven measured runs after one warmup on an 
 
 ## Help shape the preview
 
-We welcome [suggestions, bug reports and usability feedback](https://github.com/LotorSec/ProkyonFHE/issues), especially from people trying their first restore, building on different Linux hardware or moving a test vault between Linux and macOS. Use invented examples and leave private information out of public issues.
+We welcome [suggestions, bug reports and usability feedback](https://github.com/LotorSec/Prokyon-Vault/issues), especially from people trying their first restore, building on different Linux hardware or moving a test vault between Linux and macOS. Use invented examples and leave private information out of public issues.
 
 [Vault source and user guide](vault/README.md) · [Terminal guide](vault/docs/TERMINAL.md) · [Contribute](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md#reporting-concerns)
 
@@ -130,8 +130,8 @@ Select between encrypted integers, compute Softmax and LayerNorm, or refresh a C
 On Linux x86-64, install Git, Python 3.10 or newer with venv, GCC with OpenMP, curl, tar, util-linux and zstd development headers. The first run downloads and verifies pinned dependencies before compiling the native worker.
 
 ```bash
-git clone https://github.com/LotorSec/ProkyonFHE.git
-cd ProkyonFHE
+git clone https://github.com/LotorSec/Prokyon-Vault.git
+cd Prokyon-Vault
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install cmake ninja .
@@ -201,7 +201,7 @@ Each row compares medians from the same machine with matched inputs. The control
 
 **B300.** Scheduling independent component reductions concurrently and avoiding a device copy saved about 119 µs per ciphertext. The candidate won all 192 matched refreshes. The full client time barely changed. All 560 measured calls passed the error checks after refresh and two subsequent encrypted squares. None cleared 5.895 ms. The [stage profiler](performance/refresh/profile/README.md) and [one-pass split](performance/refresh/next/README.md) are separate prototypes awaiting GPU validation.
 
-[Download the interactive dashboard](https://raw.githubusercontent.com/LotorSec/ProkyonFHE/main/performance/ProkyonFHE-Results.html) · [Raw data and build instructions](performance/README.md) · [Earlier CPU, A100, H200 and B300 results](docs/VERIFICATION.md)
+[Download the interactive dashboard](https://raw.githubusercontent.com/LotorSec/Prokyon-Vault/main/performance/ProkyonFHE-Results.html) · [Raw data and build instructions](performance/README.md) · [Earlier CPU, A100, H200 and B300 results](docs/VERIFICATION.md)
 
 ## Try the faster builds
 
@@ -234,7 +234,7 @@ The performance verifier checks the file digests, regenerates the selection fixt
 
 [LotorSec](https://github.com/LotorSec) created and maintains ProkyonFHE. To cite this version, use [CITATION.cff](CITATION.cff) or the following reference.
 
-> LotorSec (2026). *ProkyonFHE* (v0.1.0-alpha.2) [Computer software]. https://github.com/LotorSec/ProkyonFHE/tree/v0.1.0-alpha.2
+> LotorSec (2026). *ProkyonFHE* (v0.1.0-alpha.2) [Computer software]. https://github.com/LotorSec/Prokyon-Vault/tree/v0.1.0-alpha.2
 
 Please also credit the [upstream libraries and papers](THIRD_PARTY.md#research-references) used in your work. In particular, cite [Choi, Kim and Ahn’s Cheddar paper](https://doi.org/10.1145/3760250.3762223) when using the refresh implementation or its parameters.
 
