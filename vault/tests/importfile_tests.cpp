@@ -83,7 +83,7 @@ private slots:
         QCOMPARE(importFile(src.filePath("./sample"), dst.path(), id), ImportResult::Invalid);
         for (const auto *name : {".prokyon-recovery/signing-key", "Prokyon Recovery/record-1",
                                  ".prokyon-vault/config", "Recovery-test.prokyon-key",
-                                 "offline.pqkey", "gocryptfs.conf", "gocryptfs.diriv"}) {
+                                 "offline.pqkey", "private.identity", "gocryptfs.conf", "gocryptfs.diriv"}) {
             const auto reserved = src.filePath(name);
             QVERIFY(QDir().mkpath(QFileInfo(reserved).path()) && put(reserved,"example"));
             QCOMPARE(importFile(reserved,dst.path(),id), ImportResult::Invalid);

@@ -361,17 +361,40 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
         b.submitFromTerminal(creating, text);
         return waitFor(socket, cmd);
     } else if (((cmd == "lock-file" || cmd == "unlock-file") && n == 2)
-               || (cmd == "lock-file" && n == 3 && arg == "--post-quantum")) {
+               || (cmd == "lock-file" && n == 3 && (arg == "--post-quantum" || arg == "--age"))) {
+        const bool seal = cmd == "lock-file";
+        const bool postQuantum = seal && (n == 2 || arg == "--post-quantum");
         show("files");
-        if (!b.singleFile()->review(args.last(), cmd == "lock-file", n == 3))
+        if (!b.singleFile()->review(args.last(), seal, postQuantum)) {
+            if ((postQuantum || (!seal && args.last().endsWith(".pqk"))) && !b.singleFile()->pqAvailable())
+                return reject("Post-quantum file support is unavailable. Check the desktop installation.");
             return reject("Could not open the file review. Check the file and desktop.");
+        }
         m_window.showNormal();
         m_window.requestActivate();
         return LocalChannel::finish(socket, {{"ok", true}, {"reviewRequested", true}});
-    } else if ((cmd == "copy" || cmd == "copy-folder") && n == 2) {
+    } else if (((cmd == "copy" || cmd == "copy-folder") && n == 2)
+               || ((cmd == "copy" || cmd == "copy-folder") && n == 3 && arg == "--vault-only")) {
         if (!b.canBrowse()) return reject("Unlock a vault before copying.");
+        if (cmd == "copy-folder" && n == 2) {
+            // Recursive imports use vault protection alone. Require review or
+            // an explicit --vault-only choice before starting that transfer.
+            if (!queueReview(arg)) return reject("Finish the current file review first.");
+            m_window.showNormal();
+            m_window.requestActivate();
+            return LocalChannel::finish(socket, {{"ok", true}, {"reviewRequested", true}});
+        }
         show("drive");
-        const bool started = cmd == "copy" ? b.copyFromTerminal(arg) : b.copyFolderFromTerminal(arg);
+        if (cmd == "copy" && n == 2) {
+            if (!b.singleFile()->pqAvailable())
+                return reject("Post-quantum file support is unavailable. Check the desktop installation.");
+            if (!b.copyFromTerminal(arg))
+                return reject("Could not open post-quantum review. Check the source and the vault.");
+            m_window.showNormal();
+            m_window.requestActivate();
+            return LocalChannel::finish(socket, {{"ok", true}, {"reviewRequested", true}});
+        }
+        const bool started = cmd == "copy" ? b.copyFromTerminal(args.last(), true) : b.copyFolderFromTerminal(args.last());
         if (!started) return reject("Could not start a verified copy. Check the source and the vault.");
         return waitFor(socket, "copy");
     } else if (cmd == "browse" && n == 1 && b.canBrowse()) {

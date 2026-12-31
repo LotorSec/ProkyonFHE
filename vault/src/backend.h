@@ -74,6 +74,7 @@ public:
     bool copied() const { return m_copied; }
     bool completed() const { return known() && !mounted() && m_report == Locked && m_copied; }
     int progress() const { return m_progress; }
+    Q_INVOKABLE void chooseProtectedFile();
     Q_INVOKABLE void chooseFile();
     Q_INVOKABLE QString terminalHelp() const;
     ComputeJob *compute() { return &m_compute; }
@@ -149,7 +150,7 @@ public:
     bool scanning() const { return m_scanningDrives || m_scanningBackups; }
     bool engineReady() const { return m_available; }
     bool sampleVerified() const { return m_report == Verified && !busy(); }
-    bool copyFromTerminal(const QString &path);
+    bool copyFromTerminal(const QString &path, bool vaultOnly = false);
     Q_INVOKABLE void select(const QString &id);
     Q_INVOKABLE void submit(bool create, const QString &password, const QString &repeat);
     Q_INVOKABLE void lock();
@@ -181,10 +182,10 @@ private:
     friend class Workspace;
     friend class RecoveryTests;
     enum Action { None, Init, Open, Close, Backup, Restore, Sample, Pick, Import, DeskJob, PairDrive, ForgetDrive };
-    enum PickMode { File, VaultRoot, FolderCopy };
+    enum PickMode { File, ProtectedFile, VaultRoot, FolderCopy };
     PickMode m_pickMode = File;
     enum Report { Idle, BadPassword, Mismatch, ErrorInit, ErrorOpen, ErrorClose, ErrorBrowse,
-                  ErrorCopy, ErrorPicker, ErrorFile, NameTaken, ErrorFolder, ErrorLocation,
+                  ErrorCopy, ErrorPicker, ErrorFile, ErrorProtectedFile, NameTaken, ErrorFolder, ErrorLocation,
                   ErrorInvalidFolder, ErrorLimit, ErrorSample, ErrorRemember, Created, Saved, Restored, Verified, Locked, Imported, FolderImported };
     void switchLocation(const Storage::Location &location, const QString &key = {});
     bool selectFolder(const Storage::Location &location, const QString &expectedKey);
@@ -195,6 +196,11 @@ private:
     void beginFolderPick(PickMode mode);
     Storage::Location m_reviewSource;
     QString m_reviewMount, m_expectedKey;
+    bool beginProtectedFile();
+    bool reviewProtectedFile(const QString &path);
+    Storage::Location m_pickTarget;
+    QString m_pickVaultKey;
+    void clearPick();
     void addSelected(const QString &path);
     void dismissPicker();
     struct Transfer {

@@ -21,13 +21,14 @@ public:
     explicit Inbox(const Storage::Tools &tools);
     bool active() const { return m_timer.isActive(); }
     bool ready() const { return active() && !m_initial; }
+    bool postQuantum() const { return active() && m_postQuantum; }
     QString source() const { return m_from.root; }
     QString destination() const { return m_label; }
     int verified() const { return m_verified; }
     int skipped() const { return m_issues.size(); }
     QStringList issues() const;
     QString notice() const { return m_notice; }
-    void start(const Storage::Location &from, const Storage::Location &to, const QString &view, const QString &label);
+    void start(const Storage::Location &from, const Storage::Location &to, const QString &view, const QString &label, bool postQuantum = false);
     void stop(const QString &reason = {});
     void accept(const QString &name) { m_inFlight = name; }
     void complete(bool ok, const QString &reason = {});
@@ -51,6 +52,6 @@ private:
     QHash<QString, QString> m_copied, m_failed;
     QMap<QString, QString> m_issues;
     QSet<QString> m_excluded;
-    bool m_initial = true, m_suspended = false;
+    bool m_initial = true, m_suspended = false, m_postQuantum = false;
     int m_verified = 0;
 };

@@ -16,7 +16,8 @@ ColumnLayout {
     signal accessRequested()
     // Main opens the answer dialog. Nothing from the listing is passed along.
     signal answerRequested()
-    readonly property string insideNote: qsTr("The open vault shows file names. Locked files still need their own passphrase.")
+    readonly property string insideNote: qsTr("The open vault shows file names. To unlock a .pqk file, you also need a matching key and passphrase.")
+    readonly property string pqUnavailable: qsTr("Post-quantum protection is unavailable. To make a classic .age copy, choose a different lock level for the file.")
     readonly property string outsideNote: qsTr("Outside means outside this vault. Other protection may apply.")
     readonly property string unknownNote: qsTr("The location could not be confirmed.")
     property string sortColumn: "name"
@@ -50,12 +51,15 @@ ColumnLayout {
     // Translate the labels in place. Replacing a ComboBox model resets its index.
     ListModel {
         id: levelNames
-        ListElement { label: qsTr("File lock") }
-        ListElement { label: qsTr("Double lock") }
-        ListElement { label: qsTr("With recovery") }
-        ListElement { label: qsTr("Post-quantum") }
-        // The installed helper set is fixed for the lifetime of the app.
-        Component.onCompleted: if (!view.singleFile.pqAvailable) remove(3)
+        ListElement { level: 1; label: qsTr("Classic (.age)") }
+        ListElement { level: 2; label: qsTr("Double lock") }
+        ListElement { level: 3; label: qsTr("With recovery") }
+        ListElement { level: 4; label: qsTr("Post-quantum") }
+    }
+    ListModel {
+        id: vaultLevelNames
+        ListElement { level: 2; label: qsTr("Double lock") }
+        ListElement { level: 4; label: qsTr("Post-quantum") }
     }
 
     // A refresh keeps choices; a changed file gets a new stamp and loses its
@@ -83,16 +87,17 @@ ColumnLayout {
         // The suffix chooses an action only. It says nothing about protection.
         if (file.name.endsWith(".age")) return 0
         if (/\.(pqkey|identity|prokyon-key)$/.test(file.name)) return -1
-        if (file.name.endsWith(".pqk"))
-            return file.status === "outside" && singleFile.pqAvailable ? 0 : -1
-        if (file.status === "inside") return 2
-        return levels[file.stamp] || 1
+        if (file.name.endsWith(".pqk")) return singleFile.pqAvailable ? 0 : -1
+        // Keep the default visible even if unavailable. Only an explicit choice
+        // can switch an ordinary file to a classic .age copy.
+        return levels[file.stamp] || 4
     }
 
     // Where a level would put things. The dialog that follows still confirms it.
     function planFor(name: string, level: int, inVault: bool): string {
         const shown = name.length > 32 ? name.slice(0, 18) + "\u2026" + name.slice(-12) : name
         if (name.endsWith(".share.age")) return qsTr("Open this package with the recipient’s private identity and passphrase.")
+        if (level === 4 && !singleFile.pqAvailable) return pqUnavailable
         const text = level === 4
             ? qsTr("Keep the readable original and create a .pqk copy here. Pick another folder for the two key files.")
             : level === 0 && name.endsWith(".pqk")
@@ -100,10 +105,10 @@ ColumnLayout {
             : level === 0
             ? (inVault ? qsTr("The name suggests an encrypted file. Unlock saves a readable copy in a folder you choose. The .age file stays in the vault.")
                        : qsTr("The name suggests an encrypted file. Unlock saves a readable copy in this folder. The .age file stays."))
-            : level === 1 ? qsTr("Encrypted copy: beside the original, outside the vault. You decide whether to keep the readable original.")
-            : level === 2 ? (inVault ? qsTr("Encrypted copy: beside the original, inside the vault. You decide whether to keep the readable original.")
-                                     : qsTr("Encrypted copy: in the open vault. You decide whether to keep the readable original outside."))
-            : qsTr("Encrypted copy: in the vault. The readable original stays outside. Ninefold backs up the entire vault.")
+            : level === 1 ? qsTr("Save a classic .age copy here. You decide whether to keep the readable original.")
+            : level === 2 ? (inVault ? qsTr("Save a classic .age copy beside the original in this vault. You decide whether to keep the original.")
+                                     : qsTr("Save a classic .age copy in the open vault. You decide whether to keep the original outside."))
+            : qsTr("Save a classic .age copy in the vault. The readable original stays outside. Ninefold backs up the entire vault.")
         return "\u2068" + shown + "\u2069: " + text
     }
 
@@ -141,7 +146,7 @@ ColumnLayout {
 
     function setLevel(file: var, level: int) {
         const sourceIndex = file.sourceIndex
-        if (!list.visible || level === (levels[file.stamp] || 1)) return
+        if (!list.visible || level === levelFor(file)) return
         const offset = list.contentY - list.originY
         const next = Object.assign({}, levels)
         next[file.stamp] = level
@@ -329,7 +334,7 @@ ColumnLayout {
             primary: !view.inside
             Layout.fillWidth: false
             Layout.minimumWidth: implicitWidth
-            enabled: view.canPickFile
+            enabled: view.canPickFile && view.singleFile.pqAvailable
             onClicked: view.singleFile.choose(true)
         }
         Source {
@@ -471,7 +476,7 @@ ColumnLayout {
     }
     Rectangle {
         id: pqIntro
-        visible: view.singleFile.pqAvailable && !view.showFolder && !view.browser.busy && !view.browser.failed
+        visible: view.singleFile.available && !view.showFolder && !view.browser.busy && !view.browser.failed
         Layout.fillWidth: true
         implicitHeight: pqOptions.implicitHeight + (view.compact ? 22 : 32)
         color: view.shell.surface
@@ -491,15 +496,18 @@ ColumnLayout {
                 Note {
                     font.weight: Font.DemiBold
                     color: view.shell.ink
-                    text: qsTr("Protect one file outside the vault")
+                    text: view.singleFile.pqAvailable ? qsTr("Post-quantum by default") : qsTr("Post-quantum unavailable")
                 }
                 Note {
                     id: pqHint
-                    text: qsTr("Create a .pqk copy with a file key and a recovery key. The original stays readable.")
+                    text: view.singleFile.pqAvailable
+                        ? qsTr("Lock file creates a .pqk copy with ML-KEM-1024, ML-DSA-87 and SLH-DSA. The original stays readable. Choose a separate folder for the two keys.")
+                        : view.pqUnavailable
                 }
             }
             Source {
                 objectName: "filesPostQuantum"
+                visible: view.singleFile.pqAvailable
                 text: qsTr("Post-quantum lock")
                 glyph: "key"
                 primary: false
@@ -695,7 +703,7 @@ ColumnLayout {
                 readonly property bool navigable: modelData.folder && (badge.inside || badge.outside)
                 readonly property int level: view.levelFor(modelData)
                 readonly property bool opens: level === 0
-                readonly property bool chooseLevel: level > 0 && badge.outside
+                readonly property bool chooseLevel: level > 0
                 readonly property string planText: level >= 0 ? view.planFor(modelData.name, level, badge.inside) : ""
                 function showPlan(control: Item) {
                     view.stale = false
@@ -782,18 +790,10 @@ ColumnLayout {
                         Layout.preferredWidth: list.levelWidth
                         Layout.preferredHeight: 32
                         Label {
-                            objectName: "vaultFileLevel"
-                            visible: row.level === 2 && badge.inside
-                            anchors.centerIn: parent
-                            text: qsTr("Double lock")
-                            font.pixelSize: list.narrow ? 11 : 12
-                            color: view.shell.ink
-                        }
-                        Label {
                             visible: row.modelData.eligible && row.level < 0
                             anchors.centerIn: parent
                             text: /\.(pqkey|identity|prokyon-key)$/.test(row.modelData.name) ? qsTr("Key file")
-                                : badge.inside ? qsTr("Open outside vault") : qsTr("Unavailable")
+                                : qsTr("Unavailable")
                             font.pixelSize: list.narrow ? 11 : 12
                             color: view.shell.quiet
                         }
@@ -806,11 +806,12 @@ ColumnLayout {
                             Accessible.name: qsTr("Lock level") + ", " + row.modelData.name
                             Accessible.description: row.planText
                             onActiveFocusChanged: if (activeFocus) row.showPlan(picker)
-                            model: levelNames
+                            model: badge.inside ? vaultLevelNames : levelNames
                             popup.width: Math.max(148, picker.width)
                             textRole: "label"
-                            currentIndex: row.chooseLevel ? row.level - 1 : -1
-                            onActivated: choice => view.setLevel(row.modelData, choice + 1)
+                            valueRole: "level"
+                            currentIndex: badge.inside ? (row.level === 4 ? 1 : 0) : row.level - 1
+                            onActivated: choice => view.setLevel(row.modelData, valueAt(choice))
                             font.pixelSize: list.narrow ? 11 : 12
                             padding: list.narrow ? 5 : 7
                             spacing: 3
@@ -854,6 +855,7 @@ ColumnLayout {
                             anchors.fill: parent
                             visible: row.level >= 0
                             enabled: visible && view.canPickFile && row.index >= 0
+                                     && (row.level !== 4 || view.singleFile.pqAvailable)
                             primary: false
                             textOnly: list.textActions
                             glyph: row.opens ? "unlock" : "lock"
@@ -875,9 +877,8 @@ ColumnLayout {
             visible: view.singleFile.available && list.visible && list.count > 0
             text: view.stale ? qsTr("That file changed. Check it, then choose again.")
                 : view.plan ? view.plan
-                : view.inside ? qsTr("Badges show location. Lock adds a file passphrase inside the vault.")
-                : view.singleFile.pqAvailable ? qsTr("For a .pqk copy, choose Post-quantum under Lock level, then select Lock. Badges show location.")
-                : qsTr("Badges show location. Choose a level, then select Lock to review.")
+                : view.singleFile.pqAvailable ? qsTr("Lock defaults to a .pqk copy with ML-KEM-1024, ML-DSA-87 and SLH-DSA. Badges show location.")
+                : view.pqUnavailable
             color: view.stale ? view.shell.gold : view.shell.quiet
             font.pixelSize: 12
             // A fixed height, so the focused row never moves as the text changes.

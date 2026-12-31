@@ -9,7 +9,7 @@
 3. In **Drive**, select **Pair drive**. Check the displayed name and path. Confirm only if you recognize the device.
 4. Wait for **Prokyon drive**. On later connections Prokyon checks the ID automatically once Linux mounts the volume. Each mounted partition is identified separately.
 
-To encrypt new files automatically, create or unlock a vault on the drive. Select **Open in file manager** and save files inside that folder. Files elsewhere on the drive keep their existing protection. Close open files, lock the vault, then eject the drive in Linux before unplugging it.
+Create or unlock a vault on the drive. **Drive → Encrypt a copy** creates a [post-quantum archive](PORTABLE.md) in the vault root by default. Choose **Vault-only copy** for an ordinary copy. Files saved directly through **Open in file manager** receive vault encryption alone and become readable whenever the vault opens. Use [Auto-protect](EXPERIENCE.md#auto-protect) for automatic archiving of new files from a dedicated folder. Close open files, lock the vault, then eject the drive in Linux before unplugging it.
 
 To stop recognizing a connected drive, lock the vault, select the drive and confirm **Forget drive**. This removes only the local pairing record. The ID, vault and files remain on the drive. Pair it again to restore recognition.
 

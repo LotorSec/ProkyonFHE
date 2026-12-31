@@ -8,14 +8,14 @@ The [Linux preview](EXPERIENCE.md#cpu-measurements) ran on an AMD Ryzen CPU with
 
 | Operation | Median (ms) | Minimum (ms) | Maximum (ms) |
 |---|---:|---:|---:|
-| Import and verify 16 MiB | 42.684 | 39.604 | 45.697 |
+| Import and verify 16 MiB (vault only) | 42.684 | 39.604 | 45.697 |
 | Save a Ninefold snapshot | 445.061 | 441.400 | 450.194 |
 | Restore a Ninefold snapshot | 158.547 | 157.405 | 159.997 |
 | Create a PQ archive and check both credentials | 852.740 | 843.740 | 858.720 |
 | Exact selection of 4,096 values, complete job | 27.332 | 26.017 | 31.443 |
 | Exact sum of 4,096 values, complete job | 53.438 | 53.140 | 54.319 |
 
-The restore timer ends before the separate unlock and byte comparison. Both checks passed. The computation jobs include launching the processes and checking the results. From the repository root, run `python3 -B vault/bench/summary.py vault/bench/preview-040-cpu.jsonl` to regenerate all stage timings.
+The vault import and standalone archive measurements are separate. Neither measures the complete post-quantum transfer into a vault, batch processing or Auto-protect. The restore timer ends before the separate unlock and byte comparison. Both checks passed. The computation jobs include launching the processes and checking the results. From the repository root, run `python3 -B vault/bench/summary.py vault/bench/preview-040-cpu.jsonl` to regenerate all stage timings.
 
 ## 0.3.8 reference measurements
 

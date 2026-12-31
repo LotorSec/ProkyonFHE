@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QtConcurrentRun>
+#include <sys/stat.h>
 #include <utility>
 #include <unistd.h>
 
@@ -78,7 +79,7 @@ Backend::Backend(Tools tools, QString home)
     connect(&m_picker, &Picker::cancelled, this, &Backend::dismissPicker);
     connect(&m_picker, &Picker::failed, this, [this] {
         if (m_action == Pick) {
-            m_action = None;
+            clearPick();
             report(ErrorPicker);
         }
     });
@@ -135,7 +136,7 @@ void Backend::update() {
         ::rmdir(QFile::encodeName(before.path));
         m_ours = false;
         if (m_action == Pick) {
-            m_action = None;
+            clearPick();
             m_picker.cancel();
         }
         m_activity.stop();
@@ -254,6 +255,7 @@ QString Backend::message() const {
     switch (m_action) {
     case DeskJob: return m_desk.notice();
     case Pick:
+        if (m_pickMode == ProtectedFile) return tr("Choose one local file for a post-quantum copy in the vault.");
         if (m_pickMode != File) return tr("Choose a folder");
         return tr("Choose one file to encrypt. Your original will stay where it is.");
     case Import:
@@ -287,7 +289,7 @@ QString Backend::message() const {
     if (m_report == ErrorInvalidFolder) return tr("An existing folder could not be verified. Nothing will be replaced.");
     if (m_report == ErrorLocation) return tr("Choose a local folder outside encrypted storage. Check permissions and avoid symbolic links.");
     if (folderSaveWarning()) return tr("Vault available, but the folder could not be saved to your list. Choose the folder again next time.");
-    if (m_report == ErrorFolder) return tr("Folder copy not verified. Check space, links, nested vaults and file access. The original is unchanged.");
+    if (m_report == ErrorFolder) return tr("Folder copy not verified. Check space, links, nested vaults, private key files and file access. The original is unchanged.");
     if (m_report == FolderImported && m_connected) return tr("Folder copy verified. The original folder is still outside the vault.");
     if (!m_connected) return tr("Drive disconnected or changed. Select the drive again.");
     if (m_report == Verified) return tr("ProkyonFHE self-check passed. No vault files were read.");
@@ -300,7 +302,8 @@ QString Backend::message() const {
     if (m_state == State::Invalid) return tr("An existing folder could not be verified. Nothing will be replaced.");
     switch (m_report) {
     case ErrorFile: return tr("Could not verify the copy. Check free space and access. The original is unchanged.");
-    case ErrorPicker: return tr("File picker unavailable. Open the file manager to copy a file into the vault.");
+    case ErrorProtectedFile: return tr("Could not start post-quantum review. Check the local file, vault and post-quantum tools.");
+    case ErrorPicker: return tr("File picker unavailable. Check the desktop file chooser and try again.");
     case NameTaken: return tr("This name is already in the vault. Nothing was replaced.");
     case Imported: return tr("Copy matches the original. The original is still outside the vault.");
     case BadPassword: return exists() ? tr("Enter your existing passphrase on one line, up to 255 bytes.")
@@ -448,6 +451,54 @@ void Backend::submitPassphrase(bool create, const QString &password, const QStri
         return ok;
     });
 }
+bool Backend::beginProtectedFile() {
+    update();
+    if (!canBrowse() || m_compute.busy()) return false;
+    // Pin the open vault root before asking for a source. A picker may outlive
+    // the mount, and the current Files or Workspace folder is unrelated.
+    struct stat info{};
+    if (!m_single.pqAvailable() || m_selectedKey.isEmpty()
+        || ::lstat(QFile::encodeName(m_view.path), &info) || !S_ISDIR(info.st_mode) || !info.st_ino || !info.st_dev) {
+        report(ErrorProtectedFile);
+        return false;
+    }
+    const Location target{m_view.path, identity(m_view.path), info.st_ino, info.st_dev};
+    if (!target.current() || target.mountId == identity(m_tools.runtime)) {
+        report(ErrorProtectedFile);
+        return false;
+    }
+    m_pickTarget = target;
+    m_pickVaultKey = m_selectedKey;
+    m_pickMode = ProtectedFile;
+    m_action = Pick;
+    m_copied = false;
+    report(Idle);
+    return true;
+}
+
+void Backend::chooseProtectedFile() {
+    if (beginProtectedFile())
+        m_picker.open(false, false, tr("Choose a file for post-quantum protection in the vault"));
+}
+
+bool Backend::reviewProtectedFile(const QString &path) {
+    if (m_action != Pick || m_pickMode != ProtectedFile) return false;
+    IndividualFile::PortableFile file;
+    file.source = path;
+    file.seal = true;
+    file.vaultFolder = m_pickTarget;
+    const auto key = m_pickVaultKey;
+    clearPick();
+    update();
+    if (!canBrowse() || key != m_selectedKey || !file.vaultFolder.inode
+        || file.vaultFolder.root != m_view.path || !file.vaultFolder.current()
+        || !IndividualFile::identify(path, file.token) || !m_single.reviewCopies({file}, false)) {
+        report(ErrorProtectedFile);
+        return false;
+    }
+    return true;
+}
+
 void Backend::chooseFile() {
     update();
     if (!canBrowse()) return;
@@ -457,7 +508,8 @@ void Backend::chooseFile() {
     m_picker.open();
 }
 
-bool Backend::copyFromTerminal(const QString &path) {
+bool Backend::copyFromTerminal(const QString &path, bool vaultOnly) {
+    if (!vaultOnly) return beginProtectedFile() && reviewProtectedFile(path);
     update();
     if (!canBrowse() || !path.startsWith('/') || QDir::cleanPath(path) != path) return false;
     const QFileInfo source(path);
@@ -469,15 +521,25 @@ bool Backend::copyFromTerminal(const QString &path) {
     return importing();
 }
 
+void Backend::clearPick() {
+    m_action = None;
+    m_pickTarget = {};
+    m_pickVaultKey.clear();
+}
+
 void Backend::dismissPicker() {
     if (m_action == Pick) {
-        m_action = None;
+        clearPick();
         report(Idle);
     }
 }
 
 void Backend::addSelected(const QString &path) {
     if (m_action != Pick) return;
+    if (m_pickMode == ProtectedFile) {
+        reviewProtectedFile(path);
+        return;
+    }
     if (m_pickMode != File) {
         m_action = None;
         if (m_pickMode == VaultRoot) {

@@ -2,7 +2,7 @@
 
 Prokyon is an **encrypted file vault for Linux and macOS** designed to reduce the risk of file theft in AI-assisted attacks. Keep sensitive folders locked while an AI agent works on other files.
 
-The vault encrypts file contents with AES-256-GCM. On Linux, you can also protect individual files with an experimental [post-quantum archive](#post-quantum-file-protection) that combines ML-KEM-1024, ML-DSA-87 and SLH-DSA.
+The vault encrypts file contents with AES-256-GCM. **On Linux, sending files to the vault and locking individual files default to [post-quantum archives](#post-quantum-file-protection).** Each experimental `.pqk` archive stays encrypted when the vault opens. You need a separate key file and its passphrase to read it.
 
 [Build on Linux](vault/docs/BUILD.md) · [Build on macOS](vault/macos/README.md#local-build) · [AI access controls](#limiting-what-ai-agents-can-read) · [How encryption works](vault/docs/ENCRYPTION.md) · [FHE research](#prokyonfhe)
 
@@ -12,11 +12,11 @@ The vault encrypts file contents with AES-256-GCM. On Linux, you can also protec
 
 ## Start with one folder
 
-Create a vault on your computer or an external drive. Pick the folders you want, select files on the left and review where they’ll go on the right. Prokyon remembers your vaults in the sidebar. You can create and edit notes directly inside a vault.
+Create a vault on your computer or an external drive. Pick the folders you want, select test files on the left and review where they’ll go on the right. On Linux, prepare a private folder outside the vault for your keys. Prokyon remembers your vaults in the sidebar.
 
 | Platform | Getting started | What’s included |
 |---|---|---|
-| **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, file locks, optional post-quantum archives, sharing, Shield, Ninefold recovery and private computation |
+| **Linux** · Intel and AMD x86-64 | [Create your first vault](vault/README.md#try-it-in-five-minutes-after-building) | Workspace, post-quantum file protection by default, sharing, Shield, Ninefold recovery and private computation |
 | **macOS 14+** · Apple silicon | [Set up the workspace](vault/macos/README.md#create-and-organize) | The same vault format, multiple vaults, private notes and Auto-protect inside the app |
 
 Both previews work without an account or a dedicated GPU. To move a vault between systems, [follow the transfer guide](vault/macos/README.md#moving-a-vault-between-linux-and-macos).
@@ -37,11 +37,11 @@ Compare the two displayed folders to see which files match. Hidden files, subfol
 
 An AI assistant might follow a malicious instruction hidden in a document and try to collect other files. **Keep the vault locked during unattended work.** An agent that can only read the locked storage sees encrypted file contents and names. It may still see file sizes and timestamps.
 
-On Linux, an unlocked vault appears as a regular folder. An agent running with your permissions can read ordinary files there. For documents you rarely need, use a separate file passphrase so they stay locked even when you open the vault.
+On Linux, an unlocked vault appears as a regular folder. An agent running with your permissions can read ordinary files there, including files written directly through the mount. A separate file lock limits what opening the vault reveals. Keep the keys and readable originals out of the agent’s reach.
 
 | Linux feature | What you control |
 |---|---|
-| [Double lock](vault/README.md#choose-a-lock-level) | Keep a document behind a separate passphrase while the rest of the vault is open. |
+| [File locks](vault/README.md#choose-a-lock-level) | Use the default post-quantum archive or explicitly choose a classic passphrase lock for a document. |
 | [Shield](vault/docs/SHIELD.md) | Give one compatible local command-line tool a read-only copy of one file for a limited time. Shield only restricts the tool it starts. |
 | [Encrypted sharing](vault/docs/SHARING.md) | Verify a recipient’s key and make an encrypted package to deliver yourself. |
 | [Private computation](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) | Approve a calculation, check the result and decide separately whether to release it. The local demo uses generated records and has no live AI connection. |
@@ -52,7 +52,7 @@ On Linux, an unlocked vault appears as a regular folder. An agent running with y
 
 ## Post-quantum file protection
 
-In the [Linux build with post-quantum support](vault/docs/BUILD.md#add-post-quantum-files), choose **Protect → Advanced** to create a separate `.pqk` archive. AES-256-GCM encrypts the file data. Three post-quantum algorithms protect the keys and signed records.
+In the [default Linux build](vault/docs/BUILD.md#add-post-quantum-files), **Send to…** creates one `.pqk` per selected file inside the vault. **Lock in current folder…** creates an archive beside the original. [Auto-protect](vault/docs/EXPERIENCE.md#auto-protect) and [new notes](vault/README.md#create-files-inside-an-open-vault) also default to this format. AES-256-GCM encrypts the file data. Three post-quantum algorithms protect the keys and signed records.
 
 | Algorithm | Role in the archive |
 |---|---|
@@ -60,9 +60,11 @@ In the [Linux build with post-quantum support](vault/docs/BUILD.md#add-post-quan
 | [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final) | Signs the manifest and version records that Prokyon checks when opening a copy. |
 | [SLH-DSA-SHA2-256s](https://csrc.nist.gov/pubs/fips/205/final) | Uses a separate signing key to authenticate the policy that authorizes the archive signer. |
 
-Prokyon checks both ways to restore the archive before saving it. Either matching key file and its own passphrase can recover the contents. **The original stays readable.** Creating the archive leaves the rest of the vault unchanged.
+Prokyon creates two encrypted `.pqkey` files per archive in the separate folder. It verifies the entire document with each key before saving. Either key and its own passphrase can restore that archive. **Back up the keys separately and move the recovery key offline.** A backup of the vault alone omits the external keys.
 
-[Archive format and recovery steps](vault/docs/PORTABLE.md) · [How the layers fit together](vault/docs/ENCRYPTION.md#a-separate-option-for-long-term-copies)
+If the required tools are missing, the post-quantum action stops. **Vault only** and classic `.age` locks are explicit choices. The shared vault format stays the same. Existing files, whole-folder imports, direct writes to the Linux mount and macOS saves do not automatically gain a file lock. The macOS preview opens the outer vault only.
+
+[Archive format and recovery steps](vault/docs/PORTABLE.md) · [How the layers fit together](vault/docs/ENCRYPTION.md#post-quantum-file-archives)
 
 ## Recover a backup with five of nine pieces
 
@@ -81,7 +83,7 @@ These are 0.4.0 preview medians from seven measured runs after one warmup on an 
 
 | Task | Median | What was checked |
 |---|---:|---|
-| Import 16 MiB into an open vault | 42.7 ms | Read back the staged copy and compare every byte through the vault view |
+| Import 16 MiB into an open vault (vault only) | 42.7 ms | Read back the staged copy and compare every byte through the vault view |
 | Save a Ninefold snapshot | 445.1 ms | Package the locked vault and verify its signed records |
 | Restore that snapshot | 158.5 ms | Verify the signed record and reconstructed vault. A separate unlock and byte comparison also passed. |
 | Protect a 16 MiB file with the post-quantum format | 852.7 ms | Reopen through both independent credential routes |

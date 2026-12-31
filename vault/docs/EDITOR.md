@@ -1,7 +1,27 @@
 # Editing text inside a vault
 
-On the Linux desktop, unlock the vault and select one text or Markdown file in
-its pane. Open the editor, type your changes and check the proposed filename.
+## Create a note
+
+In the Linux workspace, **New file** defaults to **Save .pqk in vault**.
+For `Journal.md`, the app prepares the draft in memory and saves
+`Journal.md.pqk` in the vault. It creates no ordinary `Journal.md` alongside
+the archive. Choose a private key folder outside the vault, set distinct
+file and recovery passphrases, and wait for verification with both keys.
+Keep both encrypted key files, with the recovery key backed up offline.
+Blank OpenDocument files use the same default.
+
+To read an archived note, select it and choose **Unlock file…**. Follow the
+[restore steps](PORTABLE.md#restore) to make a readable copy outside the vault.
+That copy stays readable after you lock. Changes need a new archive.
+
+To edit a note directly while the vault is open, select **Vault only,
+without post-quantum file locks** when creating it. If the post-quantum tools
+are unavailable, the app leaves that choice to you.
+
+## Edit an ordinary note
+
+On the Linux desktop, unlock the vault and select an ordinary text or Markdown
+file in its pane. Open the editor, type your changes and check the proposed filename.
 **Save revision** or **Ctrl+S** writes a new file beside the original. For
 example, editing `Journal.md` proposes `Journal (2).md`. You can rename the
 revision before saving. An occupied name stays untouched.
@@ -24,7 +44,7 @@ original. Keep a separate verified backup for device loss or damage.
   without following symbolic links and checks the listing again before showing
   text. If the original changes before saving, review the warning before
   explicitly saving a separate copy.
-- The same verified writer used for new notes stages data inside the mounted
+- The same verified writer used for vault-only notes stages data inside the mounted
   vault, syncs and reads it back, and publishes under an unused name. The
   editor makes no plaintext export or separate draft cache. A failed or
   interrupted save can leave a revision or hidden staging file inside the

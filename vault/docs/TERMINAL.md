@@ -8,7 +8,7 @@ Run `prokyon connect` in a foreground terminal. If the desktop is closed, this o
 
 **Opening the window.** `prokyon` or `prokyon open` brings a running window forward and exits without printing JSON. If the desktop is closed, the app runs in that terminal, which stays occupied until you quit. `prokyon open --json` starts a closed desktop separately, returns a JSON reply and frees the terminal. Opening the window does not approve the terminal.
 
-Use `prokyon disconnect`, the terminal icon in the top bar, or **Settings → Disconnect terminal** to revoke access. A vault lock request, shell exit, five minutes without a new protected command, or 30 minutes total also end the grant. A running copy, backup or restore can finish after access expires. In that case the terminal receives only the verification outcome and pairing state, with a generic message if verification failed. Reconnect before the next protected command.
+Use `prokyon disconnect`, the terminal icon in the top bar, or **Settings → Disconnect terminal** to revoke access. A vault lock request, shell exit, five minutes without a new protected command, or 30 minutes total also end the grant. A running vault-only copy, backup or restore can finish after access expires. In that case the terminal receives only the verification outcome and pairing state, with a generic message if verification failed. Reconnect before the next protected command.
 
 Commands launched by a different shell, a background process or with redirected standard input cannot use the approval. Do not run untrusted programs in an approved shell. There is no always-on service. **Lock** and **quit** require a running window. **Status** and **check** can also run independently when the app is closed. Without approval, a running desktop accepts basic status, opening the window, file review requests, connection requests and lock requests. It withholds drive names, folder paths, file lists and job details. If you upgraded an open copy, lock it and reopen the app before using the CLI.
 
@@ -47,14 +47,23 @@ prokyon create
 prokyon label "Home archive" Personal --pin
 prokyon unlock
 prokyon copy "./example.txt"
+```
+
+**Create** asks for a new passphrase twice. Use at least 15 characters, at most 255 UTF-8 bytes, on one line. **Unlock** asks once. Both require a foreground terminal with echo disabled during entry. Cancel with Ctrl+C. Keep your passphrase somewhere safe. Never pass it as a command argument, file, environment variable or pipe. There is no reset feature.
+
+**Copy** requests desktop review for an experimental [post-quantum archive](PORTABLE.md) at the root of the unlocked vault. A `"reviewRequested": true` reply means the desktop received the request. Choose a separate local key folder, set distinct file and recovery passphrases, and wait for verification. The vault holds `example.txt.pqk`. The readable original stays outside it. Back up the two encrypted keys separately. To restore, unlock the vault and open the archive in Files with either key and its matching passphrase.
+
+For vault encryption alone, run `prokyon copy --vault-only "./example.txt"`. It starts immediately, keeps the original filename and returns `"verified": true` after checking the copy. Use this option to store an existing `.age` or `.pqk` archive. If post-quantum support is unavailable, plain `copy FILE` fails. Neither copy mode accepts a `.pqkey`, `.identity` or `.prokyon-key` credential.
+
+After verification, check the vault listing and lock the vault.
+
+```bash
 prokyon files vault
 prokyon lock
 prokyon status --json
 ```
 
-**Create** asks for a new passphrase twice. Use at least 15 characters, at most 255 UTF-8 bytes, on one line. **Unlock** asks once. Both require a foreground terminal with echo disabled during entry. Cancel with Ctrl+C. Keep your passphrase somewhere safe. Never pass it as a command argument, file, environment variable or pipe. There is no reset feature.
-
-**Copy** saves and verifies a separate encrypted copy. The original stays where it was. **Lock** can fail if a file or folder is in use. Close open documents and file manager windows, retry and check for `"openViews": 0` and `"mountKnown": true` before leaving. Eject removable media separately in your file manager.
+**Lock** can fail if a file or folder is in use. Close open documents and file manager windows, retry and check for `"openViews": 0` and `"mountKnown": true` before leaving. Eject removable media separately in your file manager.
 
 **Retry a busy lock.** `prokyon lock retry` locks once. If the vault is still in use, the running desktop then tries the same unforced lock every 5 seconds for up to 10 minutes. The command does not wait for those retries. Its reply reports the first attempt as failed (nonzero exit), with `"lockState": "busy"` and `"retrying": true`. Close whatever is using the vault. Retrying stops once the desktop sees the vault is no longer mounted, when the time runs out, or when you cancel. A timeout leaves the vault open, so check the state before leaving.
 
@@ -82,13 +91,18 @@ These controls protect the app’s normal workflow. They cannot enforce an offli
 
 ## Lock a single file
 
-The terminal file commands always request a review of a single local file. To use **Double lock** or **With recovery**, select the level on the file row in [Files](../README.md#choose-a-lock-level) and confirm on the desktop. No shell command submits a file passphrase, approves original removal, or chooses a destination for exporting a vault file.
+From an approved shell, run `prokyon lock-file "./notes.txt"`. The default is an experimental [post-quantum copy](PORTABLE.md) named `notes.txt.pqk`. The older `--post-quantum` flag requests the same format. If the [PQ runtime](BUILD.md#add-post-quantum-files) is unavailable, the request fails. Prokyon never switches to `.age` automatically.
 
-From an approved shell, run `prokyon lock-file "./notes.txt"`. Confirm the displayed path, enter the passphrase **on the desktop** and choose **Encrypt and verify**. A successful command means the desktop received the request. Wait for **Encrypted copy verified** before deciding what to do with the original. Keeping both leaves a readable file. Closing the prompt also keeps both. Only the desktop offers removal, which skips Trash.
+**A successful command only means the desktop received the request.** On the desktop, confirm the path, choose a separate key folder and set different file and recovery passphrases. Select **Encrypt and verify** and wait for verification with both keys. The readable original stays. Move the recovery key offline and keep a backup. Use **Ctrl+P** in the desktop dialog to pause or resume. Closing the application or locking cancels unfinished work.
 
-Making a [post-quantum copy](PORTABLE.md) requires a [PQ-enabled build](BUILD.md#add-post-quantum-files). Run `prokyon lock-file --post-quantum "./notes.txt"`. Select the separate key folder and set the two passphrases on the desktop. The original stays. New copies stream automatically. Use **Ctrl+P** in the desktop dialog to pause or resume. Closing the application or locking cancels unfinished work. Run `prokyon unlock-file "./notes.txt.pqk"` to request a restore. Choose a key and enter its matching passphrase on the desktop.
+For a legacy file with one passphrase, use `prokyon lock-file --age "./notes.txt"`. Confirm the path, enter the passphrase on the desktop and choose **Encrypt and verify**. Wait for **Encrypted copy verified** before deciding what to do with the original. Closing the prompt keeps both files. Only the desktop offers removal, which skips Trash.
 
-Use `prokyon unlock-file "./notes.txt.age"` to request a readable copy in the same directory. Move or rename any existing `notes.txt` first. The encrypted file remains. A vault lock cancels an outstanding prompt and revokes pairing. It cannot hide a readable copy you have already created. Neither file command accepts a password or removal flag. Paths can appear in shell history.
+To restore, choose the command matching the encrypted file. Both leave the encrypted file in place and refuse to overwrite an existing name.
+
+- `prokyon unlock-file "./notes.txt.pqk"` requests `Restored notes.txt` in the same folder. Choose either matching `.pqkey` and enter its passphrase on the desktop.
+- `prokyon unlock-file "./notes.txt.age"` requests `notes.txt` in the same folder. Move or rename an existing `notes.txt` first.
+
+For protection that also uses a vault, choose the level in [Files](../README.md#choose-a-lock-level) and confirm on the desktop. Neither file command accepts a passphrase, removal flag or export destination. A vault lock cancels an outstanding prompt and revokes pairing. It cannot hide a readable copy you have already created. Paths can appear in shell history.
 
 An ordinary shell reading the encrypted file sees its visible name, size and encrypted bytes. Direct filesystem reads, copies or deletions do not go through Prokyon. They cannot trigger a pairing alert or enforce an attempt counter. Linux permissions still apply. See the [file workflow](../README.md#lock-one-file-in-its-current-folder).
 
@@ -101,14 +115,16 @@ prokyon connect
 prokyon select folder "./My files"
 prokyon create
 prokyon unlock
-prokyon copy-folder "./My files"
+prokyon copy-folder --vault-only "./My files"
 prokyon files vault
 prokyon lock
 ```
 
 **Check the full path at the passphrase prompt.** Select a local directory directly. Symbolic links in any part of its path are refused. Creating the vault adds a hidden `.prokyon-vault` directory. Existing files stay outside it. Skip `create` if the selected location already has a vault. To use a different destination, select and unlock that vault first, then run `copy-folder` with the source path.
 
-**Copy starts immediately in an approved terminal.** It creates a folder named `My files` at the root of the unlocked view. Hidden files are included, even though Files hides them. Prokyon skips the source root's `.prokyon-vault` directory and refuses nested vaults, symbolic links, files with multiple hard links, special files and nested mounts. The command refuses to overwrite a matching name. Leave the source unchanged while copying and wait for `"verified": true`. Lock and reopen to check the result. **Originals remain in place and unprotected by this vault.** Locking closes only the vault view.
+`copy-folder PATH` asks for desktop review. A `reviewRequested` response confirms only that the desktop received the request. For post-quantum copies, select individual files in Workspace.
+
+**`copy-folder --vault-only PATH` starts immediately and uses vault encryption alone.** It creates a folder named `My files` at the root of the unlocked view. Hidden files are included, even though Files hides them. Prokyon skips the source root's `.prokyon-vault` directory. It refuses the entire import if it finds a `.pqkey`, `.identity` or `.prokyon-key` credential, nested vault, symbolic link, file with multiple hard links, special file or nested mount. The command refuses to overwrite a matching name. Leave the source unchanged while copying and wait for `"verified": true`. Lock and reopen to check the result. **Originals remain in place and unprotected by this vault.** Locking closes only the vault view.
 
 After you create or select a folder vault, use `prokyon vaults` to find its `folder-` ID. While locked, use `prokyon select FOLDER_ID` to reopen that location or `prokyon forget-folder FOLDER_ID` to remove its saved path. Replace `FOLDER_ID` with the complete ID. Forgetting preserves the vault, its label and the originals. Select the folder by path again to remember it. Saved paths are plaintext in the current user's private `prokyon-personal/folders.json` under the configuration directory. Folder names and paths can also appear in shell history and terminal output.
 
@@ -133,11 +149,13 @@ Prefix each line with `prokyon`. Square brackets mark optional arguments. A vert
 | `lock retry`, `lock cancel` | Lock and retry if busy, or stop retrying. Cancel requires approval |
 | `label NAME [GROUP] [--pin]` | Replace the selected vault's name, optional group and pin on this computer |
 | `unlabel` | Forget that display information. All vault files stay in place |
-| `copy FILE` | Encrypt and verify one regular file, with no replacement of an existing name |
-| `lock-file PATH` | Request a desktop prompt to encrypt one file beside its original |
-| `lock-file --post-quantum PATH` | Start the desktop workflow for a separate .pqk file and two encrypted keys |
-| `unlock-file PATH` | Request a desktop prompt to save a readable copy beside an .age or .pqk file |
-| `copy-folder PATH` | Encrypt and verify a separate folder in the unlocked vault. Includes hidden files. Keeps originals |
+| `copy FILE` | Request desktop review for a post-quantum `.pqk` copy at the unlocked vault's root |
+| `copy --vault-only FILE` | Immediately copy and verify one file using vault encryption alone |
+| `lock-file PATH`, `lock-file --post-quantum PATH` | Request desktop review for a `.pqk` copy beside the original and two encrypted keys in a separate folder |
+| `lock-file --age PATH` | Request desktop review for a legacy `.age` copy with one passphrase |
+| `unlock-file PATH` | Request desktop review for a readable copy beside an `.age` or `.pqk` file |
+| `copy-folder PATH` | Request desktop review of a folder copy |
+| `copy-folder --vault-only PATH` | Immediately copy and verify a folder using vault encryption alone. Includes hidden files. Keeps originals |
 | `browse` | Open the unlocked view in the system file manager |
 | `files` or `files vault` | List the displayed folder, or open the current vault's root |
 | `files folder PATH` | Preview a local folder in Files. This does not select a vault or encrypt files |
@@ -187,6 +205,8 @@ Check for `"ok": true` and `"verified": true` inside the job reply. Results appe
 The synchronized terminal commands here run jobs locally. Use the desktop's **Remote** control for a reviewed SSH destination with live GUI feedback. The [standalone program](COMPUTE.md#a-second-linux-computer) can send a job over SSH independently of the desktop.
 
 ## Compatibility for scripts
+
+`copy FILE` and `lock-file PATH` now request post-quantum review. Scripts expecting immediate vault copies should use `copy --vault-only FILE`. For the older single-passphrase file workflow, use `lock-file --age PATH`.
 
 The former `example` shortcut for `run` has been retired. Pass the path to your job file. The diagnostic field formerly named `syntheticFhePassed` is now `fheSelfCheckPassed` in both standalone and paired replies. The desktop has no diagnostic keyboard shortcut.
 

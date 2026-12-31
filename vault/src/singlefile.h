@@ -20,6 +20,7 @@ class SingleFile final : public QObject {
     Q_PROPERTY(QString description READ description NOTIFY changed)
     Q_PROPERTY(bool pqAvailable READ pqAvailable CONSTANT)
     Q_PROPERTY(bool resilient READ resilient NOTIFY changed)
+    Q_PROPERTY(bool watchSetup READ watchSetup NOTIFY changed)
     Q_PROPERTY(bool recoveryPrompt READ recoveryPrompt NOTIFY changed)
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -46,6 +47,7 @@ public:
     QString description() const;
     bool pqAvailable() const { return available() && m_pqAvailable; }
     // The level stays PostQuantum throughout, so progress and prompts match.
+    bool watchSetup() const { return m_watchFrom.inode; }
     bool resilient() const { return m_resilient; }
     bool recoveryPrompt() const { return m_step == Prompt && bool(m_primary); }
     bool available() const { return !m_helper.isEmpty(); }
@@ -66,8 +68,8 @@ public:
     bool canPause() const { return m_stream.stage >= 0 && m_stream.stage < 7 && !m_stream.cancelling; }
     // A Resilient job can also stop while copying to the vault, after the
     // local archive and keys are saved. That stage cannot be paused.
-    bool canCancel() const { return canPause() || (m_resilient && m_stream.stage >= Importing && !m_stream.cancelling); }
-    bool review(const QString &path, bool seal, bool postQuantum = false);
+    bool canCancel() const { return canPause() || (!m_more.isEmpty() && !m_stream.cancelling) || (m_resilient && m_stream.stage >= Importing && !m_stream.cancelling); }
+    bool review(const QString &path, bool seal, bool postQuantum);
     Q_INVOKABLE void choose(bool seal);
     Q_INVOKABLE void choosePostQuantum();
     Q_INVOKABLE void applyLevel(int index, int level);
@@ -87,6 +89,7 @@ private:
     friend class Backend;
     friend class Workspace;
     friend class FileLevelsTests;
+    friend class WorkspaceTests;
     void applyFrom(FileBrowser *files, int index, int level, const Storage::Location &target = {});
     friend class Protection;
     enum Step { Idle, Picking, Destination, Credential, Prompt, Working, Confirm, Removing, Saving };
@@ -102,6 +105,7 @@ private:
         bool imported = false;
         std::atomic<qint64> copied{0}, copyTotal{0};
         std::atomic_bool cancel{false};
+        std::atomic_int verified{0};
         IndividualFile::StreamControl control;
     };
     struct StreamProgress {
@@ -120,6 +124,10 @@ private:
     void completed();
     void checkDelay();
     bool reviewPortable(const QString &path, bool seal);
+    bool reviewCopies(QList<IndividualFile::PortableFile> files, bool lockAfter);
+    bool bindVault(const Storage::Location &folder);
+    bool beginWatch(const Storage::Location &source, const Storage::Location &target);
+    void askForKey();
     void chooseCredential(const QString &path);
     void chooseDestination(const QString &path);
     bool preparePrompt();
@@ -139,6 +147,9 @@ private:
     Level m_level = FileLock;
     const bool m_pqAvailable = IndividualFile::portableAvailable();
     IndividualFile::PortableFile m_portable;
+    QList<IndividualFile::PortableFile> m_more;
+    bool m_closeAfter = false;
+    Storage::Location m_watchFrom;
     std::shared_ptr<SecretBuffer> m_primary;
     qsizetype m_primarySize = 0;
     Storage::Location m_destination;

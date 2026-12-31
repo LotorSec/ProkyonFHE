@@ -132,10 +132,6 @@ Rectangle {
     }
     Connections { target: page.desk.local; function onChanged() { if (page.waiting.length) Qt.callLater(page.resume) } }
     Connections { target: page.desk.vault; function onChanged() { if (page.waiting.length) Qt.callLater(page.resume) } }
-    Connections {
-        target: backend.singleFile
-        function onSettled() { if (backend.singleFile.note) page.desk.refresh() }
-    }
     Shortcut { sequence: "Ctrl+O"; enabled: page.shell.canNavigate && vaultPane.listed; onActivated: page.desk.openFolder() }
     Shortcut { sequence: "Ctrl+N"; enabled: page.shell.canNavigate && backend.canBrowse; onActivated: page.newItem("txt") }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: page.shell.canNavigate && backend.canBrowse; onActivated: page.newItem("folder") }
@@ -327,6 +323,7 @@ Rectangle {
                 onShieldFile: index => shieldPanel.openFor(browser, index)
                 onShareFile: index => sharingPanel.openFor(browser, index)
                 onProtectFile: index => page.protectItem(false, index)
+                onProtectSelection: page.desk.protectSelection(false, selected)
                 onTransfer: page.preview(selected, false)
                 onPickLocal: browser.chooseFolder()
             }
@@ -339,6 +336,7 @@ Rectangle {
                 onShieldFile: index => shieldPanel.openFor(browser, index)
                 onShareFile: index => sharingPanel.openFor(browser, index)
                 onProtectFile: index => page.protectItem(true, index)
+                onProtectSelection: page.desk.protectSelection(true, selected)
                 onTransfer: page.preview(selected, true)
                 onUnlockVault: page.shell.requestVaultAccess()
                 onCreateVault: page.setupVault()
@@ -415,7 +413,13 @@ Rectangle {
         LayoutMirroring.childrenInherit: true
     }
     component Heading: Copy { font.pixelSize: 20; font.weight: Font.DemiBold; Layout.fillWidth: true }
-    component Problem: Hint { text: page.desk.error ? page.desk.notice : ""; visible: !!text; color: page.shell.danger }
+    component Problem: Hint {
+        property bool includeFile: false
+        text: page.desk.error ? page.desk.notice
+            : includeFile && backend.singleFile.failed && !backend.singleFile.busy ? backend.singleFile.note : ""
+        visible: !!text
+        color: page.shell.danger
+    }
     Sheet {
         id: intake
         objectName: "protectionRequest"
@@ -432,10 +436,18 @@ Rectangle {
             Hint { text: page.desk.requestPath; color: page.shell.ink; maximumLineCount: 4; elide: Text.ElideMiddle }
             Hint { text: page.desk.requestFolder ? qsTr("Review a copy into the vault root. The original folder stays readable.") : qsTr("Keep the original and make an encrypted copy.") }
             Tool {
-                visible: backend.mounted; enabled: backend.canBrowse && (page.desk.requestFolder || vaultPane.listed)
-                text: page.desk.requestFolder ? qsTr("Review folder for %1…").arg(page.vaultName) : qsTr("Copy into %1").arg(page.target)
+                visible: backend.mounted && (page.desk.requestFolder || !/\.(age|pqk)$/.test(page.desk.requestPath))
+                enabled: backend.canBrowse && (page.desk.requestFolder || (vaultPane.listed && backend.singleFile.pqAvailable))
+                text: page.desk.requestFolder ? qsTr("Review folder for %1…").arg(page.vaultName) : qsTr("Post-quantum copy into %1…").arg(page.target)
                 Layout.fillWidth: true; primary: true; glyph: "vault"
                 objectName: "confirmProtectionRequest"
+                onClicked: page.desk.requestFolder ? page.desk.acceptRequest(false) : page.desk.protectRequest()
+            }
+            Tool {
+                visible: backend.mounted && !page.desk.requestFolder
+                enabled: backend.canBrowse && vaultPane.listed
+                objectName: "confirmVaultOnlyRequest"; Layout.fillWidth: true
+                text: qsTr("Vault only, without post-quantum file locks")
                 onClicked: page.desk.acceptRequest(false)
             }
             Tool {
@@ -446,8 +458,8 @@ Rectangle {
                 onClicked: { intake.unlocking = true; intake.close() }
             }
             Tool {
-                visible: !page.desk.requestFolder && backend.singleFile.available && !/\.(age|pqk)$/.test(page.desk.requestPath)
-                text: qsTr("Lock a copy here with a passphrase…"); glyph: "lock"; Layout.fillWidth: true
+                visible: !page.desk.requestFolder && backend.singleFile.pqAvailable && !/\.(age|pqk)$/.test(page.desk.requestPath)
+                text: qsTr("Post-quantum copy here (.pqk)"); glyph: "lock"; Layout.fillWidth: true
                 onClicked: page.desk.acceptRequest(true)
             }
             Tool { text: qsTr("Cancel"); onClicked: intake.close() }
@@ -456,6 +468,7 @@ Rectangle {
     Sheet {
         id: watch
         objectName: "autoProtectSheet"
+        onAboutToShow: watchPlain.checked = false
         readonly property var inbox: page.desk.inbox
         readonly property bool canStart: backend.canBrowse && localPane.listed && vaultPane.listed
         contentItem: SheetContents {
@@ -480,6 +493,17 @@ Rectangle {
             }
             Hint { text: qsTr("New, nonempty files are copied after at least 6 quiet seconds. Check stalled downloads and later edits yourself. Existing names, hidden items, subfolders and recovery keys are excluded. Up to 500 visible items.") }
             Hint { text: qsTr("Original files remain readable outside the vault. Existing copies are never overwritten."); color: page.shell.gold }
+            CheckBox {
+                id: watchPlain; objectName: "watchVaultOnly"
+                visible: !watch.inbox.active
+                text: qsTr("Vault only, without post-quantum file locks")
+            }
+            Hint {
+                visible: !watch.inbox.active && !watchPlain.checked
+                text: backend.singleFile.pqAvailable
+                    ? qsTr("Post-quantum skips .age and .pqk files. Choose a separate key folder and two passphrases for this session.")
+                    : qsTr("Post-quantum tools are unavailable. No file was locked.")
+            }
             Hint { visible: watch.inbox.active; text: qsTr("%1 verified · %2 to check.").arg(watch.inbox.verified).arg(watch.inbox.skipped) }
             ListView {
                 visible: watch.inbox.skipped > 0
@@ -499,11 +523,11 @@ Rectangle {
                 Item { Layout.fillWidth: true }
                 Tool {
                     objectName: "startAutoProtect"
-                    primary: true; enabled: watch.inbox.active || watch.canStart
+                    primary: true; enabled: watch.inbox.active || (watch.canStart && (watchPlain.checked || backend.singleFile.pqAvailable))
                     text: watch.inbox.active ? qsTr("Stop watching") : qsTr("Start watching")
                     onClicked: {
                         if (watch.inbox.active) page.desk.stopInbox()
-                        else if (!page.desk.startInbox()) return
+                        else if (!(watchPlain.checked ? page.desk.startInbox() : page.desk.startProtectedInbox())) return
                         watch.close()
                     }
                 }
@@ -563,15 +587,24 @@ Rectangle {
             Heading { text: qsTr("Protect file") }
             Copy { text: protect.fileName; Layout.fillWidth: true }
             Hint { text: protect.inside ? page.target : qsTr("Copies in the current folder stay outside the vault.") }
-            Tool { visible: !protect.inside; Layout.fillWidth: true; glyph: "lock"; text: qsTr("Standard · Passphrase copy here (.age)"); onClicked: protect.start(1) }
-            Tool { visible: !protect.inside && backend.singleFile.pqAvailable; Layout.fillWidth: true; glyph: "key"; text: qsTr("Advanced · Post-quantum copy here (.pqk)"); onClicked: protect.start(4) }
-            Hint { visible: !protect.inside && backend.singleFile.pqAvailable; text: qsTr("Advanced is experimental. Two protected keys take extra setup and verification time. Keep the recovery key offline.") }
+            Tool {
+                objectName: "protectPostQuantum"
+                enabled: backend.singleFile.pqAvailable; primary: true
+                Layout.fillWidth: true; glyph: "key"; text: qsTr("Post-quantum copy here (.pqk)")
+                onClicked: protect.start(4)
+            }
+            Hint {
+                text: backend.singleFile.pqAvailable
+                    ? qsTr("ML-KEM-1024 + ML-DSA-87. Keep both keys separate. The original stays readable.")
+                    : qsTr("Post-quantum tools are unavailable. No file was locked.")
+            }
+            Tool { visible: !protect.inside; Layout.fillWidth: true; glyph: "lock"; text: qsTr("Classic · Passphrase copy here (.age)"); onClicked: protect.start(1) }
             Tool {
                 objectName: "resilientPreset"
                 visible: !protect.inside && backend.singleFile.pqAvailable && backend.protection.ninefold && backend.canBrowse
                 enabled: !backend.protection.backupPending
                 Layout.fillWidth: true; glyph: "archive"
-                text: qsTr("Resilient · Advanced + Ninefold")
+                text: qsTr("Resilient · Post-quantum + Ninefold")
                 onClicked: protect.start(5)
             }
             Hint {
@@ -659,9 +692,13 @@ Rectangle {
         closePolicy: page.desk.running || hasDraft ? Popup.NoAutoClose : Popup.CloseOnEscape
         readonly property string suffix: folder || filename.text.endsWith("." + type) ? "" : "." + type
         function save() {
-            if (filename.text.length && !page.desk.running)
+            if (!filename.text.length || backend.busy) return
+            if (folder || plainDocument.checked)
                 page.desk.save(filename.text + suffix, type, writing ? body.text : "")
+            else if (backend.singleFile.pqAvailable)
+                page.desk.saveProtected(filename.text + suffix, type, writing ? body.text : "")
         }
+        onAboutToShow: { plainDocument.checked = false; backend.singleFile.clearNotice() }
         onOpened: filename.forceActiveFocus()
         onAboutToHide: {
             filename.text = " "; filename.text = ""
@@ -682,7 +719,7 @@ Rectangle {
                 Copy { visible: !editor.folder; text: "." + editor.type; color: page.shell.quiet }
             }
             ScrollView {
-                Layout.fillWidth: true; Layout.preferredHeight: Math.min(260, page.height - 335)
+                Layout.fillWidth: true; Layout.preferredHeight: Math.min(260, Math.max(80, page.height - 405))
                 visible: editor.writing; clip: true
                 TextArea {
                     id: body; objectName: "vaultBody"; enabled: !page.desk.running
@@ -702,19 +739,27 @@ Rectangle {
                     background: Rectangle { radius: 5; color: page.bar; border.color: body.activeFocus ? page.blue : page.line }
                 }
             }
+            CheckBox {
+                id: plainDocument; objectName: "documentVaultOnly"
+                visible: !editor.folder
+                text: qsTr("Vault only, without post-quantum file locks")
+            }
             Hint {
                 visible: !editor.folder
-                text: editor.writing ? qsTr("Up to 1 MiB. Save often. Locking discards unsaved text, including after 15 minutes without vault access. Typing alone doesn’t reset the timer.")
-                    : qsTr("Creates a blank OpenDocument file. Open the vault folder to edit it in your office app.")
+                text: !plainDocument.checked && !backend.singleFile.pqAvailable
+                    ? qsTr("Post-quantum tools are unavailable. No file was locked.")
+                    : editor.writing ? qsTr("Up to 1 MiB. Save often. Locking discards unsaved text, including after 15 minutes without vault access. Typing alone doesn’t reset the timer.")
+                    : plainDocument.checked ? qsTr("Creates a blank OpenDocument file. Open the vault folder to edit it in your office app.")
+                    : qsTr("The blank document is encrypted. Restore a copy before editing it in your office app.")
             }
-            Problem {}
+            Problem { objectName: "editorProblem"; includeFile: !editor.folder && !plainDocument.checked }
             RowLayout {
                 Tool { text: editor.hasDraft ? qsTr("Discard draft") : qsTr("Cancel"); enabled: !page.desk.running; onClicked: editor.close() }
                 Item { Layout.fillWidth: true }
                 Copy { text: "Ctrl+S"; color: page.shell.quiet }
                 Tool {
-                    primary: true; objectName: "saveInVault"; text: editor.folder ? qsTr("Create folder") : qsTr("Save in vault")
-                    enabled: filename.text.length && !page.desk.running
+                    primary: true; objectName: "saveInVault"; text: editor.folder ? qsTr("Create folder") : plainDocument.checked ? qsTr("Save in vault") : qsTr("Save .pqk in vault")
+                    enabled: filename.text.length && !backend.busy && (editor.folder || plainDocument.checked || backend.singleFile.pqAvailable)
                     onClicked: editor.save()
                 }
             }
@@ -737,8 +782,10 @@ Rectangle {
         property var levels: []
         readonly property bool exporting: page.desk.exporting
         readonly property bool extra: !exporting && levels.includes(2)
-        readonly property var choices: [qsTr("Vault"),qsTr("Double lock")]
-        onAboutToShow: { lockAfter.checked = false; approved.checked = false }
+        readonly property bool postQuantum: !exporting && levels.includes(3)
+        readonly property bool hasArchive: postQuantum && page.desk.plan.some(r => /\.(age|pqk)$/.test(r.name))
+        readonly property var choices: [qsTr("Vault only"), qsTr("Double lock"), qsTr("Post-quantum")]
+        onAboutToShow: { lockAfter.checked = false; approved.checked = false; backend.singleFile.clearNotice() }
         onAboutToHide: {
             levels = []
             if (page.desk.plan.length) page.desk.discardPlan()
@@ -756,10 +803,10 @@ Rectangle {
             }
             RowLayout {
                 visible: !review.exporting
-                Copy { text: qsTr("Default for this session"); Layout.fillWidth: true }
+                Copy { text: qsTr("Protection for this transfer"); Layout.fillWidth: true }
                 ProtectionChoice {
-                    objectName: "defaultProtection"; currentIndex: page.shell.workspaceLevel - 1
-                    onActivated: index => { page.shell.workspaceLevel = index + 1; review.levels = page.desk.plan.map(() => index + 1) }
+                    objectName: "defaultProtection"; currentIndex: review.levels.length ? review.levels[0] - 1 : 2
+                    onActivated: index => { review.levels = page.desk.plan.map(() => index + 1) }
                 }
             }
             ListView {
@@ -778,11 +825,13 @@ Rectangle {
                         Glyph { name: "document"; ink: page.blue; pixels: 17 }
                         Copy {
                             Layout.fillWidth: true; elide: Text.ElideMiddle
-                            text: modelData.name + (review.levels[index] === 2 ? ".age" : "")
+                            text: modelData.name + (review.postQuantum ? ".pqk" : review.levels[index] === 2 ? ".age" : "")
                         }
                         Copy { text: localPane.bytes(modelData.size); color: page.shell.quiet; font.pixelSize: 12 }
                         ProtectionChoice {
-                            visible: !review.exporting; currentIndex: (review.levels[index] || 1) - 1
+                            visible: !review.exporting && !review.postQuantum
+                            model: review.choices.slice(0, 2)
+                            currentIndex: review.levels[index] === 2 ? 1 : 0
                             onActivated: value => {
                                 let next = review.levels.slice()
                                 next[index] = value + 1
@@ -796,6 +845,10 @@ Rectangle {
                 text: review.exporting && page.desk.plan.some(r => r.name.endsWith(".pqk"))
                     ? qsTr("Export copies outside the vault. A .pqk is copied as-is. Verify it with its key before relying on it. Other files remain readable.")
                     : review.exporting ? qsTr("These copies stay readable outside the vault after you lock it. Originals stay in the vault.")
+                    : review.hasArchive ? qsTr("For existing .age or .pqk archives, choose Vault only or remove them from the selection.")
+                    : review.postQuantum ? backend.singleFile.pqAvailable
+                        ? qsTr("Each file uses ML-KEM-1024, ML-DSA-87 and SLH-DSA. Choose a separate key folder. Originals stay readable.")
+                        : qsTr("Post-quantum tools are unavailable. No file was locked.")
                     : review.extra ? qsTr("Double lock adds one separate file passphrase to the selected .age copies. Use 15+ characters. Originals stay on this computer.")
                     : qsTr("The vault encrypts these copies. The originals stay on this computer. Existing files are never replaced.")
                 color: review.exporting ? page.shell.danger : page.shell.quiet
@@ -814,7 +867,7 @@ Rectangle {
             }
             CheckBox { id: approved; objectName: "approveReadableExport"; visible: review.exporting; text: qsTr("I want readable copies outside the vault") }
             CheckBox { id: lockAfter; visible: !review.exporting; text: qsTr("Lock this vault after all copies verify") }
-            Problem {}
+            Problem { objectName: "reviewProblem"; includeFile: review.postQuantum }
             RowLayout {
                 Tool { text: qsTr("Cancel"); onClicked: review.close() }
                 Item { Layout.fillWidth: true }
@@ -822,7 +875,9 @@ Rectangle {
                     objectName: "confirmTransfer"; primary: true
                     text: review.exporting ? qsTr("Export copies (%1)").arg(review.levels.length) : qsTr("Send and verify (%1)").arg(review.levels.length)
                     enabled: review.levels.length && (!review.exporting || approved.checked) && !backend.busy
-                    onClicked: page.desk.transfer(review.levels, lockAfter.checked, batchPass.field?.text ?? "", batchRepeat.field?.text ?? "")
+                        && !review.hasArchive && (!review.postQuantum || backend.singleFile.pqAvailable)
+                    onClicked: review.postQuantum ? page.desk.sendProtected(lockAfter.checked)
+                        : page.desk.transfer(review.levels, lockAfter.checked, batchPass.field?.text ?? "", batchRepeat.field?.text ?? "")
                 }
             }
         }

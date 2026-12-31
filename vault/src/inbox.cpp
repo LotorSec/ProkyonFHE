@@ -9,11 +9,12 @@ Inbox::Inbox(const Storage::Tools &tools) : m_scan(tools) {
 }
 
 void Inbox::start(const Storage::Location &from, const Storage::Location &to,
-                  const QString &view, const QString &label) {
+                  const QString &view, const QString &label, bool postQuantum) {
     if (active()) return;
     m_from = from;
     m_to = to;
     m_label = label;
+    m_postQuantum = postQuantum;
     m_scan.setView(view);
     m_initial = true;
     m_notice.clear();
@@ -70,6 +71,7 @@ void Inbox::scanned() {
         if (m_excluded.contains(name) || stamp.isEmpty() || row["status"] != "outside"
             || row["size"].toLongLong() <= 0 || m_failed.value(name) == stamp
             || name.endsWith(".pqkey") || name.endsWith(".identity") || name.endsWith(".prokyon-key")
+            || (m_postQuantum && (name.endsWith(".age") || name.endsWith(".pqk")))
             || name.endsWith(".part") || name.endsWith(".crdownload") || name.endsWith(".tmp")
             || name.endsWith('~') || names.contains(name + ".part") || names.contains(name + ".crdownload"))
             continue;

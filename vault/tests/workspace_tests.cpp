@@ -528,6 +528,8 @@ private:
             QVERIFY(click("workspaceAutoProtect"));
             QTRY_VERIFY(item("startAutoProtect"));
             capture("watch");
+            QVERIFY(item("watchVaultOnly") && !item("watchVaultOnly")->property("checked").toBool());
+            QVERIFY(click("watchVaultOnly"));
             QVERIFY(click("startAutoProtect"));
             QTRY_VERIFY(desk->inbox()->ready() && !window->property("modalOpen").toBool());
             if (scenario == WindowCase::Panic) {
@@ -564,7 +566,8 @@ private:
             QTRY_VERIFY(idle());
             QTRY_VERIFY(item("confirmProtectionRequest"));
             capture("protect-request");
-            QVERIFY(click("confirmProtectionRequest"));
+            QVERIFY(item("confirmProtectionRequest")->property("text").toString().contains("Post-quantum"));
+            QVERIFY(click("confirmVaultOnlyRequest"));
             QTRY_VERIFY(idle() && row(inside, "note.txt") >= 0);
             QVERIFY(click("vaultRow" + QString::number(row(inside, "note.txt"))));
             QVERIFY(click("vaultEdit"));
@@ -685,6 +688,16 @@ private:
         QCOMPARE(item("vaultBody")->property("text").toString(), QString("Inside the vault"));
         QCOMPARE(item("vaultFilename")->property("text").toString(), QString("Notes"));
         capture("editor");
+        QVERIFY(item("documentVaultOnly") && !item("documentVaultOnly")->property("checked").toBool());
+        if (app->singleFile()->pqAvailable()) {
+            const auto taken = Storage::view(tools).path + "/Notes.txt.pqk";
+            QVERIFY(put(taken, "existing"));
+            QVERIFY(click("saveInVault"));
+            QTRY_VERIFY(item("editorProblem") && item("editorProblem")->property("text").toString().contains("never replaced"));
+            QCOMPARE(contents(taken), QByteArray("existing"));
+            QCOMPARE(item("vaultBody")->property("text").toString(), QString("Inside the vault"));
+        }
+        QVERIFY(click("documentVaultOnly"));
         QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
         QTRY_VERIFY(idle() && !item("vaultBody") && row(inside, "Notes.txt") >= 0);
         QCOMPARE(contents(Storage::view(tools).path + "/Notes.txt"), QByteArray("Inside the vault"));
@@ -694,6 +707,15 @@ private:
         capture("review");
         auto *combo = item("defaultProtection");
         QVERIFY(combo);
+        QCOMPARE(combo->property("currentIndex").toInt(), 2);
+        if (app->singleFile()->pqAvailable()) {
+            const auto taken = Storage::view(tools).path + "/data.bin.pqk";
+            QVERIFY(put(taken, "earlier archive"));
+            QVERIFY(click("confirmTransfer"));
+            QTRY_VERIFY(item("reviewProblem") && item("reviewProblem")->property("text").toString().contains("never replaced"));
+            QCOMPARE(contents(taken), QByteArray("earlier archive"));
+            QCOMPARE(desk->plan().size(), 1);
+        }
         QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 1)));
         QTRY_VERIFY(item("batchPass") && item("batchRepeat"));
         capture("double");
@@ -733,6 +755,7 @@ private:
         QTRY_VERIFY_WITH_TIMEOUT(idle() && app->canBrowse(), 5000);
         capture("resumed");
         QTRY_VERIFY_WITH_TIMEOUT(item("confirmTransfer") && desk->plan().size() == 1, 5000);
+        QCOMPARE(item("defaultProtection")->property("currentIndex").toInt(), 2);
         QCOMPARE(desk->plan().first().toMap()["name"].toString(), QString("note.txt"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!item("confirmTransfer") && desk->plan().isEmpty());

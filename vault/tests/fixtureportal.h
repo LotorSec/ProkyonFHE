@@ -6,6 +6,7 @@
 #include <QDBusObjectPath>
 #include <QTimer>
 #include <QUrl>
+#include <utility>
 
 // Serve an artificial file choice on the private bus. No real desktop dialog
 // or user data is involved. The backend, storage engine and file copy are real.
@@ -22,7 +23,7 @@ class FixturePortal : public QObject, protected QDBusContext {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.FileChooser")
 public:
-    QString source;
+    QString source, nextSource;
     int calls = 0;
     int folderCalls = 0;
     FixtureRequest request;
@@ -39,6 +40,7 @@ public slots:
         auto reply = QDBusMessage::createSignal(path, "org.freedesktop.portal.Request", "Response");
         if (cancel) reply << uint(1) << QVariantMap{};
         else reply << uint(0) << QVariantMap{{"uris", QStringList{QUrl::fromLocalFile(source).toString(QUrl::FullyEncoded)}}};
+        if (!nextSource.isEmpty()) source = std::exchange(nextSource, {});
         QTimer::singleShot(delay ? 400 : 5, this, [bus=connection(), reply] { bus.send(reply); });
         return QDBusObjectPath(path);
     }

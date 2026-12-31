@@ -4,9 +4,9 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 case "$*" in
-  "") pq=off ;;
-  --with-pq) pq=on ;;
-  *) echo "Usage: bash bin/build [--with-pq]" >&2; exit 2 ;;
+  ""|--with-pq) pq=on ;;
+  --without-pq) pq=off ;;
+  *) echo "Usage: bash bin/build [--with-pq | --without-pq]" >&2; exit 2 ;;
 esac
 fail() { echo "$*" >&2; exit 1; }
 [[ "$(uname -sm)" == 'Linux x86_64' ]] || fail "This preview requires Linux x86-64."
@@ -18,8 +18,8 @@ engine=${ENGINE:-$(command -v gocryptfs || true)}
 [[ -n "$engine" && -x "$engine" && -f "$engine" ]] || fail "Install gocryptfs or set ENGINE to its absolute path."
 engine=$(realpath "$engine")
 if [[ "$pq" == on ]]; then
-  command -v uv >/dev/null || fail "The optional PQ build needs uv and Python 3.14."
-  /usr/bin/openssl list -signature-algorithms | grep -F 'SLH-DSA-SHA2-256s' >/dev/null || fail "Missing SLH-DSA-SHA2-256s provider."
+  command -v uv >/dev/null || fail "The default build needs uv and Python 3.14. See docs/BUILD.md."
+  /usr/bin/openssl list -signature-algorithms | grep -F 'SLH-DSA-SHA2-256s' >/dev/null || fail "Missing SLH-DSA-SHA2-256s provider. See docs/BUILD.md."
 fi
 export PROKYON_CPU=portable GOAMD64=v1 CGO_ENABLED=0 GOWORK=off GOENV=off GOTOOLCHAIN=local
 mkdir -p build
@@ -51,6 +51,8 @@ python=
 if [[ "$pq" == on ]]; then
   python="$PWD/pq/.venv/bin/python"
   if [[ ! -x "$python" ]]; then uv venv --python 3.14 pq/.venv; fi
+  "$python" -I -c 'import compression.zstd, sys; sys.exit(sys.version_info[:2] != (3, 14))' \
+    || fail "pq/.venv needs Python 3.14 with Zstandard support. See docs/BUILD.md."
   uv pip install --python "$python" --require-hashes -r pq/requirements.lock
   SEAL_PREFIX="$prefix" bash pq/fhe/build.sh
 fi

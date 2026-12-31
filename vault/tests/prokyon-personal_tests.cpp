@@ -459,7 +459,7 @@ private slots:
 
     void filesViewSortsAndTargetsOriginalRows_data() {
         QTest::addColumn<bool>("pqAvailable");
-        QTest::newRow("file-lock") << false;
+        QTest::newRow("without-post-quantum") << false;
         QTest::newRow("with-post-quantum") << true;
     }
 
@@ -518,7 +518,7 @@ private slots:
                     readonly property bool canGoUp: false
                     readonly property string folder: "Vault"
                     readonly property var rows: [
-                        {name: "alpha", folder: false, size: 10, status: "inside"},
+                        {name: "alpha", folder: false, size: 10, status: "inside", stamp: "vault-alpha"},
                         {name: "bravo.age", folder: false, size: 20, status: "inside"},
                         {name: "copy.pqk", folder: false, size: 30, status: "inside"},
                         {name: "key.pqkey", folder: false, size: 40, status: "inside"}
@@ -528,6 +528,7 @@ private slots:
                     files: vault ? vaultFiles : testBrowser, busy: false, canBrowse: vault, mounted: vault,
                     ready: true, exists: false, messageIsError: false,
                     singleFile: {available: helperAvailable, pqAvailable: pqInstalled, busy: false, failed: false, note: "",
+                        choose: function(seal) { fixture.requestedLevel = seal ? 4 : 0 },
                         choosePostQuantum: function() { fixture.requestedLevel = 4 },
                         applyLevel: function(index, level) {
                             fixture.requested = index
@@ -581,12 +582,14 @@ private slots:
             QTRY_VERIFY(controlAt(position, "fileLevel"));
             auto *combo = controlAt(position, "fileLevel");
             QVERIFY(combo->isVisible() && combo->isEnabled());
-            QCOMPARE(combo->property("count").toInt(), pqAvailable ? 4 : 3);
-            QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, level - 1)));
+            const bool inside = window->property("vault").toBool();
+            QCOMPARE(combo->property("count").toInt(), inside ? 2 : 4);
+            const int choice = inside ? (level == 2 ? 0 : 1) : level - 1;
+            QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, choice)));
         };
         const auto showsLevel = [&](int position, int level, const QString &caption) {
             auto *combo = controlAt(position, "fileLevel");
-            return combo && combo->property("currentIndex").toInt() == level - 1
+            return combo && combo->property("currentValue").toInt() == level
                    && combo->property("displayText").toString() == caption;
         };
         const auto applyLevel = [&](int position, int sourceIndex, int level) {
@@ -602,11 +605,18 @@ private slots:
 
         auto *direct = item(window->contentItem(), "filesPostQuantum");
         QVERIFY(direct && direct->isVisible() == pqAvailable);
+        auto *lockFile = item(window->contentItem(), "filesLockFile");
+        QVERIFY(lockFile && lockFile->isEnabled() == pqAvailable);
         if (pqAvailable) {
             click(direct);
             QCOMPARE(window->property("requestedLevel").toInt(), 4);
             window->setProperty("requestedLevel", -1);
+            click(lockFile);
+            QCOMPARE(window->property("requestedLevel").toInt(), 4);
         }
+        click(item(window->contentItem(), "filesUnlockFile"));
+        QCOMPARE(window->property("requestedLevel").toInt(), 0);
+        window->setProperty("requestedLevel", -1);
         browser.chooseLocalFolder(outer);
         QTRY_COMPARE(names(), QString("East West alpha bravo.age charlie delta"));
         QVERIFY(!direct->isVisible());
@@ -617,7 +627,14 @@ private slots:
         QTRY_COMPARE(names(), QString("East West delta charlie bravo.age alpha"));
         sort("fileSortSize");
         QTRY_COMPARE(names(), QString("alpha bravo.age charlie delta West East"));
-        QTRY_VERIFY(showsLevel(0, 1, "File lock"));
+        QTRY_VERIFY(showsLevel(0, 4, "Post-quantum"));
+        QVERIFY(controlAt(0, "previewFileAction") && controlAt(0, "previewFileAction")->isEnabled() == pqAvailable);
+        if (pqAvailable) {
+            applyLevel(0, 2, 4);
+        } else {
+            auto *plan = item(window->contentItem(), "filesPlan");
+            QVERIFY(plan && plan->property("text").toString().contains("unavailable"));
+        }
         QVERIFY(!controlAt(1, "fileLevel")); // The suffix offers Unlock only.
         for (int i : {3, 4, 5}) { // Link and folders.
             QVERIFY(!controlAt(i, "fileLevel"));
@@ -675,6 +692,7 @@ private slots:
         applyLevel(5, 4, 3);
         chooseLevel(5, 1); // A change also reorders an already sorted list.
         QTRY_COMPARE(names(), QString("East West delta bravo.age charlie alpha"));
+        QTRY_VERIFY(showsLevel(4, 1, "Classic (.age)"));
         sort("fileSortLevel");
         QTRY_COMPARE(names(), QString("alpha charlie bravo.age delta West East"));
         QCOMPARE(browser.rows(), original);
@@ -709,7 +727,7 @@ private slots:
         click(controlAt(4, "fileEntry"));
         QTRY_COMPARE(browser.preview().root, inner);
         QTRY_COMPARE(names(), QString("alpha West East"));
-        QTRY_VERIFY(showsLevel(0, 1, "File lock"));
+        QTRY_VERIFY(showsLevel(0, 4, "Post-quantum"));
 
         // An arrow key can move the edited file well outside the current viewport.
         // Subsequent keys must still apply to the same file without refocusing.
@@ -718,7 +736,7 @@ private slots:
             QVERIFY(write(inner + QString("/East/file-%1").arg(i, 3, 10, QChar('0')), "example"));
         click(controlAt(2, "fileEntry"));
         QTRY_COMPARE(list->property("count").toInt(), count);
-        sort("fileSortLevel"); // Ascending, with all files initially at File lock.
+        sort("fileSortLevel"); // Ascending, with all files initially at Post-quantum.
         QVERIFY(QQuickTest::qWaitForPolish(window));
         QTRY_VERIFY(list->property("contentHeight").toReal() > 3 * list->height());
         list->setProperty("contentY", (list->property("contentHeight").toReal() - list->height()) / 2);
@@ -735,27 +753,26 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         QTRY_VERIFY(controlAt(middle, "fileLevel"));
         controlAt(middle, "fileLevel")->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(focused(middle, 1, "File lock"));
-        QTest::keyClick(window, Qt::Key_Down);
-        QTRY_VERIFY(focused(count - 1, 2, "Double lock"));
-        QTest::keyClick(window, Qt::Key_Down);
-        QTRY_VERIFY(focused(count - 1, 3, "With recovery"));
-        if (pqAvailable) {
-            QTest::keyClick(window, Qt::Key_Down);
-            QTRY_VERIFY(focused(count - 1, 4, "Post-quantum"));
-            QCOMPARE(window->property("requested").toInt(), -1);
-            applyLevel(count - 1, middle, 4);
-            controlAt(count - 1, "fileLevel")->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(window, Qt::Key_Up);
-            QTRY_VERIFY(focused(count - 1, 3, "With recovery"));
-        }
+        QTRY_VERIFY(focused(middle, 4, "Post-quantum"));
         QTest::keyClick(window, Qt::Key_Up);
-        QTRY_VERIFY(focused(count - 1, 2, "Double lock"));
+        QTRY_VERIFY(focused(0, 3, "With recovery"));
         QTest::keyClick(window, Qt::Key_Up);
-        QTRY_VERIFY(focused(middle, 1, "File lock"));
+        QTRY_VERIFY(focused(0, 2, "Double lock"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_VERIFY(focused(0, 1, "Classic (.age)"));
         QCOMPARE(window->property("requested").toInt(), -1);
+        applyLevel(0, middle, 1);
+        controlAt(0, "fileLevel")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(focused(0, 2, "Double lock"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(focused(0, 3, "With recovery"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(focused(middle, 4, "Post-quantum"));
+        QCOMPARE(window->property("requested").toInt(), -1);
+        if (pqAvailable) applyLevel(middle, middle, 4);
 
-        // A .pqk is only actionable outside the vault with the helper present.
+        // A .pqk can be unlocked in either location with the helper present.
         // A key file is never the subject of a lock or unlock action.
         sort("fileSortName");
         const auto card = inner + "/West/";
@@ -771,21 +788,33 @@ private slots:
         browser.clear();
         window->setProperty("vault", true);
         QTRY_COMPARE(names(), QString("alpha bravo.age copy.pqk key.pqkey"));
-        for (int i : {0, 1, 2, 3}) QVERIFY(!controlAt(i, "fileLevel"));
-        for (int i : {2, 3}) QVERIFY(!controlAt(i, "previewFileAction"));
-        QVERIFY(controlAt(1, "vaultFileLevel") && !controlAt(1, "vaultFileLevel")->isVisible());
-        auto *fixed = controlAt(0, "vaultFileLevel");
-        QVERIFY(fixed && fixed->isVisible());
-        QCOMPARE(fixed->property("text").toString(), QString("Double lock"));
+        for (int i : {1, 2, 3}) QVERIFY(!controlAt(i, "fileLevel"));
+        QVERIFY(!controlAt(3, "previewFileAction"));
+        QTRY_VERIFY(showsLevel(0, 4, "Post-quantum"));
+        QVERIFY(controlAt(0, "previewFileAction") && controlAt(0, "previewFileAction")->isEnabled() == pqAvailable);
+        if (pqAvailable) {
+            applyLevel(0, 0, 4);
+            applyLevel(2, 2, 0);
+        } else QVERIFY(!controlAt(2, "previewFileAction"));
         applyLevel(1, 1, 0);
+        chooseLevel(0, 2);
+        QTRY_VERIFY(showsLevel(0, 2, "Double lock"));
         applyLevel(0, 0, 2);
+        chooseLevel(0, 4);
+        QTRY_VERIFY(showsLevel(0, 4, "Post-quantum"));
         // Tear down the list while its window can still polish delegates.
         // The preceding reorder may have scheduled another incubation pass.
         window->setProperty("vault", false);
         QTRY_COMPARE(list->property("count").toInt(), 0);
         QVERIFY(QQuickTest::qWaitForPolish(window));
+        // Controls may defer creating a popup or an indicator to the next
+        // frame. Drain that work while the QML context is still available.
+        QSignalSpy frame(window, &QQuickWindow::afterAnimating);
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
         if (auto *controller = engine.incubationController())
             QTRY_COMPARE(controller->incubatingObjectCount(), 0);
+        window->deleteLater();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
@@ -1060,7 +1089,7 @@ private slots:
                 const auto file = singles.filePath(removePlain ? "Travel notes.txt" : "Family recipe.txt");
                 const auto encrypted = file + ".age";
                 QVERIFY(write(file, "test document bytes"));
-                QVERIFY(one->review(file, true));
+                QVERIFY(one->review(file, true, false));
                 QTRY_VERIFY(sheet->property("opened").toBool() && secret->hasActiveFocus());
                 type();
                 QTest::keyClick(window, Qt::Key_Return);
@@ -1081,7 +1110,7 @@ private slots:
                 QVERIFY2(!one->failed(), qPrintable(one->note()));
                 QCOMPARE(QFileInfo::exists(file), !removePlain);
                 if (!removePlain) {
-                    QVERIFY(!one->review(encrypted, false)); // Never overwrite the readable copy.
+                    QVERIFY(!one->review(encrypted, false, false)); // Never overwrite the readable copy.
                     QCOMPARE(bytes(file), QByteArray("test document bytes"));
                     continue;
                 }
@@ -1302,7 +1331,9 @@ private slots:
         QVERIFY(peer.registerService("org.freedesktop.portal.Desktop"));
         QVERIFY(peer.registerObject("/org/freedesktop/portal/desktop", &picker, QDBusConnection::ExportAllSlots));
         QSignalSpy progress(&backend, &Backend::progressChanged);
-        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        auto *classicCopy = item(window->contentItem(), "vaultOnlyCopy");
+        QVERIFY(classicCopy && classicCopy->isVisible());
+        click(classicCopy);
         QTRY_COMPARE(picker.calls, 1);
         QTRY_VERIFY(!backend.busy());
         QVERIFY2(backend.copied(), qPrintable(backend.message()));
@@ -1381,7 +1412,6 @@ private slots:
             picker.source = keys.path();
             auto *level = item(window->contentItem(), "fileLevel");
             QVERIFY(level && level->property("count").toInt() == 4);
-            QVERIFY(QMetaObject::invokeMethod(level, "activated", Q_ARG(int, 3)));
             QTRY_COMPARE(level->property("displayText").toString(), QString("Post-quantum"));
             auto *lock = item(window->contentItem(), "previewFileAction");
             QVERIFY(lock && lock->isEnabled());
@@ -1698,7 +1728,9 @@ private slots:
             QTRY_VERIFY(item(window->contentItem(), "fileLevel"));
             auto *level = item(window->contentItem(), "fileLevel");
             level->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(window, Qt::Key_Down);
+            QTRY_COMPARE(level->property("currentValue").toInt(), 4);
+            QTest::keyClick(window, Qt::Key_Up);
+            QTest::keyClick(window, Qt::Key_Up);
             QTRY_COMPARE(level->property("currentIndex").toInt(), 1);
             auto *lockRow = item(window->contentItem(), "previewFileAction");
             QVERIFY(lockRow && lockRow->isEnabled() && lockRow->isVisible());

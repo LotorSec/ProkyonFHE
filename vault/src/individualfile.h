@@ -50,9 +50,23 @@ struct PortableFile {
     QString source, token, keyPath, keyToken;
     Storage::Location keyFolder;
     bool seal = false;
+    // The caller pins the authenticated vault folder for a seal or a vault
+    // source. Opening a vault archive also requires a chosen local folder.
+    Storage::Location vaultFolder;
+    bool sourceInVault = false;
+    Storage::Location restoreFolder;
+    // Set vaultFolder first. A generated document has a virtual source name
+    // and an immutable memory file shared by all copies of this request.
+    bool setDocument(const QString &name, const QString &type, const QString &text);
+    bool document() const { return bool(m_document); }
+    qint64 sourceSize() const;
     QString output() const;
     QString recoveryPath() const;
     bool ready() const;
+private:
+    struct Document;
+    std::shared_ptr<const Document> m_document;
+    friend struct PortableSource;
 };
 bool portableAvailable();
 

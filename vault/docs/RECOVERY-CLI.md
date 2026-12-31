@@ -2,7 +2,7 @@
 
 `prokyon-recover` restores one backup version when the desktop app is unavailable. It works without a display, a session bus or a running Prokyon window. The result is a new vault that is **still encrypted**.
 
-It never asks for a passphrase. Do not type one on its command line. You need the original vault passphrase later, to unlock the restored vault in Prokyon.
+It never asks for a passphrase. Do not type one on its command line. You need the original vault passphrase later, to unlock the restored vault in Prokyon. Inner [`.pqk` archives](PORTABLE.md#restore) need a matching `.pqkey` and its own passphrase. Keep those external keys separately. The recovery command restores the archives as encrypted files.
 
 ## Before you start
 

@@ -13,21 +13,25 @@ Imagine a file called `Invoices.pdf`. You work on it most days, want a backup if
 
 ## One document, two locks
 
-`Invoices.pdf` starts out readable. With **Double lock**, the owner chooses a separate file passphrase and saves a verified `Invoices.pdf.age` inside the open vault. The filesystem encrypts that file a second time when writing it to storage.
+On Linux, select `Invoices.pdf` in Workspace and choose **Send to…**. The default **Post-quantum** transfer creates `Invoices.pdf.pqk` inside the open vault. The filesystem encrypts the archive again when writing it to storage. The file and recovery keys go to a separate private folder outside the vault. Each key has its own passphrase.
 
 ```mermaid
 flowchart TD
-    A["Invoices.pdf • readable original"] --> B["File passphrase • age"]
-    B --> C["Invoices.pdf.age • locked file"]
-    C --> D["Vault • encrypted names and contents"]
-    D --> E["Locked vault on disk"]
-    E --> F["Unlock the vault"]
-    F --> G["Invoices.pdf.age • still locked"]
-    G --> H["Enter the file passphrase"]
-    H --> I["Readable export • choose a private destination"]
+    A["Invoices.pdf • readable original"] --> B["Create archive and verify both keys"]
+    B --> C["Invoices.pdf.pqk • inside the vault"]
+    B --> K["Two encrypted key files • outside the vault"]
+    C --> D["Locked vault • encrypted names and contents"]
+    D --> E["Unlock the vault"]
+    E --> F["Invoices.pdf.pqk • still locked"]
+    F --> G["Unlock file"]
+    K --> H["Either matching key and its passphrase"]
+    H --> G
+    G --> I["Restored Invoices.pdf • private local destination"]
 ```
 
 **The original and export matter.** If a readable `Invoices.pdf` remains in Downloads, locking the copy in the vault cannot protect that original. Check for copies in sync folders, editors, thumbnails, backups and Trash. An exported file stays readable after the vault closes.
+
+**Where the default applies.** Linux file transfers in Workspace, **Drive → Encrypt a copy**, [Auto-protect](EXPERIENCE.md#auto-protect) and new notes default to the [archive layer](#post-quantum-file-archives). Locking an individual file in its current folder creates a separate `.pqk` beside it, inside or outside a vault. Standalone archives have no outer vault layer. Missing tools stop the post-quantum action. Classic locks and vault-only saves require a deliberate choice.
 
 ### The outer layer — the vault
 
@@ -40,9 +44,11 @@ flowchart TD
 
 Authentication of an individual block cannot establish the freshness of a whole filesystem. Maintain signed backups and a trusted independent record of which version you expect. See the [upstream threat model](https://nuetzlich.net/gocryptfs/threat_model/).
 
-### The inner layer — a passphrase for one file
+Existing vaults keep this format. **Vault only**, direct writes through the mount and whole-folder imports use this outer layer. An ordinary document stored this way becomes readable on unlock. Existing files gain no additional protection automatically. The macOS preview shares this filesystem format and cannot open inner `.pqk` archives.
 
-[File lock](../filelock/main.go) uses the [binary age format](https://age-encryption.org/v1) with a fresh file key. The passphrase recipient uses scrypt with work factor 18. The format separates the header authentication key from the payload key with HKDF-SHA-256. HMAC-SHA-256 protects the header and ChaCha20-Poly1305 authenticates data in chunks of up to 64 KiB.
+### Classic passphrase locks
+
+Choose **Classic (.age)** for a local copy or **Double lock** for a copy such as `Invoices.pdf.age` in the vault. The [file helper](../filelock/main.go) uses the [binary age format](https://age-encryption.org/v1) with a fresh file key. The passphrase recipient uses scrypt with work factor 18. The format separates the header authentication key from the payload key with HKDF-SHA-256. HMAC-SHA-256 protects the header and ChaCha20-Poly1305 authenticates data in chunks of up to 64 KiB.
 
 The helper decrypts the staged output, checks it against the entire input and verifies the end of both streams. The [desktop](../src/individualfile.cpp) checks file identity, length and digests before publishing. A standalone `.age` copy exposes its outer filename and size. With Double lock, the vault also protects that name while closed. Choose independent passphrases. Reusing one removes much of the benefit.
 
@@ -56,7 +62,7 @@ Suppose a snapshot has nine complete stores and stores 2, 4, 6 and 8 disappear.
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Valid** | Lost | **Valid** | Lost | **Valid** | Lost | **Valid** | Lost | **Valid** |
 
-With the matching signed record and private recovery file, stores **1, 3, 5, 7 and 9** can restore the encrypted vault. Lose one more complete store and four remain, too few to rebuild it. The restored vault still asks for its passphrase. Any inner `.age` file still asks for its own passphrase.
+With the matching signed record and private recovery file, stores **1, 3, 5, 7 and 9** can restore the encrypted vault. Lose one more complete store and four remain, too few to rebuild it. The restored vault still asks for its passphrase. Each inner `.pqk` requires one matching `.pqkey` and its passphrase. A classic `.age` lock still needs its file passphrase. Back up the external keys independently.
 
 ### What gets checked
 
@@ -69,9 +75,9 @@ With the matching signed record and private recovery file, stores **1, 3, 5, 7 a
 
 **Key custody.** The Ninefold `Recovery-….prokyon-key` contains an **unencrypted private recovery key**. Keep it separate from the snapshot on protected offline media. A Standard `Verify-….prokyon-key` contains only a public verification key. Never discard older keys until you have tested every version you intend to retain. [Practice the full restore](RECOVERY-CARD.md).
 
-## A separate option for long-term copies
+## Post-quantum file archives
 
-**Post-quantum lock** creates a standalone streaming `.pqk` file. It leaves the original and existing vault format unchanged. The archive has two independent access routes. Either matching key file and its own passphrase can restore it. The weaker credential can determine the practical protection of the whole archive.
+Every new `.pqk` is a streaming archive with two independent access routes. Either matching key file and its own passphrase can restore it. The weaker credential can determine the practical protection of the whole archive. A batch or Auto-protect session shares two passphrases, but each archive receives fresh keys. During a protected watch, the desktop holds those passphrases in locked memory until you stop watching or lock the vault. The watch cannot start if that memory cannot be locked.
 
 | Component | Role in a new v2 copy |
 |---|---|
@@ -82,7 +88,9 @@ With the matching signed record and private recovery file, stores **1, 3, 5, 7 a
 | [SLH-DSA-SHA2-256s](https://csrc.nist.gov/pubs/fips/205/final) | Sign the issuance policy with a distinct hash-based signing key. The local issuance process controls both signing keys. |
 | [Argon2id](https://www.rfc-editor.org/rfc/rfc9106.html#section-7.4) and AES-256-GCM | Protect each `.pqkey` separately using 64 MiB, three passes, four lanes and a fresh 16-byte salt. Each credential binds the archive identity and expected version. |
 
-The writer checks both credential routes against the original before publishing. The reader checks the signed footer, frame order and lengths, authentication tags, decompression limits and complete digests. These signatures do not certify a publisher. An entire older archive with its matching credentials can still be valid. Keep a separate record of the latest expected version.
+The writer reopens the staged archive through each credential and checks the complete original bytes. For a vault destination, the [desktop](../src/individualfile.cpp) also reads back the staged encrypted copy through the mount and checks its digest. It saves both keys before publishing the archive. A failure between saves can leave a partial set of files. Check both locations before retrying.
+
+The reader checks the signed footer, frame order and lengths, authentication tags, decompression limits and complete digests. These signatures do not certify a publisher. An entire older archive with its matching credentials can still be valid. Keep a separate record of the latest expected version.
 
 This container and its precise post-quantum delivery profile are experimental. Standardized primitives do not make a file format independently audited, interoperable or FIPS validated. [Streaming format and restore procedure](PORTABLE.md) · [Provider code](../pq/prokyon/providers.py) · [Reader and writer](../pq/prokyon/streaming.py)
 
@@ -122,7 +130,7 @@ Ordinary [Compute jobs](COMPUTE.md) are separate. Their local inputs and results
 | If the agent can… | What to expect |
 |---|---|
 | Read the encrypted storage directory | It sees encrypted files and some metadata. Write access may allow deletion or replacement. Keep offline versions. |
-| Read your open vault | It can read ordinary files through the same view you use. A double-locked file still requires its own passphrase. |
+| Read your open vault | It can read ordinary files and see archive names. A `.pqk` still needs a matching key and passphrase. A double-locked file still requires its own passphrase. |
 | Control your account, editor or keyboard | It may obtain plaintext, approve actions or capture secrets. Use a separate restricted account or sandbox. |
 | See the result of a query | It can retain or combine that answer with other information. Review the disclosure itself before approving. |
 

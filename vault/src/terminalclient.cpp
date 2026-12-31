@@ -64,12 +64,15 @@ Vaults and files
   lock cancel                     Stop retrying. Reconnect first; lock revoked access.
   label NAME [GROUP] [--pin]      Replace the selected vault label, group and pin
   unlabel                         Remove that label, group and pin
-  copy FILE                       Encrypt and verify a copy in the unlocked vault
-  copy-folder PATH                Encrypt and verify a folder, including hidden files.
-  lock-file PATH                  Open desktop review for a new .age sibling
-  lock-file --post-quantum PATH   Review a .pqk copy and choose a separate key folder
-  unlock-file PATH                Restore a readable sibling from .age or .pqk
-                                  Enter the passphrase and confirm any removal in the app.
+  copy FILE                       Review a post-quantum .pqk copy in the unlocked vault
+  copy --vault-only FILE          Copy and verify now using vault encryption alone
+  copy-folder PATH                Review the folder in the desktop app first
+  copy-folder --vault-only PATH   Copy now with vault encryption only, including hidden files
+  lock-file PATH                  Review a .pqk copy and choose a separate key folder
+  lock-file --post-quantum PATH   Same as lock-file PATH (the default)
+  lock-file --age PATH            Review a legacy .age copy with one passphrase
+  unlock-file PATH                Review a readable copy from .age or .pqk
+                                  Enter passphrases and confirm in the desktop app.
                                   Originals stay unless removal approved. No overwrites.
   browse                          Open the unlocked vault in the file manager
   files                           List the current folder or open the unlocked vault
@@ -96,6 +99,7 @@ Examples
   prokyon unlock
   prokyon label "Home archive" Personal --pin
   prokyon copy "./example.txt"
+  # Complete the desktop review before locking.
   prokyon lock
   prokyon connect
   prokyon compute on
@@ -172,7 +176,10 @@ bool prepare(QStringList &args) {
     if (cmd == "label")
         return arg != "--pin" && !arg.trimmed().isEmpty() && (n == 2 || n == 3 || (n == 4 && args[2] != "--pin" && args[3] == "--pin"));
     if (cmd == "restore") return n == 3 && numeric(arg);
-    if (cmd == "lock-file" && arg == "--post-quantum") return n == 3 && path(2);
+    if ((cmd == "copy" || cmd == "copy-folder") && arg == "--vault-only")
+        return n == 3 && args[2] != "--vault-only" && path(2);
+    if (cmd == "lock-file" && (arg == "--post-quantum" || arg == "--age"))
+        return n == 3 && args[2] != "--post-quantum" && args[2] != "--age" && path(2);
     if (n != 2) return false;
     if (cmd == "copy" || cmd == "copy-folder" || cmd == "lock-file" || cmd == "unlock-file") return path(1);
     if (cmd == "select") return arg == "home" || numeric(arg) || folderId(arg);

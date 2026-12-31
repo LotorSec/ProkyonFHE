@@ -33,7 +33,7 @@ ApplicationWindow {
     readonly property var protectedSession: typeof unifiedController !== "undefined" ? unifiedController : null
     readonly property bool unifiedEnabled: !!protectedSession && protectedSession.configured
     property bool computing: false
-    property int workspaceLevel: 1
+    property int workspaceLevel: 3
     property string auxiliary: ""
     property bool returnToDesk: false
     readonly property bool inDesk: auxiliary === "workspace"
@@ -259,7 +259,7 @@ ApplicationWindow {
         sequence: "Ctrl+L"; context: win.inDesk ? Qt.ApplicationShortcut : Qt.WindowShortcut
         enabled: !win.modalOpen; onActivated: backend.autoLock()
     }
-    Shortcut { sequence: "Ctrl+E"; enabled: win.onDrive && backend.canBrowse && !win.modalOpen; onActivated: backend.chooseFile() }
+    Shortcut { sequence: "Ctrl+E"; enabled: win.onDrive && backend.canBrowse && !win.modalOpen; onActivated: backend.chooseProtectedFile() }
     Shortcut { sequence: "Ctrl+O"; enabled: win.onDrive && backend.canBrowse && !win.modalOpen; onActivated: backend.browse() }
     Shortcut {
         sequence: "Ctrl+R"
@@ -899,12 +899,12 @@ ApplicationWindow {
                         Layout.bottomMargin: 18
                         spacing: win.height < 650 ? 11 : 17
                         RowLayout {
-                            visible: !!backend.singleFile.lockNotice
+                            visible: !!backend.singleFile.lockNotice || (backend.canBrowse && !backend.singleFile.busy && !!backend.singleFile.note)
                             Layout.fillWidth: true
                             Note {
                                 objectName: "interruptedFileNotice"
-                                text: backend.singleFile.lockNotice
-                                color: win.ink
+                                text: backend.singleFile.lockNotice || backend.singleFile.note
+                                color: backend.singleFile.failed ? win.danger : win.ink
                             }
                             Action {
                                 flat: true
@@ -1144,7 +1144,7 @@ ApplicationWindow {
                                 text: backend.mounted ? (backend.canBrowse && !backend.copied ? qsTr("Encrypt a copy") : qsTr("Lock vault"))
                                       : backend.exists ? qsTr("Unlock vault") : qsTr("Create vault")
                                 onClicked: {
-                                    if (backend.canBrowse && !backend.copied) backend.chooseFile()
+                                    if (backend.canBrowse && !backend.copied) backend.chooseProtectedFile()
                                     else if (backend.mounted) backend.lock()
                                     else win.requestVaultAccess()
                                 }
@@ -1153,7 +1153,13 @@ ApplicationWindow {
                                 visible: backend.canBrowse
                                 objectName: "secondaryVaultAction"
                                 text: backend.copied ? qsTr("Encrypt another") : qsTr("Lock vault")
-                                onClicked: backend.copied ? backend.chooseFile() : backend.lock()
+                                onClicked: backend.copied ? backend.chooseProtectedFile() : backend.lock()
+                            }
+                            Action {
+                                visible: backend.canBrowse
+                                objectName: "vaultOnlyCopy"
+                                text: qsTr("Vault-only copy")
+                                onClicked: backend.chooseFile()
                             }
                             Action {
                                 visible: win.choosing
@@ -1699,6 +1705,7 @@ ApplicationWindow {
                         : fileDialog.postQuantum && !fileDialog.operation.sealing ? qsTr("Unlock post-quantum file")
                         : fileDialog.asking && fileDialog.recovery ? qsTr("Set a recovery passphrase")
                         : fileDialog.operation.resilient ? qsTr("Resilient · Post-quantum and Ninefold")
+                        : fileDialog.operation.watchSetup ? qsTr("Post-quantum Auto-protect")
                         : fileDialog.postQuantum ? qsTr("Post-quantum lock")
                         : fileDialog.operation.level === 3 ? qsTr("With recovery")
                         : fileDialog.operation.level === 2 ? qsTr("Double lock")
@@ -1849,6 +1856,7 @@ ApplicationWindow {
                              && (!fileDialog.operation.sealing || !!fileRepeat.length)
                     text: fileDialog.operation.level === 3 || (fileDialog.operation.resilient && fileDialog.recovery) ? qsTr("Encrypt, lock vault and back up")
                         : fileDialog.postQuantum && fileDialog.operation.sealing && !fileDialog.recovery ? qsTr("Continue to recovery key")
+                        : fileDialog.operation.watchSetup ? qsTr("Start watching")
                         : fileDialog.operation.sealing ? qsTr("Encrypt and verify") : qsTr("Unlock file")
                     onClicked: fileDialog.submit()
                 }
@@ -1884,12 +1892,12 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rtl
             LayoutMirroring.childrenInherit: true
             spacing: 12
-            Note { text: qsTr("Encrypt a folder copy?"); font.pixelSize: 21; font.weight: Font.DemiBold; color: win.ink }
+            Note { text: qsTr("Copy folder with vault encryption only?"); font.pixelSize: 21; font.weight: Font.DemiBold; color: win.ink }
             Note { text: qsTr("From"); font.weight: Font.DemiBold }
             Note { text: backend.folderSource; color: win.ink; maximumLineCount: 3; elide: Text.ElideMiddle }
             Note { text: qsTr("Into vault"); font.weight: Font.DemiBold }
             Note { text: backend.location; color: win.ink; maximumLineCount: 3; elide: Text.ElideMiddle }
-            Note { text: qsTr("Hidden files are included except for the vault storage. Links, nested vaults and special files stop the copy. Keep the folder unchanged until verification finishes.") }
+            Note { text: qsTr("For post-quantum protection, select files in Workspace. Folder copies include hidden files except vault storage. Keys, links, nested vaults and special files stop the copy.") }
             Note { text: qsTr("Originals stay outside the vault. Nothing will be replaced."); font.weight: Font.DemiBold; color: win.ink }
             RowLayout {
                 Item { Layout.fillWidth: true }
@@ -2109,10 +2117,10 @@ ApplicationWindow {
                         text: qsTr("For Ninefold, choose Selection, open a .prokyon job and turn on recovery. This protects the current calculation in memory.")
                     }
                     Note { text: qsTr("A vault hides file names and contents when locked. Unlock it to read or edit your files.") }
-                    Note { text: qsTr("File lock saves an encrypted copy beside the original. Double lock saves it in the vault. With recovery also locks and backs up the vault. Unlock creates a readable copy outside the vault.") }
+                    Note { text: qsTr("Vault-only copies use vault encryption. Double lock adds a classic .age file passphrase. Unlock file creates a readable copy outside the vault.") }
                     Note {
                         visible: backend.singleFile.pqAvailable
-                        text: qsTr("In Files, select Preview folder and choose Post-quantum under Lock level. Lock saves a .pqk beside the readable original and two .pqkey files in another folder. Keep the recovery key and its passphrase separately. To unlock the .pqk, choose either key and enter its matching passphrase.")
+                        text: qsTr("File protection defaults to a .pqk archive and two separate .pqkey files. Existing originals stay readable. Keep the recovery key offline. To unlock, choose either key and enter its matching passphrase.")
                     }
                     Note { text: qsTr("Compute uses FHE to calculate with encrypted numbers. Leave it off if you only want to store files.") }
                     Note { text: qsTr("Open one vault at a time. Use copies until you have tested unlock and recovery. Lock before ejecting a drive.") }

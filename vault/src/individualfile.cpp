@@ -1,5 +1,6 @@
 #include "individualfile.h"
 #include "importfile.h"
+#include "vaultwrite.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -254,9 +255,9 @@ bool awaitResume(StreamControl *control, const std::atomic_bool *cancel) {
     return !cancelled(cancel);
 }
 
-Result digest(int fd, off_t size, const std::atomic_bool *cancel, QByteArray &out,
-              StreamControl *control = nullptr, quint64 start = 0) {
-    QCryptographicHash hash(QCryptographicHash::Sha256);
+template<typename Consume>
+Result readChunks(int fd, off_t size, const std::atomic_bool *cancel, StreamControl *control,
+                  quint64 start, quint64 work, Consume consume) {
     QByteArray buffer(256 * 1024, Qt::Uninitialized);
     const auto wipe = qScopeGuard([&] { ::explicit_bzero(buffer.data(), size_t(buffer.size())); });
     for (off_t offset = 0;;) {
@@ -267,18 +268,29 @@ Result digest(int fd, off_t size, const std::atomic_bool *cancel, QByteArray &ou
         if (n < 0) return Result::Failed;
         if (!n && offset == size) break;
         if (!n || offset == size) return Result::Changed;
-        hash.addData(QByteArrayView(buffer.constData(), n));
+        const auto result = consume(QByteArrayView(buffer.constData(), n));
+        if (result != Result::Ok) return result;
         offset += n;
         if (control) {
             // Scale only the progress display. File offsets remain exact even
-            // when multiplying a byte count by digestWork would overflow.
-            const auto work = quint64(static_cast<long double>(offset) * digestWork / size);
-            control->done = qMin(start + work, totalWork - 1);
+            // when multiplying a byte count by work would overflow.
+            const auto done = quint64(static_cast<long double>(offset) * work / size);
+            control->done = qMin(start + done, totalWork - 1);
         }
     }
-    if (control) control->done = qMin(start + digestWork, totalWork - 1);
-    out = hash.result().toHex();
+    if (control) control->done = qMin(start + work, totalWork - 1);
     return Result::Ok;
+}
+
+Result digest(int fd, off_t size, const std::atomic_bool *cancel, QByteArray &out,
+              StreamControl *control = nullptr, quint64 start = 0, quint64 work = digestWork) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    const auto result = readChunks(fd, size, cancel, control, start, work, [&](QByteArrayView bytes) {
+        hash.addData(bytes);
+        return Result::Ok;
+    });
+    if (result == Result::Ok) out = hash.result().toHex();
+    return result;
 }
 
 struct PortableRuntime {
@@ -610,9 +622,135 @@ bool portableAvailable() {
     return runtime().available();
 }
 
+struct PortableFile::Document {
+    Input input;
+    Storage::Location vault;
+    QString path, token;
+};
+
+// An existing file is opened relative to its pinned parent. For a generated
+// document, from pins only the output directory. Its input is always memory.
+struct PortableSource {
+    const PortableFile &request;
+    const QByteArray name;
+    Directory from, other;
+    Input file;
+
+    explicit PortableSource(const PortableFile &job)
+        : request(job), name(QFile::encodeName(QFileInfo(job.source).fileName())) {}
+    const Input &input() const { return request.document() ? request.m_document->input : file; }
+    const Directory &destination() const { return other.root.fd < 0 ? from : other; }
+
+    bool current() const {
+        const auto &doc = request.m_document;
+        if (!doc) return from.matches(name, file.info);
+        struct stat now{};
+        return request.source == doc->path && request.token == doc->token
+            && from.location.root == doc->vault.root && doc->vault.matches(from.root.fd)
+            && VaultWrite::isSealedDocument(doc->input.handle.fd)
+            && !::fstat(doc->input.handle.fd, &now) && unchanged(doc->input.info, now);
+    }
+
+    static bool pinned(Directory &dir, const QString &path, Place place, const Storage::Location &expected) {
+        return expected.inode && expected.device && dir.open(path, place, expected.mountId)
+            && dir.location.root == expected.root && expected.matches(dir.root.fd);
+    }
+
+    bool open() {
+        const auto empty = [](const Storage::Location &dir) {
+            return dir.root.isEmpty() && dir.mountId.isEmpty() && !dir.inode && !dir.device;
+        };
+        if (request.document())
+            return request.seal && !request.sourceInVault && empty(request.restoreFolder)
+                && pinned(from, request.output(), Place::Vault, request.vaultFolder) && current();
+        if (request.sourceInVault) {
+            if (!pinned(from, request.source, Place::Vault, request.vaultFolder)) return false;
+        } else if (!from.open(request.source, Place::Local, {})) return false;
+        if (!file.open(from, name) || tokenFor(from, file.info) != request.token) return false;
+
+        if (request.seal) {
+            if (!empty(request.restoreFolder)) return false;
+            return request.sourceInVault || empty(request.vaultFolder)
+                || pinned(other, request.output(), Place::Vault, request.vaultFolder);
+        }
+        if (request.sourceInVault)
+            return pinned(other, request.output(), Place::Local, request.restoreFolder);
+        return empty(request.vaultFolder) && empty(request.restoreFolder);
+    }
+};
+
+bool PortableFile::setDocument(const QString &name, const QString &type, const QString &text) {
+    // A failed edit must never reuse an older snapshot or a filesystem input.
+    m_document.reset();
+    source.clear();
+    token.clear();
+    seal = true;
+    sourceInVault = false;
+    restoreFolder = {};
+    if (!VaultWrite::validName(name)
+        || QFile::encodeName(name + ".recovery.pqkey").size() > 255) return false;
+    const auto path = vaultFolder.root + '/' + name;
+    Directory directory;
+    if (!PortableSource::pinned(directory, path + ".pqk", Place::Vault, vaultFolder)) return false;
+    auto doc = std::make_shared<Document>();
+    doc->input.handle.fd = VaultWrite::sealedDocument(name, type, text);
+    if (doc->input.handle.fd < 0 || ::fstat(doc->input.handle.fd, &doc->input.info)) return false;
+    doc->vault = vaultFolder;
+    doc->path = path;
+    doc->token = QUuid::createUuid().toString(QUuid::Id128);
+    source = doc->path;
+    token = doc->token;
+    m_document = std::move(doc);
+    return true;
+}
+
+qint64 PortableFile::sourceSize() const {
+    return document() ? m_document->input.info.st_size : QFileInfo(source).size();
+}
+
+namespace {
+// The helper requires every output to be unnamed. Only after both keys and
+// the local archive have been verified may ciphertext enter a named stage.
+Result copyArchive(const Stage &archive, const struct stat &verified, const QByteArray &expected,
+                   Stage &copy, struct stat &staged, const std::atomic_bool *cancel, StreamControl *control) {
+    if (!copy.create()) return writeFailure();
+    constexpr auto work = digestWork / 2;
+    auto result = readChunks(archive.file.fd, verified.st_size, cancel, control, helperWork + 2 * work, work,
+                             [&](QByteArrayView bytes) {
+        while (!bytes.isEmpty()) {
+            const auto n = ::write(copy.file.fd, bytes.data(), size_t(bytes.size()));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return writeFailure();
+            bytes = bytes.sliced(n);
+        }
+        return Result::Ok;
+    });
+    if (result != Result::Ok) return result;
+    struct stat now{};
+    if (::fstat(archive.file.fd, &now) || !unchanged(verified, now)) return Result::Changed;
+    if (::fsync(copy.file.fd) || ::fstat(copy.file.fd, &staged)) return writeFailure();
+    if (staged.st_size != verified.st_size || staged.st_nlink != 1
+        || (staged.st_mode & 07777) != 0600 || staged.st_uid != ::getuid()) return Result::Changed;
+    QByteArray hash;
+    result = digest(copy.file.fd, staged.st_size, cancel, hash, control, helperWork + 3 * work, work);
+    if (result != Result::Ok) return result;
+    return hash == expected && copy.dir.matches(copy.temporary, staged) ? Result::Ok : Result::Changed;
+}
+} // namespace
+
 QString PortableFile::output() const {
+    if (document()) {
+        if (!seal || sourceInVault || source != m_document->path || vaultFolder.root != m_document->vault.root)
+            return {};
+        return m_document->path + ".pqk";
+    }
     const QFileInfo file(source);
-    return seal ? source + ".pqk" : file.path() + "/Restored " + file.fileName().chopped(4);
+    if (seal) {
+        if (!vaultFolder.root.isEmpty()) return vaultFolder.root + '/' + file.fileName() + ".pqk";
+        return sourceInVault ? QString{} : source + ".pqk";
+    }
+    if (sourceInVault && restoreFolder.root.isEmpty()) return {};
+    return (sourceInVault ? restoreFolder.root : file.path()) + "/Restored " + file.fileName().chopped(4);
 }
 
 QString PortableFile::recoveryPath() const {
@@ -623,16 +761,19 @@ bool PortableFile::ready() const {
     const QFileInfo file(source);
     if (!portableAvailable() || token.isEmpty() || !safePath(output()) || !keyFolder.inode
         || !keyFolder.current() || QFileInfo(keyPath).path() != keyFolder.root
-        || !keyPath.endsWith(".pqkey") || file.fileName().endsWith(".pqkey")) return false;
-    QString current;
-    if (!identify(source, current) || token != current) return false;
-    if (!seal)
+        || !keyPath.endsWith(".pqkey") || file.fileName().endsWith(".pqkey")
+        || file.fileName().endsWith(".identity")) return false;
+    PortableSource origin(*this);
+    if (!origin.open()) return false;
+    if (!seal) {
+        QString current;
         return source.endsWith(".pqk") && file.fileName().size() > 4
+            && (!sourceInVault || exportReady(output(), restoreFolder))
             && identify(keyPath, current) && current == keyToken;
-    Directory parent;
+    }
+    const auto &parent = origin.from.location;
     return !source.endsWith(".pqk") && !source.endsWith(".age")
-        && parent.open(source, Place::Local, {})
-        && (parent.location.device != keyFolder.device || parent.location.inode != keyFolder.inode)
+        && (parent.device != keyFolder.device || parent.inode != keyFolder.inode)
         && keyPath == keyFolder.root + '/' + file.fileName() + ".pqkey"
         && exportReady(keyPath, keyFolder) && safePath(recoveryPath());
 }
@@ -653,15 +794,18 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
         || (seal ? (!Storage::validPassphrase(recovery, true) || recovery == password) : !recovery.isEmpty()))
         return Result::Invalid;
     const auto leaf = [](const QString &path) { return QFile::encodeName(QFileInfo(path).fileName()); };
-    const auto inputName = leaf(request.source), outputName = leaf(request.output());
+    const auto outputName = leaf(request.output());
     const auto keyName = leaf(request.keyPath), backupName = leaf(request.recoveryPath());
-    Directory local, keys;
-    Input input, credential;
-    if (!local.open(request.source, Place::Local, {}) || !input.open(local, inputName)
-        || tokenFor(local, input.info) != request.token
+    PortableSource origin(request);
+    Directory keys;
+    Input credential;
+    if (!origin.open()
         || !keys.open(request.keyPath, Place::Local, {}) || !request.keyFolder.matches(keys.root.fd))
         return Result::Changed;
-    if (seal && local.location.device == keys.location.device && local.location.inode == keys.location.inode)
+    const auto &from = origin.from;
+    const auto &input = origin.input();
+    const auto &to = origin.destination();
+    if (seal && from.location.device == keys.location.device && from.location.inode == keys.location.inode)
         return Result::Invalid;
     if (!seal && (!credential.open(keys, keyName) || request.keyToken != tokenFor(keys, credential.info)))
         return Result::Changed;
@@ -669,10 +813,12 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
         struct stat st{};
         return ::fstatat(dir.root.fd, name.constData(), &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT;
     };
-    if (!vacant(local, outputName) || (seal && (!vacant(keys, keyName) || !vacant(keys, backupName))))
-        return Result::Exists;
+    const auto available = [&] {
+        return vacant(to, outputName) && (!seal || (vacant(keys, keyName) && vacant(keys, backupName)));
+    };
+    if (!available()) return Result::Exists;
 
-    Stage output(local), owner(keys), backup(keys);
+    Stage output(to.vault ? keys : to), owner(keys), backup(keys), vaultCopy(to);
     errno = 0;
     if (!output.create() || (seal && (!owner.create() || !backup.create()))) return writeFailure();
     QByteArray response;
@@ -691,22 +837,32 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
     };
     if (!staged(output, sealed) || (seal && (!staged(owner, primary) || !staged(backup, secondary))))
         return Result::Failed;
+    // A vault seal has two more passes, copying the archive and checking it.
+    const auto work = to.vault ? digestWork / 2 : digestWork;
     QByteArray inHash, outHash;
-    result = digest(input.handle.fd, input.info.st_size, cancel, inHash, control, helperWork);
+    result = digest(input.handle.fd, input.info.st_size, cancel, inHash, control, helperWork, work);
     if (result != Result::Ok) return result;
-    result = digest(output.file.fd, sealed.st_size, cancel, outHash, control, helperWork + digestWork);
+    result = digest(output.file.fd, sealed.st_size, cancel, outHash, control, helperWork + work, work);
     if (result != Result::Ok) return result;
     if (response != (seal ? inHash + ' ' + outHash : outHash + ' ' + inHash) + '\n')
         return Result::Failed;
 
-    // Once the first credential can become visible, finish the whole commit.
-    // Cancellation is acknowledged only while all outputs are still unnamed.
-    if (!awaitResume(control, cancel)) return Result::Cancelled;
-    if (control) control->phase = 7;
     const auto current = [&] {
-        return local.location.current() && keys.location.current() && local.matches(inputName, input.info)
-            && (seal || keys.matches(keyName, credential.info));
+        return from.location.current() && to.location.current() && keys.location.current()
+            && origin.current() && (seal || keys.matches(keyName, credential.info));
     };
+    if (to.vault) {
+        if (!current()) return Result::Changed;
+        struct stat copied{};
+        result = copyArchive(output, sealed, outHash, vaultCopy, copied, cancel, control);
+        if (result != Result::Ok) return result;
+        sealed = copied;
+    }
+
+    // Once the first credential can become visible, finish the whole commit.
+    if (!awaitResume(control, cancel)) return Result::Cancelled;
+    if (!available()) return Result::Exists;
+    if (control) control->phase = 7;
     const auto publish = [&](Stage &stage, const QByteArray &name, struct stat &st) {
         struct stat now{};
         if (!current() || ::fstat(stage.file.fd, &now) || !unchanged(st, now)) return Result::Changed;
@@ -730,7 +886,7 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
         if (result != Result::Ok) return result;
         if (!keysReady()) return Result::Changed;
     }
-    result = publish(output, outputName, sealed);
+    result = publish(to.vault ? vaultCopy : output, outputName, sealed);
     if (result != Result::Ok) return result;
     if (!current() || !keysReady()) return Result::Changed;
     // publish() refreshed sealed with a post-link fstat on the pinned output.

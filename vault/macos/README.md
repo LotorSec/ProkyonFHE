@@ -37,7 +37,9 @@ Find vaults checks directory metadata and the presence of the configuration and 
 
 Lock the vault on the source device first. Preserve the **entire** hidden `.prokyon-vault` directory, its full tree, exact names, configuration and every directory IV. Finder toggles hidden files with **⌘⇧.**. Use a private local destination that preserves the names and permissions. Choose the folder **containing** the hidden directory in Prokyon. Do not merge backing directories, synchronize a live vault, or edit the same copy from more than one device.
 
-The two platforms share the stock forward-mode gocryptfs v2 format used by the Linux vault. This does not transfer Linux settings, drive enrollment, separate recovery keys or file-level passphrases. Keep separately locked files and their credentials together in your recovery plan. Only the outer vault layer opens here.
+The two platforms share the stock forward-mode gocryptfs v2 format used by the Linux vault. This does not transfer Linux settings, drive enrollment, separate recovery keys or file-level passphrases. Only the outer vault layer opens here.
+
+Linux now defaults to [post-quantum archives](../docs/PORTABLE.md) for individual files sent to a vault. A `.pqk` stays encrypted when the Mac opens the vault. Keep a compatible Linux build, the matching external key files and their passphrases for recovery. To work with an ordinary document on both platforms, choose **Vault only** when sending it from Linux. Anyone with access to the unlocked vault can read that document.
 
 ## Scope and limits
 

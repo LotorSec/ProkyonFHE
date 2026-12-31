@@ -10,7 +10,7 @@ Check the vault name and location first. When Prokyon can identify the selected 
 
 | Field | Meaning |
 | --- | --- |
-| File encryption | AES-256-GCM protects file contents in a Prokyon Drive vault. Applications with access to the unlocked view can read them. |
+| File encryption | AES-256-GCM protects file contents in a Prokyon Drive vault. The unlocked view reveals ordinary documents. Inner `.pqk` and `.age` locks remain in place. |
 | New snapshots | Standard or Ninefold applies to future versions. Each older version keeps its original format. Check **Automatic local snapshots** separately to see whether automatic local copies are enabled. |
 | Backup drive | **Approved** means you enrolled a drive for this vault. It can be disconnected or have no current copy. **Not set up** means no drive is enrolled. |
 
@@ -43,10 +43,10 @@ Prokyon checks on startup, after a successful lock, on drive changes and hourly 
 
 1. Lock the active vault. Connect your backup drive, open **Protection → Version history** and choose **Refresh history**. Wait for the scan to finish. The list shows available signed records for the selected vault. With no vault selected, check the vault identifier as well as the date and destination. An empty list can mean a drive is offline. Prokyon verifies the data again during recovery.
 2. Choose **Restore** on the required date and destination. On the original computer, with its local signing key, a listed Standard version needs no key file. Ninefold asks for the original private recovery file. Choose a private, writable parent folder outside the backup. Prokyon creates a new `Prokyon restored …` folder. It leaves the live vault and earlier versions in place.
-3. Select **Open restored vault**. Use the original vault passphrase. Open the document and verify its contents. Copy out the files you want. A copy placed outside a vault will be readable there. Lock the restored vault when done.
+3. Select **Open restored vault**. Use the original vault passphrase. To read a `.pqk`, choose **Unlock file…**, pick a private local destination and use either matching `.pqkey` with its own passphrase. **Export .pqk…** copies the encrypted archive unchanged. Verify the document and lock the restored vault. Readable copies outside it stay readable.
 4. On a replacement computer or without the original local signing key, use **Import version**. Select the intact `v1-…` directory, your separate verification or recovery file and the destination. Use a trusted Linux account with ownership of the exported files. Keep their private permissions and exact names.
 
-History keeps whole encrypted vault versions. Restore a version to retrieve a single file. Standalone files outside the vault, readable originals and individual `.age` files stored elsewhere need their own backup plan. Neither the public verification file nor the private Ninefold key can reset a forgotten passphrase.
+History keeps whole encrypted vault versions. Restore a version to retrieve a single file. **Vault snapshots omit the external file and recovery keys for [post-quantum archives](PORTABLE.md).** Back up both keys for each archive separately. Standalone files and readable originals elsewhere need their own backup plan. Neither the public verification file nor the private Ninefold key can reset a forgotten passphrase or replace a `.pqkey`.
 
 ### Test recovery
 

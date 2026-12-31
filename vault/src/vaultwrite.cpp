@@ -12,9 +12,11 @@
 #include <cstring>
 #include <fcntl.h>
 #include <linux/openat2.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <utility>
 
 namespace VaultWrite {
 namespace {
@@ -24,7 +26,10 @@ struct Fd {
     ~Fd() { if (fd >= 0) ::close(fd); }
     Fd(const Fd &) = delete;
     Fd &operator=(const Fd &) = delete;
+    int release() { return std::exchange(fd, -1); }
 };
+
+constexpr int documentSeals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
 
 // No user-supplied data is interpolated into the XML. An OpenDocument
 // package starts with a stored "mimetype" entry without extra fields.
@@ -86,7 +91,26 @@ QByteArray officeTemplate(bool spreadsheet) {
     return bytes;
 }
 
-bool writeAndVerify(int fd, QByteArrayView data, struct stat &written) {
+struct DocumentBytes {
+    QByteArray data;
+
+    ~DocumentBytes() {
+        if (!data.isEmpty() && data.isDetached()) ::explicit_bzero(data.data(), size_t(data.size()));
+    }
+
+    Result encode(const QString &name, const QString &type, const QString &text) {
+        const bool office = type == "ods" || type == "odt";
+        if (!validName(name) || (!office && type != "txt" && type != "md" && type != "markdown")
+            || !name.endsWith('.' + type) || (office && !text.isEmpty())
+            || text.size() > MaxTextBytes || !text.isValidUtf16() || text.contains(QChar::Null))
+            return Result::Invalid;
+        data = office ? officeTemplate(type == "ods") : text.toUtf8();
+        if (office && data.isEmpty()) return Result::Io;
+        return data.size() <= MaxTextBytes ? Result::Ok : Result::Invalid;
+    }
+};
+
+bool writeAndVerify(int fd, QByteArrayView data, struct stat &written, bool seal = false) {
     qsizetype offset = 0;
     while (offset < data.size()) {
         const auto n = ::write(fd, data.data() + offset, size_t(data.size() - offset));
@@ -94,6 +118,7 @@ bool writeAndVerify(int fd, QByteArrayView data, struct stat &written) {
         if (n <= 0) return false;
         offset += n;
     }
+    if (seal && ::fcntl(fd, F_ADD_SEALS, documentSeals)) return false;
     if (::fsync(fd) || ::fstat(fd, &written) || written.st_size != data.size()) return false;
     std::array<char, 16384> check;
     const auto wipe = qScopeGuard([&] { ::explicit_bzero(check.data(), check.size()); });
@@ -168,15 +193,36 @@ bool validName(const QString &name) {
     return encoded.size() <= 255 && QFile::decodeName(encoded) == name;
 }
 
+bool isSealedDocument(int fd) {
+    struct stat info{};
+    const int seals = ::fcntl(fd, F_GET_SEALS);
+    return seals >= 0 && (seals & documentSeals) == documentSeals
+        && !::fstat(fd, &info) && S_ISREG(info.st_mode) && (info.st_mode & 07777) == 0400
+        && info.st_uid == ::getuid() && !info.st_nlink && info.st_size >= 0 && info.st_size <= MaxTextBytes;
+}
+
+int sealedDocument(const QString &name, const QString &type, const QString &text) {
+    DocumentBytes bytes;
+    if (bytes.encode(name, type, text) != Result::Ok) return -1;
+    Fd file(::memfd_create("document", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    struct stat written{};
+    if (file.fd < 0 || ::fchmod(file.fd, 0400) || !writeAndVerify(file.fd, bytes.data, written, true)
+        || ::lseek(file.fd, 0, SEEK_SET)
+        || !isSealedDocument(file.fd)) return -1;
+    return file.release();
+}
+
 Result create(const Storage::Location &directory, const QString &name,
               const QString &type, const QString &text) {
     const bool folder = type == "folder";
-    const bool office = type == "ods" || type == "odt";
     if (!directory.inode || !directory.device || directory.mountId.isEmpty()
-        || !validName(name) || (!folder && !office && type != "txt" && type != "md" && type != "markdown")
-        || (!folder && !name.endsWith('.' + type)) || ((folder || office) && !text.isEmpty())
-        || text.size() > MaxTextBytes || !text.isValidUtf16() || text.contains(QChar::Null))
+        || (folder && (!validName(name) || !text.isEmpty())))
         return Result::Invalid;
+    DocumentBytes bytes;
+    if (!folder) {
+        const auto result = bytes.encode(name, type, text);
+        if (result != Result::Ok) return result;
+    }
     if (!directory.current()) return Result::Changed;
     open_how how{};
     how.flags = O_CLOEXEC | O_RDONLY | O_DIRECTORY;
@@ -189,13 +235,7 @@ Result create(const Storage::Location &directory, const QString &name,
         if (::mkdirat(dir.fd, entry.constData(), 0700))
             return errno == EEXIST ? Result::Exists : Result::Io;
     } else {
-        QByteArray bytes = office ? officeTemplate(type == "ods") : text.toUtf8();
-        const auto wipe = qScopeGuard([&] {
-            if (!bytes.isEmpty() && bytes.isDetached()) ::explicit_bzero(bytes.data(), size_t(bytes.size()));
-        });
-        if (office && bytes.isEmpty()) return Result::Io;
-        if (bytes.size() > MaxTextBytes) return Result::Invalid;
-        const auto result = publish(dir.fd, directory, entry, bytes);
+        const auto result = publish(dir.fd, directory, entry, bytes.data);
         if (result != Result::Ok) return result;
     }
     if (::fsync(dir.fd) && errno != EINVAL && errno != ENOSYS && errno != EOPNOTSUPP)

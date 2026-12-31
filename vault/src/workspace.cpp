@@ -39,12 +39,14 @@ struct Workspace::Work {
     std::atomic_bool cancel{false};
     Location local, vault;
     bool automatic = false, exporting = false, lockAfter = false, cleared = false;
+    bool protectedWatch = false;
     QStringList folders;
     QString name, type, text;
     QVariantList rows;
     QVariantMap matches;
     QString helper, reason;
     std::shared_ptr<SecretBuffer> secret;
+    std::shared_ptr<WatchKeys> watchKeys;
     qsizetype length = 0;
     int done = 0;
     bool execute(const Storage::Tools &tools, const QString &view, const Location &selected, const QString &key);
@@ -52,10 +54,14 @@ struct Workspace::Work {
 
 Workspace::Workspace(Backend *backend, const Storage::Tools &tools)
     : m_backend(backend), m_local(tools), m_vault(tools), m_inbox(tools) {
+    connect(&m_inbox, &Inbox::changed, this, [this] {
+        if (!m_inbox.active()) m_watchKeys.reset();
+    });
     connect(&m_inbox, &Inbox::candidate, this, [this](const QVariantMap &row) {
         if (running() || m_backend->busy() || m_backend->compute()->busy() || !m_plan.isEmpty()
             || !m_requestPath.isEmpty()) return;
-        if (!authorized(m_inbox.to()) || !same(m_inbox.from(),
+        if (m_inbox.postQuantum() != bool(m_watchKeys)
+            || !authorized(m_inbox.to()) || !same(m_inbox.from(),
                 Backend::folderAt(m_inbox.source(), m_backend->m_tools.runtime))) {
             m_inbox.stop(tr("Auto-protect stopped. Choose the folders again."));
             return;
@@ -63,6 +69,8 @@ Workspace::Workspace(Backend *backend, const Storage::Tools &tools)
         auto job = std::make_shared<Work>();
         job->kind = Work::Copy;
         job->automatic = true;
+        job->protectedWatch = m_inbox.postQuantum();
+        job->watchKeys = m_watchKeys;
         job->local = m_inbox.from();
         job->vault = m_inbox.to();
         job->rows = {row};
@@ -169,7 +177,7 @@ bool Workspace::openFolder() {
 }
 
 void Workspace::refresh() {
-    if (m_backend->busy()) return;
+    if (!m_active || m_backend->busy()) return;
     if (m_local.hasFolder()) m_local.refresh();
     if (m_backend->canBrowse() && !m_vault.busy()) {
         if (m_vault.hasFolder()) m_vault.refresh();
@@ -195,6 +203,53 @@ void Workspace::protect(bool inside, int index, int level) {
     }
     dismiss();
     m_backend->m_single.applyFrom(browser, index, level, !inside && inView ? target : Location{});
+}
+
+bool Workspace::protectSelection(bool inside, const QVariantList &indices) {
+    auto &browser = inside ? m_vault : m_local;
+    if (browser.inVault() != inside) return fail(tr("The selection changed. Select the files again."));
+    return reviewCopies(browser, indices, inside ? browser.fileDirectory() : Location{}, false);
+}
+
+bool Workspace::sendProtected(bool lockAfter) {
+    if (m_export || m_plan.isEmpty() || !same(m_to, m_vault.fileDirectory())
+        || !same(m_from, m_local.preview()) || !m_from.current() || !authorized(m_to))
+        return fail(tr("Folders or selection changed. Review the transfer again."));
+    QVariantList indices;
+    for (const auto &value : std::as_const(m_plan)) indices.append(value.toMap().value("index"));
+    const auto target = m_to;
+    const bool ok = reviewCopies(m_local, indices, target, lockAfter);
+    if (ok) discardPlan();
+    return ok;
+}
+
+bool Workspace::reviewCopies(FileBrowser &source, const QVariantList &indices,
+                             const Location &target, bool lockAfter) {
+    if (indices.isEmpty() || indices.size() > 500 || m_backend->busy() || m_backend->compute()->busy()
+        || source.busy() || (target.inode && !authorized(target)))
+        return fail(tr("Select the file again and check the vault is open."));
+    const auto parent = source.fileDirectory();
+    const auto rows = source.rows();
+    QList<IndividualFile::PortableFile> files;
+    for (const auto &value : indices) {
+        bool valid = false;
+        const int index = value.toInt(&valid);
+        const auto row = rows.value(index).toMap();
+        if (!valid || !ordinary(row) || row["status"] != (source.inVault() ? "inside" : "outside"))
+            return fail(tr("Select individual regular files."));
+        IndividualFile::PortableFile file;
+        file.source = parent.root + '/' + row["name"].toString();
+        file.seal = true;
+        file.vaultFolder = target;
+        file.sourceInVault = source.inVault();
+        if (!(file.sourceInVault ? IndividualFile::identifyVault(file.source, target.mountId, file.token)
+                                 : IndividualFile::identify(file.source, file.token))
+            || !source.unchanged(index))
+            return fail(tr("A file changed. Refresh and review the selection."));
+        files.append(file);
+    }
+    dismiss();
+    return m_backend->m_single.reviewCopies(std::move(files), lockAfter);
 }
 
 bool Workspace::validSetup(const QString &label, const QStringList &folders) {
@@ -257,6 +312,17 @@ bool Workspace::addFolders(const QStringList &folders) {
     job->vault = m_draft;
     run(job, tr("Creating folders in the vault…"));
     return true;
+}
+
+bool Workspace::saveProtected(const QString &name, const QString &type, const QString &text) {
+    if (!authorized(m_draft) || !same(m_draft, m_vault.fileDirectory()))
+        return fail(tr("The destination changed. Choose the folder again."));
+    IndividualFile::PortableFile file;
+    file.vaultFolder = m_draft;
+    if (!file.setDocument(name, type, text))
+        return fail(tr("Use a valid name and at most 1 MiB of text."));
+    dismiss();
+    return m_backend->m_single.reviewCopies({file}, false);
 }
 
 bool Workspace::save(const QString &name, const QString &type, const QString &text) {
@@ -417,6 +483,7 @@ void Workspace::run(const std::shared_ptr<Work> &job, const QString &message) {
                                       selected=m_backend->m_selected, key=m_key] {
         const bool ok = job->execute(tools, view, selected, key);
         job->secret.reset();
+        job->watchKeys.reset();
         job->text.clear();
         return ok;
     });
@@ -457,6 +524,36 @@ bool Workspace::Work::execute(const Storage::Tools &tools, const QString &view,
         if (kind == Compare) {
             const auto match = compareListedFiles(local, leaf, stamp, vault, row["other"].toString(), &cancel);
             matches.insert(leaf, match == FileMatch::Same ? "same" : match == FileMatch::Different ? "different" : "unknown");
+        } else if (protectedWatch) {
+            if (!watchKeys) return false;
+            if (QFile::encodeName(leaf + ".recovery.pqkey").size() > 255) {
+                reason = tr("Shorten the filename to leave room for the encrypted copy, keys and restored name.");
+                return false;
+            }
+            IndividualFile::PortableFile file;
+            file.source = local.root + '/' + leaf;
+            file.seal = true;
+            file.keyFolder = watchKeys->directory;
+            file.keyPath = file.keyFolder.root + '/' + leaf + ".pqkey";
+            file.vaultFolder = vault;
+            struct stat info{};
+            if (!IndividualFile::identify(file.source, file.token)) {
+                reason = tr("Use a regular file you own without group or public write access.");
+                return false;
+            }
+            if (::lstat(QFile::encodeName(file.source), &info) || listedFileStamp(info) != stamp
+                || !local.current() || !current()) {
+                reason = tr("File or folder changed during copy.");
+                return false;
+            }
+            const auto result = IndividualFile::processPortable(file,
+                QByteArrayView(watchKeys->owner->data(), watchKeys->ownerLength),
+                QByteArrayView(watchKeys->recovery->data(), watchKeys->recoveryLength), &cancel);
+            if (result != IndividualFile::Result::Ok) {
+                reason = result == IndividualFile::Result::Exists
+                    ? tr("An archive or key with that name already exists.") : tr("Post-quantum copy failed. Check the keys and free space.");
+                return false;
+            }
         } else if (row.contains("token")) {
             if (!secret || helper.isEmpty() || helper != Storage::fileHelper()) return false;
             IndividualFile::Receipt receipt;
@@ -492,7 +589,8 @@ void Workspace::finished(bool ok) {
         if (job->done > 0)
             m_backend->m_activity.append(job->exporting ? Activity::Exported : Activity::Imported);
         if (job->cleared || (ok && job->lockAfter)) {
-            m_lockSummary = {job->done, int(job->rows.size()), job->exporting, job->cleared};
+            m_lockSummary = {job->done, int(job->rows.size()), job->exporting, job->cleared,
+                             job->protectedWatch && job->done > 0};
             if (!job->cleared) m_backend->m_lockAfter = true;
             else {
                 m_backend->m_activity.append(Activity::TransferInterrupted);
@@ -518,6 +616,7 @@ void Workspace::finished(bool ok) {
         m_notice = tr("%1 of %2 verified. Originals kept.").arg(job->done).arg(job->rows.size());
         if (!ok) m_notice += ' ' + (job->cancel ? tr("Stopped.") : tr("Transfer incomplete. ") + job->reason);
         if (job->exporting) m_notice += ' ' + tr("Exported copies stay readable after locking.");
+        if (job->protectedWatch && job->done > 0) m_notice += ' ' + tr("Back up each pair of keys separately.");
         if (!m_backend->m_lockAfter && m_active) {
             if (!job->automatic) refresh();
             else {
@@ -550,22 +649,48 @@ void Workspace::locked(bool ok) {
     } else {
         m_notice = tr("%1 of %2 verified. Originals kept.").arg(result.verified).arg(result.total);
     }
+    if (result.postQuantum) m_notice += ' ' + tr("Back up each pair of keys separately.");
     if (result.exporting) m_notice += ' ' + tr("Exported copies stay readable after locking.");
     m_error = result.interrupted || !ok;
     emit changed();
 }
 
-bool Workspace::startInbox() {
+bool Workspace::inboxLocations() {
     if (m_inbox.active() || running() || !locations()) return false;
-    const auto from = m_from, to = m_to;
-    discardPlan();
+    const auto from = m_from;
     // Do not implicitly grant the entire home folder or an externally writable inbox.
     struct stat info{};
     if (from.root == m_backend->m_home.root || from.root == QDir::homePath()
         || ::lstat(QFile::encodeName(from.root), &info) || info.st_uid != getuid()
         || (info.st_mode & 0022) || !S_ISDIR(info.st_mode) || !from.current())
         return fail(tr("Choose a dedicated folder you own that others cannot write to."));
+    return true;
+}
+
+bool Workspace::startInbox() {
+    if (!inboxLocations()) return false;
+    const auto from = m_from, to = m_to;
+    discardPlan();
+    m_watchKeys.reset();
     m_inbox.start(from, to, m_view, m_vault.breadcrumb());
+    return m_inbox.active();
+}
+
+bool Workspace::startProtectedInbox() {
+    if (!inboxLocations()) return false;
+    const auto from = m_from, to = m_to;
+    discardPlan();
+    return m_backend->m_single.beginWatch(from, to);
+}
+
+bool Workspace::armWatch(const Location &from, const Location &to, const WatchKeys &keys) {
+    // SingleFile is still prompting, so canBrowse() would report busy here.
+    if (m_inbox.active() || running() || !same(from, m_local.preview()) || !same(to, m_vault.fileDirectory())
+        || !from.current() || !to.current() || !keys.directory.current() || to.mountId != m_mount
+        || m_key.isEmpty() || m_key != m_backend->m_selectedKey || !keys.owner || !keys.recovery
+        || !keys.owner->locked() || !keys.recovery->locked()) return false;
+    m_watchKeys = std::make_shared<WatchKeys>(keys);
+    m_inbox.start(from, to, m_view, m_vault.breadcrumb(), true);
     return m_inbox.active();
 }
 
@@ -608,6 +733,22 @@ bool Workspace::offer(const QString &path) {
     return true;
 }
 
+bool Workspace::protectRequest() {
+    const auto path = m_requestPath;
+    if (path.isEmpty() || m_requestFolder || running() || m_backend->busy()) return false;
+    IndividualFile::PortableFile file;
+    file.source = path;
+    file.vaultFolder = m_vault.fileDirectory();
+    file.seal = true;
+    struct stat info{};
+    if (!authorized(file.vaultFolder) || !m_requestSource.current()
+        || !IndividualFile::identify(path, file.token) || ::lstat(QFile::encodeName(path), &info)
+        || listedFileStamp(info) != m_requestStamp)
+        return fail(tr("The item changed. Select it again in your file manager."));
+    dismissRequest();
+    return m_backend->m_single.reviewCopies({file}, false);
+}
+
 bool Workspace::acceptRequest(bool standalone) {
     const auto path = m_requestPath;
     const auto item = QFileInfo(path);
@@ -620,7 +761,7 @@ bool Workspace::acceptRequest(bool standalone) {
     if (!source.current() || !same(source, Backend::folderAt(source.root, m_backend->m_tools.runtime))
         || ::lstat(QFile::encodeName(path), &info) || listedFileStamp(info) != stamp)
         return fail(tr("The item changed. Select it again in your file manager."));
-    if (standalone && !folder) return m_backend->m_single.review(path, true);
+    if (standalone && !folder) return m_backend->m_single.review(path, true, true);
     if (folder) {
         if (standalone || !m_backend->stageFolder(source)) return fail(tr("Unlock a vault and choose the folder again."));
         emit m_backend->reviewFolderRequested();

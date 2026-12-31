@@ -26,6 +26,7 @@ Rectangle {
     property bool descending: false
     signal newItem(string type)
     signal protectFile(int index)
+    signal protectSelection()
     signal editFile(int index)
     signal shieldFile(int index)
     signal shareFile(int index)
@@ -47,6 +48,7 @@ Rectangle {
     readonly property bool showDate: width >= 385
     readonly property var entries: listed ? ordered(browser.rows) : []
     readonly property var selectable: entries.filter(entry => entry.regular).map(entry => entry.source)
+    readonly property var lockable: entries.filter(e => e.regular && !/\.(age|pqk)$/.test(e.row.name)).map(e => e.source)
     readonly property real selectedBytes: entries.reduce((n, e) => selected.includes(e.source) ? n + e.row.size : n, 0)
     readonly property string oneFile: listed && selected.length === 1 ? (browser.rows[selected[0]]?.name || "") : ""
     readonly property bool needsUnlock: inside && entries.some(e => selected.includes(e.source) && /\.age$/.test(e.row.name))
@@ -77,6 +79,14 @@ Rectangle {
     }
     function toggle(index: int) {
         selected = selected.includes(index) ? selected.filter(i => i !== index) : selected.concat([index])
+    }
+    // The list checkbox also selects encrypted copies for transfer. Ctrl+A
+    // selects just the files we can lock in the focused list or grid.
+    Keys.onPressed: event => {
+        if (event.matches(StandardKey.SelectAll) && listed && idle && !search.activeFocus) {
+            selected = lockable.slice()
+            event.accepted = true
+        }
     }
     function endSearch() {
         search.visible = false
@@ -306,13 +316,14 @@ Rectangle {
                 spacing: 2
                 ActionButton {
                     id: create
-                    visible: pane.inside && (!pane.oneFile || !pane.compact); objectName: pane.prefix + "NewFile"; text: qsTr("New file")
+                    visible: pane.inside && (!pane.selected.length || (!!pane.oneFile && !pane.compact))
+                    objectName: pane.prefix + "NewFile"; text: qsTr("New file")
                     glyph: "plus"; primary: true; arrow: true; enabled: pane.editable
                     onClicked: createMenu.popup(create, 0, create.height)
                 }
                 ActionButton {
                     objectName: pane.prefix + "NewFolder"
-                    visible: pane.inside && !pane.oneFile; text: qsTr("New folder"); glyph: "folder"; enabled: pane.editable
+                    visible: pane.inside && !pane.selected.length; text: qsTr("New folder"); glyph: "folder"; enabled: pane.editable
                     onClicked: pane.newItem("folder")
                 }
                 ActionButton {
@@ -324,14 +335,22 @@ Rectangle {
                 }
                 ActionButton {
                     objectName: pane.prefix + "ProtectFile"
-                    visible: !pane.inside || (!!pane.oneFile && !pane.oneFile.endsWith(".pqk"))
+                    visible: !pane.inside || pane.selected.length > 0
                     // File extensions suggest an action, not a verified protection state.
-                    readonly property bool opening: pane.oneFile.endsWith(".age") || pane.oneFile.endsWith(".pqk")
-                    text: pane.oneFile.endsWith(".share.age") ? qsTr("Receive…") : opening ? qsTr("Unlock file…") : pane.inside ? qsTr("Lock file…") : qsTr("Lock in current folder…")
+                    readonly property bool multiple: pane.selected.length > 1
+                    readonly property bool mixed: multiple && !pane.selected.every(i => pane.lockable.includes(i))
+                    readonly property bool portable: pane.oneFile.endsWith(".pqk")
+                    readonly property bool opening: pane.oneFile.endsWith(".age") || portable
+                    readonly property bool pqMissing: (multiple || portable) && !backend.singleFile.pqAvailable
+                    text: pqMissing ? qsTr("Post-quantum unavailable")
+                        : mixed ? qsTr("Deselect .age and .pqk files")
+                        : multiple ? qsTr("Post-quantum (%1)…").arg(pane.selected.length)
+                        : pane.oneFile.endsWith(".share.age") ? qsTr("Receive…") : opening ? qsTr("Unlock file…")
+                        : pane.inside ? qsTr("Lock file…") : qsTr("Lock in current folder…")
                     glyph: opening ? "unlock" : "lock"
-                    enabled: pane.idle && !!pane.oneFile && backend.singleFile.available && !pane.isKey(pane.oneFile)
-                             && (!pane.oneFile.endsWith(".pqk") || (!pane.inside && backend.singleFile.pqAvailable))
-                    onClicked: pane.protectFile(pane.selected[0])
+                    enabled: pane.idle && backend.singleFile.available && !pqMissing && !mixed
+                             && (multiple || (!!pane.oneFile && pane.selectable.includes(pane.selected[0])))
+                    onClicked: multiple ? pane.protectSelection() : pane.protectFile(pane.selected[0])
                 }
                 Item { Layout.fillWidth: true }
                 IconButton {

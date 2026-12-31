@@ -2,7 +2,7 @@
 
 Prokyon is an encrypted file vault for Linux and macOS. Keep the vault locked while an AI agent works elsewhere on your computer. On Linux, a separate file lock can protect selected documents even while the vault is open. [What an AI agent can still read](docs/ENCRYPTION.md#what-an-ai-agent-can-still-do).
 
-For long-term copies, the [optional Linux archive format](docs/PORTABLE.md) uses AES-256-GCM for file contents, ML-KEM-1024 for key establishment and two post-quantum signatures, ML-DSA-87 and SLH-DSA. This experimental format applies to files you explicitly protect with it.
+**Post-quantum is the Linux default** for sending individual files to the vault, locking files in their current folder, Auto-protect and new notes. Each [experimental archive](docs/PORTABLE.md) uses AES-256-GCM for file contents, ML-KEM-1024 for key establishment and ML-DSA-87 and SLH-DSA for signatures. Choose a separate key folder outside the vault. If the required tools are missing, the action stops. Prokyon never silently switches to a classic lock or a vault-only copy.
 
 Linux desktop preview **0.4.0-preview.1** · In active development · [MIT](LICENSE) · [LotorSec](https://github.com/LotorSec)
 
@@ -14,9 +14,9 @@ The launcher shows **Prokyon**. **Workspace** puts your computer on the left and
 
 ## Everyday controls
 
-- **Protect with Prokyon** opens a review from Dolphin or Thunar. Choose where the copy goes. The file manager cannot approve the transfer.
-- **Auto-protect** watches a dedicated folder for new files while your vault is open. It keeps readable originals. [What gets copied](docs/EXPERIENCE.md#auto-protect).
-- **[Edit](docs/EDITOR.md)** opens text and Markdown directly from the vault. On Linux, save a revision alongside the original.
+- **Protect with Prokyon** opens a review from Dolphin or Thunar. For an ordinary file, choose a `.pqk` copy here or in the open vault. Folder requests use the whole-folder import. The file manager cannot approve the transfer.
+- **Auto-protect** watches a dedicated folder for new files while your vault is open. With the default protection, it holds two passphrases in locked RAM for the watch session. Stop watching or lock the vault to end it. [What gets copied](docs/EXPERIENCE.md#auto-protect).
+- **[Edit](docs/EDITOR.md)** opens ordinary text and Markdown files directly from the vault. An archived note needs its own key and passphrase to restore.
 - **[Shield](docs/SHIELD.md)** lets one compatible local command-line tool read one file for a limited time in an isolated Linux process. It cannot restrict an assistant you already have running.
 - **[Encrypted sharing](docs/SHARING.md)** creates an offline package for one recipient. Verify their public key before sending.
 - **Ctrl+Shift+L** requests a lock and ends temporary access in this app. Check the result. If a document holds the vault open, close it and retry.
@@ -24,7 +24,9 @@ The launcher shows **Prokyon**. **Workspace** puts your computer on the left and
 
 ## What the vault protects
 
-Prokyon protects files on a lost or stolen drive and helps limit what software running under your account can read. A locked vault encrypts the contents and names of files stored inside it. A separate file passphrase lets you open the vault while keeping selected documents locked.
+Prokyon protects files on a lost or stolen drive and helps limit what software running under your account can read. A locked vault encrypts the contents and names of files stored inside it. Opening the vault reveals its filenames. An inner `.pqk` archive still requires a matching key and passphrase. The names of external key files can also reveal the original filenames.
+
+The vault format stays the same. Existing files keep their current protection. Direct writes through the Linux mount and whole-folder imports use vault encryption alone. The [macOS preview](macos/README.md#moving-a-vault-between-linux-and-macos) opens that same outer layer. Use a compatible Linux build to unlock an inner `.pqk`.
 
 The experimental [Compute preview](docs/ENCRYPTION.md#giving-an-assistant-one-answer) explores a narrower way to share information with AI tools. You can approve one calculation and decide separately whether to release its answer. The preview uses generated records and has no general document reader or live AI connection.
 
@@ -35,51 +37,63 @@ The experimental [Compute preview](docs/ENCRYPTION.md#giving-an-assistant-one-an
 
 1. Choose **Create vault** on the right. For a second vault, lock the first one and choose **New vault** in the sidebar. Pick a separate parent folder. The vault leaves existing files in that folder alone.
 2. Give the vault a local name, choose starter folders and set a unique passphrase. Save it somewhere separate. There is no reset. Unlock during the same session to create the starter folders. You can also add them later with **Manage folders**.
-3. Select test files under **This computer** on the left. Open the destination folder on the right, then choose **Send to…**. Review the names, sizes, destination and protection before confirming. **Vault** stores a regular copy in the encrypted folder. **Double lock** adds a separate passphrase to each selected file. The copies in one batch share that additional passphrase.
-4. Check the result. **Compare folders** compares the contents of same-name regular files in the two displayed folders. A separately locked file has a different name and different bytes. To test that copy, use **Unlock file** with its additional passphrase.
-5. Close open documents and press **Ctrl+L**. Wait for **Locked**. A red **Unlocked** or busy state means the readable view may still be open. Unlock again, read your test file, then [make a backup and practice restoring it](docs/RECOVERY-CARD.md).
+3. Select a disposable document such as `Notes.pdf` under **This computer**. Open the destination folder on the right. Choose **Send to…**, check the proposed `Notes.pdf.pqk` and leave **Post-quantum** selected. Choose **Send and verify**.
+4. Pick a private, writable key folder separate from the source and outside the vault. Set a file passphrase and a different recovery passphrase, each at least 15 characters. Keep them separate from the vault passphrase. Wait for verification with both keys. The key folder should contain `Notes.pdf.pqkey` and `Notes.pdf.recovery.pqkey`.
+5. Press **Ctrl+L** and wait for **Locked**. Close any documents holding the vault open and retry if necessary. Unlock the vault, select `Notes.pdf.pqk` and choose **Unlock file…**. Choose a private local destination, select either key and enter its own passphrase. Compare `Restored Notes.pdf` with the original. Test the other key in a different folder, move the recovery key offline and [practice restoring a backup](docs/RECOVERY-CARD.md).
 
-**Sending keeps the originals.** Locking the vault leaves outside copies readable. Exports require confirmation and create additional readable files. A batch stops on an error and keeps earlier successful copies. Existing names are never overwritten.
+**Sending keeps the originals.** Locking the vault leaves outside originals and readable exports accessible. **Export .pqk…** copies the encrypted archive as it stands. **Unlock file…** produces readable bytes. **Compare folders** checks same-name ordinary files. It cannot validate an archive against the original.
 
-**Check the verified count.** If a lock interrupts a transfer, Workspace reports how many copies verified before it stopped. A locked vault alone does not confirm the transfer finished. Keep the originals and check the destination before retrying. Activity records the interruption without listing filenames. These notices last only for the current session.
+**For a batch**, select up to 500 ordinary files in one pane. **Ctrl+A** selects eligible listed files in the focused pane. **Send to…** puts the archives in the vault. The **Post-quantum** button with the selection count puts them beside their originals. The selection shares two passphrases, and every file gets its own pair of keys. Back up every pair. Existing names are never overwritten.
+
+**Check the verified count.** A failed or interrupted batch can leave earlier successful copies and some new files in the key folder. Check both locations before retrying. A locked vault alone does not confirm the transfer finished.
 
 ### Create files inside an open vault
 
-Use **New file** for a text file, Markdown note, blank OpenDocument text document or spreadsheet. Use **Ctrl+N** for plain text, **Ctrl+Shift+N** for a folder and **Ctrl+S** to save a new note. The built-in editor accepts up to 1 MiB of UTF-8 text. Save often. Escape keeps a nonempty draft open. Locking discards unsaved drafts, including when the vault closes after 15 minutes of inactivity. Typing alone does not count as vault access. **Ctrl+O** opens the displayed vault folder in your file manager. External editors may keep their own recent-file lists, backups or temporary copies.
+Use **New file** for a text file, Markdown note, blank OpenDocument text document or spreadsheet. **Ctrl+N** starts a text file and **Ctrl+Shift+N** creates a folder. Choose **Save .pqk in vault** or press **Ctrl+S**. The default save creates an archive such as `Journal.md.pqk` in the vault and two key files outside it. The draft supplies the contents directly, so there is no separate `Journal.md` left beside the archive. Complete the key prompts and check the result.
 
-The two panes show up to 500 entries per directory and omit hidden names. Use **Ctrl+R** to refresh. Transfers operate on individual files. For a whole folder, use the folder copy workflow in **Drives**. Export requires a local folder you own on a filesystem supporting unnamed temporary files. The Resilient preset combines a post-quantum file lock and a whole-vault Ninefold backup. You can still use the existing **Files**, **Drive** and **Compute** views from the menu.
+Choose **Vault only** to work with an ordinary file from the unlocked folder. The built-in editor accepts up to 1 MiB of UTF-8 text. Locking discards unsaved drafts, including when the vault closes after 15 minutes of inactivity. Typing alone does not count as vault access. **Ctrl+O** opens the displayed vault folder in your file manager. External editors can keep recent-file lists, backups or temporary copies.
+
+The two panes show up to 500 entries per directory and omit hidden names. Use **Ctrl+R** to refresh. Transfers operate on individual files. For a whole folder, use **Drive → Add folder**. Export requires a local folder you own on a filesystem supporting unnamed temporary files.
 
 For an external disk, [pair the mounted drive](docs/DRIVE_PAIRING.md) to recognize it later. Pairing and encryption are separate actions. Only content saved through the unlocked vault view is encrypted by that vault.
 
 ## Choose a lock level
 
-In Workspace, select one local file and choose **Protect**. **Standard** creates a passphrase-protected `.age` copy. **Advanced** creates an experimental `.pqk` copy with separate file and recovery credentials. **[Resilient](docs/RESILIENT.md)** also puts that archive in the open vault, locks the vault and saves a Ninefold recovery version. It needs the optional PQ tools, an open vault, a separate key folder and an existing Ninefold setup. Allow space for two archives and the full backup. Ninefold adds recovery options. It does not increase the cipher’s key size.
+In Workspace, **Protection for this transfer** starts at **Post-quantum**. Choose **Vault only** for an ordinary copy or to transfer an existing archive unchanged. Choose **Double lock** for a classic `.age` copy. In those two modes, you can adjust individual rows. All Double lock rows share one additional passphrase. Use a separate transfer for post-quantum files.
 
-In **Files**, choose **Preview folder**, select a level on the file’s row and click **Lock**. Confirm the destination and wait for verification. The **Protection** column describes the current location. The **Lock level** column describes your next action.
+**Drive → Encrypt a copy** and [`prokyon copy`](docs/TERMINAL.md#try-a-complete-workflow) request a post-quantum archive in the vault root. Confirm the key setup on the desktop and wait for verification. **Vault-only copy** and `prokyon copy --vault-only` keep the original filename and use vault encryption alone.
+
+In **Files**, choose **Preview folder** or **Browse vault**, review the file’s **Lock level** and choose **Lock**. The **Protection** badge describes the current location. Files inside the vault offer Post-quantum or Double lock.
 
 | Choose | What you get | What to keep |
 |---|---|---|
-| **File lock** | A portable `.age` copy beside the original. Its filename stays visible. | A file passphrase |
+| **Post-quantum** (default) | An experimental `.pqk` beside the original, or inside the vault for **Send to…**. | The archive, its two encrypted `.pqkey` files and their distinct passphrases. Either matching pair can restore it. |
+| **Classic (.age)** | A portable `.age` copy beside the local original. Its filename stays visible. | A file passphrase |
 | **Double lock** | An `.age` copy inside the vault. Opening the vault reveals an encrypted file. | Separate vault and file passphrases |
 | **With recovery** | Double lock, then close the vault and make a Ninefold snapshot of the **entire vault**. | Both passphrases, the snapshot and its separate recovery file |
-| **Post-quantum** | An experimental standalone `.pqk` archive beside the original. Available in the [PQ build](docs/BUILD.md#add-post-quantum-files). | The archive and either matching `.pqkey` with its own passphrase |
+
+**[Resilient](docs/RESILIENT.md)** in Workspace saves a local `.pqk`, copies it into the open vault, locks the vault and saves a Ninefold recovery version. It requires an existing Ninefold setup. Allow space for both archives and the whole-vault backup.
 
 <details>
 <summary>See the file controls and location badges</summary>
 
 ![Files view with an outside-vault location badge and a lock level per row](docs/lock-levels.png)
 
-The file controls above are from a Qt test using generated sample documents. A suffix alone cannot verify the contents.
+The screenshot shows an earlier Qt test with generated documents. Current lock levels default to Post-quantum. A suffix alone cannot verify the contents.
 
 </details>
 
 ### Lock one file in its current folder
 
-**File lock** and **Double lock** ask before removing a readable original after verification. **With recovery** and **Post-quantum** leave it in place. A readable export stays readable after you lock the vault. Removing a file cannot guarantee erasure of previous copies, snapshots or application caches.
+Select **Lock in current folder…** for a local file or **Lock file…** for an ordinary file inside the vault, then **Post-quantum copy here (.pqk)**. For a local file you can also use **Files → Lock file** or [`prokyon lock-file`](docs/TERMINAL.md#lock-a-single-file). Follow the [key and verification steps](docs/PORTABLE.md#first-use).
+
+**Post-quantum** and **With recovery** keep the readable original. An original inside the vault is still readable whenever the vault opens. The single-file **Classic** and **Double lock** workflows ask before removing a readable original after verification. Removing a file cannot guarantee erasure of previous copies, snapshots or application caches.
 
 ## Recovery you can rehearse
 
 **Standard** takes an encrypted copy and signs the version record. **Ninefold** adds redundancy. Any five complete, valid pieces from a version can rebuild its encrypted vault with the signed record and matching recovery file. Four pieces are insufficient. The vault passphrase is still required.
+
+**Keep a separate backup of your `.pqkey` files.** Restoring a vault brings back its `.pqk` archives. The external keys and their passphrases remain your responsibility.
 
 One version stores all nine pieces together. If that disk fails, all nine can go with it. Use [automatic snapshots and a second drive](docs/PROTECTION.md), keep independent offline copies, and put your private Ninefold recovery file somewhere separate. **That recovery file contains an unencrypted private key.**
 

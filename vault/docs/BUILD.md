@@ -14,6 +14,7 @@ Use your distribution’s development packages and a recent Linux desktop sessio
 
 - **Desktop** — Qt 6 development files for Core, Gui, Network, DBus, Concurrent, Qml, Quick, QuickControls2, Test and QuickTest. Include QML runtime modules for Quick Controls Material, Templates, Layouts and Shapes, the SVG image plugin and your desktop’s Qt platform plugin. Qt 6.12.1 was tested.
 - **Build tools** — Bash, Git or a source ZIP, curl, tar, gzip, GNU coreutils, CMake 3.21 or newer, Ninja, pkg-config, GCC with C++17 support, Python 3 and Go 1.27.5 or newer on `PATH`. Install the development files for OpenSSL 3 or newer, libsodium, libzip 1.6 or newer and Zstandard.
+- **Post-quantum files (default)** — Install `uv`, CPython 3.14 with Zstandard support and an `/usr/bin/openssl` that lists `SLH-DSA-SHA2-256s` under `list -signature-algorithms`. The reference system used OpenSSL 4.1.1. Only the [base build](#add-post-quantum-files) skips these requirements.
 - **Vault** — gocryptfs (tested with 2.7), FUSE 3 with `/usr/bin/fusermount3` and user access to `/dev/fuse`. The app needs a private, absolute `XDG_RUNTIME_DIR`, a D-Bus session and a working file chooser portal. Use a local filesystem with Unix permissions. Linux must support `openat2`. Individual file locks outside the vault require a destination with unnamed temporary file support.
 - **[Shield](SHIELD.md)** — install libseccomp development files (2.5 or later) before configuring CMake and Bubblewrap at `/usr/bin/bwrap`. The kernel must allow unprivileged user namespaces. Missing support disables the tool launch. Check the Shield test output for skips.
 - **Tests** — `dbus-run-session`, a writable temporary directory and a second writable mount for the recovery fixture. If the checkout and `/tmp` share a mount, the fixture uses `/dev/shm`. Install `desktop-file-validate` and make Python 3.14 available to CMake to include both installer suites.
@@ -30,7 +31,9 @@ bash bin/test
 build/cpu/prokyon open
 ```
 
-The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules in [filelock](../filelock/go.mod). It uses a local gocryptfs executable. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
+The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules in [filelock](../filelock/go.mod). It also installs [hash-pinned dependencies](../pq/requirements.lock) into `pq/.venv` and builds the encrypted count and sum helper. Keep the checkout and virtual environment in place. The source build embeds their paths.
+
+The app uses a local gocryptfs executable. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
 
 [Tests](../bin/test) use temporary settings, a private session bus, real FUSE mounts and offscreen rendering. Wait for CTest to pass and the final diagnostic to show `"ok":true`. Check `build/cpu/Testing/Temporary/LastTest.log` for skipped cases. If the desktop has rendering issues, try `QT_QUICK_BACKEND=software LIBGL_ALWAYS_SOFTWARE=1 build/cpu/prokyon open`.
 
@@ -40,15 +43,17 @@ The default build inherits the caller’s CPU affinity. For installations that a
 
 ## Add post-quantum files
 
-For experimental [streaming archives](PORTABLE.md) and the owner approval preview, install `uv`, CPython 3.14 with Zstandard support and an `/usr/bin/openssl` that lists `SLH-DSA-SHA2-256s` under `list -signature-algorithms`. The reference system used OpenSSL 4.1.1. From `vault/`, run the following.
+`bash bin/build` includes experimental [streaming archives](PORTABLE.md) and the owner approval preview by default. Existing scripts can keep using `bash bin/build --with-pq`. Both commands stop if a required dependency or helper fails.
+
+For a base build, use `bash bin/build --without-pq`. It can still open `.age` files and supports [`lock-file --age`](TERMINAL.md#lock-a-single-file) and [`copy --vault-only`](TERMINAL.md#try-a-complete-workflow). It cannot create or open `.pqk` archives. The default `lock-file` and `copy` requests fail if post-quantum support is unavailable. Keep a tested PQ build available for any archives you already have.
+
+To restore post-quantum support after a base build, install the [prerequisites](#prerequisites) and rebuild the same target from `vault/`.
 
 ```bash
-bash bin/build --with-pq
+bash bin/build
 bash bin/test
 build/cpu/prokyon open
 ```
-
-This rebuilds the same target, installs [hash-pinned dependencies](../pq/requirements.lock) into `pq/.venv` and builds the encrypted count and sum helper. Keep the checkout and virtual environment in place. This source build embeds their paths. Running `bash bin/build` again disables the optional runtime, so retain a tested PQ build if you have created archives.
 
 ### Reproduce the Python checks
 
@@ -103,4 +108,4 @@ The scripts under [pq/linux](../pq/linux/) test packaging and upgrades for a sep
 
 Original Prokyon and Ninefold code is [MIT-licensed](../LICENSE) by LotorSec. The license credits the Omarchy app templates. See the [ProkyonFHE, gocryptfs, SEAL, HEXL and cpu_features notices](../licenses/) and [age and Go dependency notices](../filelock/README.md#licenses). Dependencies retain their own terms. The Prokyon artwork belongs to its owner.
 
-The packed selector retains the [Ninefold Compute contributors’ notice](../licenses/selector-MIT.txt). The optional Python runtime installs [zfec 1.6.0.0](https://pypi.org/project/zfec/1.6.0.0/) for erasure coding. Its distribution offers GPL v2 or later or TGPPL v1.0 or later. Review the terms in that distribution before bundling a runtime. This checkout contains the dependency pins and no bundled wheels.
+The packed selector retains the [Ninefold Compute contributors’ notice](../licenses/selector-MIT.txt). The default Python runtime installs [zfec 1.6.0.0](https://pypi.org/project/zfec/1.6.0.0/) for erasure coding. Its distribution offers GPL v2 or later or TGPPL v1.0 or later. Review the terms in that distribution before bundling a runtime. This checkout contains the dependency pins and no bundled wheels.

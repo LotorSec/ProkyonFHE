@@ -1,5 +1,12 @@
 # Prokyon Vault desktop previews
 
+## Unreleased Linux changes
+
+- Selected files, Drive imports, new documents and Auto-protect default to a [post-quantum archive](PORTABLE.md). Existing originals stay in place. Each archive needs its own key files outside the vault. Keep an offline backup.
+- [Terminal](TERMINAL.md) users should check their scripts. `copy`, `copy-folder` and `lock-file` request desktop review. Use `copy --vault-only` or `copy-folder --vault-only` for an immediate vault-only import. Use `lock-file --age` for a classic file lock.
+- The [Linux build](BUILD.md) now includes the post-quantum runtime by default. An explicit `--without-pq` build can still open the outer vault and use classic actions.
+- Existing files, direct writes to the unlocked mount and recursive folder imports retain their current protection. The macOS preview has no post-quantum reader.
+
 ## 0.4.0 preview
 
 The [workspace](../README.md) keeps your vaults in a sidebar and shows local and protected files side by side. The [platform guide](EXPERIENCE.md) explains which features are available in each build and what stays readable when you lock.

@@ -124,7 +124,8 @@ Result scan(int source, const struct stat &destinationParent, Entry &folder, con
                     return Result::Invalid;
                 continue;
             }
-            if (name == "gocryptfs.conf" || name == "gocryptfs.diriv" || name.endsWith(".prokyon-key"))
+            if (name == "gocryptfs.conf" || name == "gocryptfs.diriv" || name.endsWith(".prokyon-key")
+                || name.endsWith(".pqkey") || name.endsWith(".identity"))
                 return Result::Invalid;
         }
 

@@ -338,6 +338,12 @@ private slots:
         QVERIFY(put(path + "/nested/gocryptfs.conf", "config"));
         QCOMPARE(copy(path), CopyResult::Invalid);
         QVERIFY(QFile::remove(path + "/nested/gocryptfs.conf"));
+        for (const auto *name : {"file.pqkey", "file.recovery.pqkey", "private.identity", "backup.prokyon-key"}) {
+            const auto credential = path + "/nested/" + name;
+            QVERIFY(put(credential, "synthetic credential"));
+            QCOMPARE(copy(path), CopyResult::Invalid);
+            QVERIFY(QFile::remove(credential));
+        }
         QVERIFY(QFile::link(path, files.filePath("alias")));
         QCOMPARE(copy(files.filePath("alias")), CopyResult::Invalid);
         QVERIFY(QFile::link(files.filePath("alias"), path + "/link"));

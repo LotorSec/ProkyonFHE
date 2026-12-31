@@ -122,6 +122,8 @@ with temporary_desktop() as root:
     assert b"files enter" in help_text and b"ninefold" in help_text
     assert all(cmd in help_text for cmd in (b"protection", b"history", b"snapshot", b"recover VERSION_ID"))
     assert all(cmd in help_text for cmd in (b"select folder PATH", b"copy-folder PATH", b"forget-folder FOLDER_ID"))
+    assert b"copy --vault-only FILE" in help_text and b"copy-folder --vault-only PATH" in help_text
+    assert all(cmd in help_text for cmd in (b"lock-file PATH", b"lock-file --post-quantum PATH", b"lock-file --age PATH"))
     assert run("status")["openViews"] == 0
     run("label", "--pin", ok=False)
     run("select", "folder-" + "F" * 64, ok=False)
@@ -152,10 +154,12 @@ with temporary_desktop() as root:
         run("vaults", ok=False)
         run("files", "folder", ".", ok=False)
         run("select", "folder", ".", ok=False)
+        for flags in ((), ("--vault-only",)):
+            assert "prokyon connect" in run("copy", *flags, "test.txt", ok=False)["error"]
         run("copy-folder", ".", ok=False)
-        run("lock-file", ".", ok=False)
+        for flags in ((), ("--post-quantum",), ("--age",)):
+            assert "prokyon connect" in run("lock-file", *flags, "test.txt", ok=False)["error"]
         run("unlock-file", "test.age", ok=False)
-        run("lock-file", "--post-quantum", "test.txt", ok=False)
         run("unlock-file", "test.pqk", ok=False)
         run("forget-folder", "folder-" + "a" * 64, ok=False)
         run("theme", "dark", ok=False)
@@ -163,7 +167,8 @@ with temporary_desktop() as root:
         candidate = home / "a file with spaces.txt"
         candidate.write_bytes(b"untouched")
         subprocess.run([desktop, "protect", candidate], env=env, timeout=10, check=True)
-        assert candidate.read_bytes() == b"untouched" and not candidate.with_suffix(".txt.age").exists()
+        assert candidate.read_bytes() == b"untouched"
+        assert not candidate.with_suffix(".txt.age").exists() and not candidate.with_suffix(".txt.pqk").exists()
         assert not run("status")["paired"]
         assert run("lock")["openViews"] == 0
     finally:
@@ -217,18 +222,55 @@ with temporary_desktop() as root:
         assert run("status")["canCreate"]
         # Paired requests may ask the desktop to open a prompt, never
         # supply a single-file password or confirm a deletion in the shell.
+        pq_available = False
         if os.environ.get("FILE_HELPER"):
             source = home / "standalone.txt"
             source.write_bytes(b"only synthetic files")
-            assert run("lock-file", source.name)["reviewRequested"]
-            assert run("status")["busy"]
-            run("lock-file", source.name, "extra", ok=False)
-            run("lock-file", "--post-quantum", source.name, "extra", ok=False)
-            assert run("lock")["openViews"] == 0
-            assert not run("status")["paired"]
+            for flags in ((), ("--post-quantum",), ("--age",)):
+                run("lock-file", *flags, source.name, "extra", ok=False)
+            for flag in ("--post-quantum", "--age"):
+                run("lock-file", flag, ok=False)
+                run("unlock-file", flag, source.name, ok=False)
+            run("lock-file", "--post-quantum", "--age", source.name, ok=False)
+
+            def request_review(*args, prompt=False):
+                response = run(*args)
+                assert response["reviewRequested"] and "verified" not in response
+                # The isolated bus has no portal to keep a PQ key chooser open.
+                if prompt:
+                    assert run("status")["busy"]
+                assert run("lock")["openViews"] == 0
+                assert not run("status")["paired"]
+                pair()
+
+            # A conflicting .pqk must stop the default request, even when
+            # a new .age would be possible. Only --age may choose that path.
+            archive = home / "standalone.txt.pqk"
+            archive.write_bytes(b"existing archive")
+            error = run("lock-file", source.name, ok=False)["error"]
+            assert run("lock-file", "--post-quantum", source.name, ok=False)["error"] == error
+            pq_available = "Post-quantum file support is unavailable" not in error
+            if os.environ.get("PROKYON_TEST_UNIFIED_BRIDGE") == "1":
+                assert pq_available
+            request_review("lock-file", "--age", source.name, prompt=True)
+            legacy = home / "legacy.age"
+            legacy.write_bytes(b"existing legacy copy")
+            request_review("unlock-file", legacy.name, prompt=True)
+            assert legacy.read_bytes() == b"existing legacy copy" and not (home / "legacy").exists()
+            if pq_available:
+                request_review("unlock-file", archive.name)
+                assert not (home / "Restored standalone.txt").exists()
+            else:
+                assert run("unlock-file", archive.name, ok=False)["error"] == error
+            assert archive.read_bytes() == b"existing archive"
+            archive.unlink()
+            for flags in ((), ("--post-quantum",)):
+                if pq_available:
+                    request_review("lock-file", *flags, source.name)
+                else:
+                    assert run("lock-file", *flags, source.name, ok=False)["error"] == error
             assert source.read_bytes() == b"only synthetic files"
-            assert not (home / "standalone.txt.age").exists()
-            pair()
+            assert not (home / "standalone.txt.age").exists() and not archive.exists()
             run("unlock-file", source.name, ok=False)
             run("show", "drive")
         # A separate parent process does not inherit the approval even on
@@ -259,6 +301,7 @@ with temporary_desktop() as root:
         run("snapshot", ok=False)  # No vault yet.
         run("select", "0", ok=False)
         run("copy", "fixture.txt", ok=False)
+        run("copy", "--vault-only", "fixture.txt", ok=False)
         interactive("create", mismatch=True)
         interactive("create", cancel=True)
         assert run("status")["canCreate"]
@@ -274,8 +317,24 @@ with temporary_desktop() as root:
         run("select", "home", ok=False)
         source = home / "fixture.txt"
         source.write_bytes(b"private copy fixture")
-        assert run("copy", "./fixture.txt")["verified"]
-        run("copy", "fixture.txt", ok=False)
+        run("copy", "--vault-only", ok=False)
+        run("copy", "--vault-only", source.name, "extra", ok=False)
+        run("copy", "--age", source.name, ok=False)
+        if pq_available:
+            request_review("copy", "./fixture.txt")
+            interactive("unlock")
+        else:
+            assert "Post-quantum file support is unavailable" in run("copy", source.name, ok=False)["error"]
+        for name in ("file.pqkey", "private.identity"):
+            credential = home / name
+            credential.write_bytes(b"synthetic credential")
+            run("copy", name, ok=False)
+            run("copy", "--vault-only", name, ok=False)
+        assert not run("files", "vault")["rows"]
+        assert source.read_bytes() == b"private copy fixture"
+        assert not (home / "fixture.txt.pqk").exists()
+        assert run("copy", "--vault-only", "./fixture.txt")["verified"]
+        run("copy", "--vault-only", source.name, ok=False)
         row = run("files", "vault")["rows"][0]
         assert row["status"] == "inside" and "stamp" not in row
         for folder in (".", "./", "../home/", str(home)):
@@ -376,9 +435,16 @@ with temporary_desktop() as root:
         run("forget-folder", folder_id, ok=False)
         run("select", "folder", str(second), ok=False)
         (second / "alias").symlink_to(first / "notes.txt")
-        run("copy-folder", str(second), ok=False)
-        assert run("copy-folder", first.name)["verified"]
-        run("copy-folder", first.name, ok=False)
+        run("copy-folder", "--vault-only", ok=False)
+        run("copy-folder", "--vault-only", str(second), ok=False)
+        review = run("copy-folder", first.name)
+        assert review["reviewRequested"] and "verified" not in review
+        assert run("lock")["openViews"] == 0
+        pair()
+        interactive("unlock")
+        assert not run("files", "vault")["rows"]
+        assert run("copy-folder", "--vault-only", first.name)["verified"]
+        run("copy-folder", "--vault-only", first.name, ok=False)
         assert run("lock")["openViews"] == 0
         summary = run("status")
         assert not summary["paired"] and "drive" not in summary and "target" not in summary
@@ -455,7 +521,8 @@ with temporary_desktop() as root:
         while marker.exists():
             assert time.monotonic() < deadline and screen.poll() is None, "No review on startup"
             time.sleep(.05)
-        assert candidate.read_bytes() == b"untouched" and not candidate.with_suffix(".txt.age").exists()
+        assert candidate.read_bytes() == b"untouched"
+        assert not candidate.with_suffix(".txt.age").exists() and not candidate.with_suffix(".txt.pqk").exists()
         screen.terminate()
         screen.wait(timeout=8)
 

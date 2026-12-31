@@ -10,14 +10,15 @@
 
 | Task | Linux | Apple silicon preview |
 |---|---|---|
-| Keep a folder private | Create or select a vault and send files into it | Same encrypted format, no Finder mount |
-| Protect from a file manager | Dolphin service menu or Thunar Send To opens a review | Use the workspace |
-| Copy new files automatically | Auto-protect while unlocked | Available for one open session |
-| Edit without a manual export | [Save a revision](EDITOR.md) as a new note | Replace the note after a revision check |
+| Keep a folder private | Send selected files as `.pqk` archives by default. Whole-folder imports and writes through the mount use only vault encryption. | Same outer vault format, no Finder mount |
+| Protect from a file manager | Dolphin service menu or Thunar Send To opens a review. Choose the current folder or the vault for a file archive. | Use the workspace |
+| Copy new files automatically | Auto-protect creates a verified `.pqk` per eligible file by default | Vault encryption for one open session |
+| Create a note | **Save .pqk in vault** by default, or explicitly choose **Vault only** for a directly editable note | Vault encryption |
+| Edit an ordinary note | [Save a revision](EDITOR.md) as a new file | Replace the note after a revision check |
 | End temporary access | **Ctrl+Shift+L** | **⇧⌘L** |
 | Give a local tool one file | [Shield](SHIELD.md) | Unavailable |
 | Send an encrypted copy | [Recipient sharing](SHARING.md) | Unavailable |
-| Lock a file separately | Standard, Advanced and [Resilient](RESILIENT.md) with the required helpers | Opens the outer vault layer only |
+| Lock a file separately | [Post-quantum](PORTABLE.md) by default, classic `.age` by choice, or [Resilient](RESILIENT.md) with a Ninefold backup | Opens the outer vault layer only |
 | Check backups, drives and readable copies | **Security** or **Ctrl+Shift+S** | Use separate backups and check a restored test copy manually |
 | Recover without the desktop | [prokyon-recover](RECOVERY-CLI.md) restores an encrypted vault | Transfer a complete restored vault |
 
@@ -25,12 +26,17 @@ The app remembers several vaults. One vault is active at a time. The lock shortc
 
 ## Auto-protect
 
-1. Unlock a vault. Open a dedicated local folder on the left and the destination folder on the right.
-2. Choose **Auto-protect** and check both paths. Start watching. Wait for the initial listing before adding files.
-3. Put a new document in the inbox. For long downloads, finish writing elsewhere and move it in once ready.
-4. Review the result and any warnings before locking. Reopen a sample after locking and unlocking.
+1. On Linux, unlock a vault. Open a dedicated local folder on the left and the destination folder on the right. Choose **Auto-protect** and check both paths.
+2. Leave **Vault only, without post-quantum file locks** unchecked for the default. Choose **Start watching**, pick a private key folder outside the vault and the watched folder, and set different file and recovery passphrases. Confirm and wait for the initial listing to finish.
+3. Put a new, nonempty test document in the inbox. For long downloads, finish writing elsewhere and move it in once ready. The original stays readable.
+4. Check the verified count and any warnings. Each successful copy produces one `.pqk` in the vault and two encrypted `.pqkey` files in the key folder. Prokyon verifies each archive with both keys. Choose **Stop watching** or lock the vault to end the session.
+5. Back up each pair of keys separately and move the recovery keys offline. Reopen the vault and [test a restore](PORTABLE.md#restore). The vault backup excludes the external keys.
 
-Navigating elsewhere keeps the original folders selected for the watch. It skips existing names, subfolders, hidden entries, links, recognized key files, temporary suffixes, zero-byte placeholders and downloads with a matching `.part` or `.crdownload` file. It polls about every two seconds and waits at least six seconds without an observed change. A stalled writer can still look finished. When a copy fails and the source changes, Linux waits for the new version to settle. Changes observed after a successful copy require manual review. Existing destinations are never replaced.
+**Keep the key folder available.** The session shares two passphrases across new files, with fresh keys for each file. The desktop keeps the session passphrases in locked RAM while watching, including during a temporary pause. Stopping or locking ends the session. Starting another watch requires entering passphrases again. If the post-quantum tools or locked memory are unavailable, the protected watch cannot start. It never switches protection modes automatically.
+
+For a vault-only watch, explicitly check **Vault only, without post-quantum file locks** before starting. Ordinary documents copied this way become readable when the vault is open. The [Mac preview](../macos/README.md#the-workspace-in-build-40) also uses vault encryption alone.
+
+Navigating elsewhere keeps the original folders selected for the watch. It skips existing names, subfolders, hidden entries, links, recognized key files, temporary suffixes, zero-byte placeholders and downloads with a matching `.part` or `.crdownload` file. The post-quantum watch also skips `.age` and `.pqk` files. It polls about every two seconds and waits at least six seconds without an observed change. A stalled writer can still look finished. When a copy fails and the source changes, Linux waits for the new version to settle. Changes observed after a successful copy require manual review. Existing destinations are never replaced.
 
 Use up to 500 items and 2,000 tracked names per session. On Linux choose a source you own, outside the vault and separate from your home root. Copying pauses for dialogs and pending reviews. Locking clears the list of issues and ends the watch. A verification count describes a past read-back. Future edits need another check.
 
@@ -59,19 +65,19 @@ See [the Mac guide](../macos/README.md#local-build) for native checks and [the i
 
 ## CPU measurements
 
-The [preview run](../bench/preview-040-cpu.jsonl) used an AMD Ryzen CPU, 20 available logical CPUs, temporary files on tmpfs and the CPU build. The median of seven trials after one warmup was 42.7 ms to import and verify 16 MiB and 158.5 ms to restore its Ninefold snapshot. The recovery check separately unlocked the restored vault and compared the bytes. A 4,096-choice exact selection took 27.3 ms including process setup and verification. The short run overlapped some automated tests. It establishes observed timings only. It cannot establish a speedup or characterize external drives, GPU performance or tail latencies.
+The [preview run](../bench/preview-040-cpu.jsonl) used an AMD Ryzen CPU, 20 available logical CPUs, temporary files on tmpfs and the CPU build. The median of seven trials after one warmup was 42.7 ms to import and verify 16 MiB with vault encryption alone and 158.5 ms to restore its Ninefold snapshot. The recovery check separately unlocked the restored vault and compared the bytes. A 4,096-choice exact selection took 27.3 ms including process setup and verification. The short run overlapped some automated tests. It establishes observed timings only. It cannot establish a speedup or characterize external drives, GPU performance or tail latencies.
 
 Follow [the measurement instructions](TIMINGS.md#reproduce-locally). For a different CPU build directory pass `--build-dir PATH` to the runner. It reads the exact file helper path from CMake. To see all stages run `python3 -B bench/summary.py bench/preview-040-cpu.jsonl`.
 
 ## Local verification record
 
-Linux x86-64, December 31, 2026. Qt 6.12.1 rendered in software. CUDA, native-only CPU optimizations and SSH integration tests were disabled. All test data came from disposable fixtures.
+Linux x86-64, December 31, 2026. This record predates the change to post-quantum defaults. Qt 6.12.1 rendered in software. CUDA, native-only CPU optimizations and SSH integration tests were disabled. All test data came from disposable fixtures.
 
 - All 39 configured CTest suites passed. The final log contained no Qt test skips or QML warnings. The CPU bridge exercised sum, count, weighted sum and average.
 - The file helper passed Go module verification, tests and vet. A separate rebuild gave the same helper digest. The Mac helper passed its Go tests, vet, protocol smoke test and bidirectional Linux FUSE interchange.
 - The installer passed 33 Python tests. The preview package passed a clean install with 278 entries, upgrade from the previous local workspace, repeat installation, dry runs and rollback. The installed CPU diagnostic passed. Packaging twice from the same inputs gave identical archive bytes. This checks packaging determinism only.
 - A disposable signing key verified the test archive. Verification rejected a truncated copy. The local preview is unsigned. No production key or publisher identity was used.
-- English, Arabic and Danish catalogs have 1,091 matching keys. Security center rendered in all three languages. The entire application has not had independent linguistic or accessibility review.
+- English, Arabic and Danish catalogs had 1,091 matching keys in this run. Security center rendered in all three languages. The entire application has not had independent linguistic or accessibility review.
 - Claude reviewed integration code. Follow-up changes covered partial downloads, interrupted saves, idle lock, recovery navigation, file-manager requests and lock retry. This was an engineering review. No professional audit or security certification is implied.
 - The Linux desktop upgrade from 0.3.8+workspace.1 updated 12 entries and verified all 278. The launcher and installed CPU self-check passed. Direct Thunar and Dolphin menu interaction and a physical removable-drive restore remain unverified.
 - The [Apple silicon staging build](../macos/VERIFICATION.md) passed its native checks, including the updated watcher, download handling, changed-file detection and the 500-item limit. The tests did not install the Mac update or launch its graphical interface.

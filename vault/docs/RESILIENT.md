@@ -47,9 +47,9 @@ You can pause until the final local save starts. Copying to the vault cannot be 
 
 ## Opening it again
 
-- **Local copy:** choose **Unlock** beside the `.pqk` and select either key.
-- **Vault copy:** the `.pqk` must be copied out of the vault before it can be opened. This needs the vault passphrase, then either key and its passphrase.
-- **Ninefold backup:** restore the vault with the Ninefold recovery file, unlock it with the vault passphrase, then follow the vault copy step.
+- For the **local copy**, choose **Unlock** beside the `.pqk`, select either key and enter its passphrase.
+- For the **vault copy**, unlock the vault, select the `.pqk` and choose **Unlock file…**. Choose a private folder outside the vault for the readable copy, then select either matching key and enter its passphrase. **Export .pqk…** copies the archive unchanged.
+- For a **Ninefold backup**, restore the vault with the Ninefold recovery file, unlock it with the vault passphrase, then follow the vault copy step.
 
 ## Limits
 

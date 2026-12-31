@@ -3,8 +3,10 @@
 #include "individualfile.h"
 #include "recoverystore.h"
 #include "vaultguard.h"
+#include "vaultwrite.h"
 
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QStorageInfo>
 #include <unistd.h>
@@ -172,6 +174,17 @@ class FileLevelsTests : public QObject {
         input.close();
         files->refresh();
         return QTest::qWaitFor([&] { return row(name) >= 0; });
+    }
+
+    bool openDesk() {
+        if (!Storage::initialize(tools, vault, vaultPass) || !openVault()) return false;
+        auto *desk = app->desk();
+        desk->activate(true);
+        desk->local()->chooseLocalFolder(QFileInfo(source).path());
+        return QTest::qWaitFor([&] {
+            return desk->vault()->inVault() && !desk->vault()->busy() && !desk->local()->busy()
+                && desk->local()->preview().root == QFileInfo(source).path() && app->canBrowse();
+        });
     }
 
 private slots:
@@ -986,6 +999,447 @@ private slots:
             QCOMPARE(read(copy), QByteArray("existing archive"));
             QCOMPARE(contents.size(), 1);
         } else QVERIFY2(contents.isEmpty(), qPrintable(contents.join(' ')));
+    }
+
+    void protectedBatch() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys, fresh;
+        const QString other = "Second.bin", folder = QFileInfo(source).path();
+        QVERIFY(keys.isValid() && fresh.isValid() && put(folder + '/' + other, bytes));
+        QVERIFY(openDesk());
+        auto *desk = app->desk();
+        const auto view = Storage::view(tools).path + '/';
+        QCOMPARE(desk->local()->rows().size(), 2);
+        picker.source = keys.path();
+        QVERIFY(desk->prepare({0, 1}, false));
+        QVERIFY(desk->sendProtected(true));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY(single->submit(filePass, filePass));
+        single->cancel();
+        QVERIFY(!single->busy() && app->mounted() && untouched(keys.path()));
+        const auto clash = keys.filePath(other + ".recovery.pqkey");
+        QVERIFY(put(clash, "already saved"));
+        QVERIFY(desk->prepare({0, 1}, false));
+        QVERIFY(desk->sendProtected(true));
+        QTRY_VERIFY(!single->busy());
+        QVERIFY(single->failed() && read(clash) == "already saved");
+        QVERIFY(!QFileInfo::exists(view + name + ".pqk"));
+        picker.source = fresh.path();
+        QVERIFY(desk->prepare({0, 1}, false));
+        QVERIFY(desk->sendProtected(true));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy() && !app->mounted(), 60000);
+        QVERIFY2(desk->notice().contains("Back up") && desk->notice().contains("2"), qPrintable(desk->notice()));
+        QVERIFY(openVault());
+        const auto root = Storage::view(tools).path + '/';
+        for (const auto &leaf : {name, other}) {
+            QCOMPARE(read(folder + '/' + leaf), bytes);
+            QVERIFY(!QFileInfo::exists(root + leaf));
+            QVERIFY(!read(root + leaf + ".pqk").isEmpty());
+            QVERIFY(!read(fresh.filePath(leaf + ".pqkey")).isEmpty());
+            QVERIFY(!read(fresh.filePath(leaf + ".recovery.pqkey")).isEmpty());
+        }
+        QVERIFY(read(root + name + ".pqk") != read(root + other + ".pqk"));
+        QVERIFY(read(fresh.filePath(name + ".pqkey")) != read(fresh.filePath(other + ".pqkey")));
+    }
+
+    void protectedDocument_data() {
+        QTest::addColumn<bool>("disconnect");
+        QTest::newRow("lock after restore") << false;
+        QTest::newRow("unmount before cancellation notice") << true;
+    }
+
+    void protectedDocument() {
+        QFETCH(bool, disconnect);
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys, output;
+        QVERIFY(keys.isValid() && output.isValid() && openDesk());
+        auto *desk = app->desk();
+        const auto path = Storage::view(tools).path + "/New.txt";
+        QSignalSpy saved(desk, &Workspace::saved);
+        picker.source = keys.path();
+        QVERIFY(desk->beginDraft());
+        QVERIFY(desk->saveProtected("New.txt", "txt", "draft"));
+        QTRY_VERIFY(single->phase() == "prompt");
+        single->cancel();
+        QVERIFY(!saved.size() && !QFileInfo::exists(path));
+        QVERIFY(desk->saveProtected("New.txt", "txt", "final text"));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        QTRY_VERIFY_WITH_TIMEOUT(!single->busy() && !desk->vault()->busy(), 30000);
+        QCOMPARE(saved.size(), 1);
+        QVERIFY(!QFileInfo::exists(path) && !read(path + ".pqk").isEmpty());
+        QCOMPARE(desk->vault()->rows().size(), 1);
+        picker.source = output.path();
+        picker.nextSource = keys.filePath("New.txt.recovery.pqkey");
+        desk->protect(true, 0, 0);
+        QTRY_VERIFY(single->phase() == "prompt");
+        if (disconnect) {
+            // Request cancellation before the worker launches, then unmount the
+            // disposable view before the queued result reaches the desktop.
+            QObject listener;
+            connect(single, &SingleFile::changed, &listener, [&] {
+                if (single->phase() == "working") single->cancel();
+            });
+            QVERIFY(single->submit(recoveryPass, {}));
+            single->m_job.waitForFinished();
+            QCOMPARE(single->m_job.result(), IndividualFile::Result::Cancelled);
+            QVERIFY(Storage::lock(tools));
+            QTRY_VERIFY(!single->busy());
+            QVERIFY(single->lockNotice().contains("No restored file was saved"));
+            QVERIFY(!single->lockNotice().contains("New.txt") && QDir(output.path()).isEmpty());
+            return;
+        }
+        QVERIFY(single->submit(recoveryPass, {}));
+        single->m_job.waitForFinished();
+        QCOMPARE(single->m_job.result(), IndividualFile::Result::Ok);
+        app->autoLock();
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy() && !app->mounted(), 30000);
+        QVERIFY2(!single->failed(), qPrintable(single->note()));
+        QVERIFY(single->lockNotice().contains("readable") && !single->lockNotice().contains("New.txt"));
+        QVERIFY(!single->lockNotice().contains(output.path()));
+        QCOMPARE(read(output.filePath("Restored New.txt")), QByteArray("final text"));
+    }
+
+    void protectedInbox() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid() && openDesk());
+        auto *desk = app->desk();
+        const auto folder = QFileInfo(source).path() + '/';
+        const auto view = Storage::view(tools).path + '/';
+        picker.source = keys.path();
+        QVERIFY2(desk->startProtectedInbox(), qPrintable(desk->notice()));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        auto *inbox = desk->inbox();
+        QTRY_VERIFY(inbox->ready());
+        QVERIFY(put(folder + "New.bin", bytes));
+        QVERIFY(put(folder + "Skip.pqk", bytes) && put(folder + "Skip.age", bytes));
+        QVERIFY(put(folder + "Conflict", bytes) && put(keys.filePath("Conflict.pqkey"), "keep"));
+        QVERIFY(put(folder + "Shared", bytes));
+        QVERIFY(!::chmod(QFile::encodeName(folder + "Shared"), 0664));
+        QTRY_VERIFY_WITH_TIMEOUT(inbox->verified() == 1 && inbox->skipped() >= 2 && !desk->running(), 45000);
+        QCOMPARE(inbox->skipped(), 2);
+        QVERIFY(inbox->issues().join(' ').contains("write access"));
+        QVERIFY(inbox->issues().join(' ').contains("already exists"));
+        QCOMPARE(read(keys.filePath("Conflict.pqkey")), QByteArray("keep"));
+        QCOMPARE(read(folder + "New.bin"), bytes);
+        QVERIFY(!read(view + "New.bin.pqk").isEmpty() && !QFileInfo::exists(view + "New.bin"));
+        QVERIFY(!QFileInfo::exists(view + name + ".pqk"));
+        QVERIFY(!read(keys.filePath("New.bin.recovery.pqkey")).isEmpty());
+        // Deliver a stable synthetic candidate without another quiet-window delay.
+        // Let the real worker publish it, then lock before it reports completion.
+        QVERIFY(put(folder + "Pending.bin", bytes));
+        desk->local()->refresh();
+        QTRY_VERIFY(!desk->local()->busy());
+        QVariantMap pending;
+        for (const auto &row : desk->local()->rows())
+            if (row.toMap().value("name") == "Pending.bin") pending = row.toMap();
+        QVERIFY(!pending.isEmpty());
+        emit inbox->candidate(pending);
+        QVERIFY(desk->running());
+        app->m_job.waitForFinished();
+        QVERIFY(app->m_job.result());
+        app->autoLock();
+        QTRY_VERIFY(!app->mounted() && !inbox->active() && !app->busy());
+        QVERIFY2(desk->notice().contains("Back up") && desk->notice().contains("1 of 1"), qPrintable(desk->notice()));
+        QVERIFY(!desk->notice().contains("Pending.bin") && !desk->notice().contains(keys.path()));
+        QVERIFY(!read(keys.filePath("Pending.bin.recovery.pqkey")).isEmpty());
+    }
+
+    void protectedEntryPoints() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid() && openDesk());
+        auto *desk = app->desk();
+        picker.source = keys.path();
+        QVERIFY(desk->protectSelection(false, {0}));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QCOMPARE(single->level(), 4);
+        single->cancel();
+        QVERIFY(desk->offer(source));
+        QVERIFY(desk->protectRequest());
+        QTRY_VERIFY(single->phase() == "prompt");
+        QCOMPARE(single->level(), 4);
+        single->cancel();
+        desk->activate(false);
+        picker.source = source;
+        picker.nextSource = keys.path();
+        app->chooseProtectedFile();
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY(untouched(keys.path()));
+        QVERIFY2(submitResilient(), qPrintable(single->note()));
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy(), 30000);
+        QVERIFY2(app->copied(), qPrintable(single->note()));
+        QVERIFY(!desk->vault()->hasFolder());
+        const auto dest = Storage::view(tools).path + '/' + name;
+        QVERIFY(!QFileInfo::exists(dest) && !read(dest + ".pqk").isEmpty());
+        QCOMPARE(read(source), bytes);
+        QVERIFY(put(Storage::view(tools).path + "/Later.txt", "later"));
+        desk->activate(true);
+        QTRY_VERIFY(!desk->vault()->busy() && desk->vault()->rows().size() == 2);
+    }
+
+    void protectedBatchChangedBeforeStart() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        const auto extra = QFileInfo(source).path() + "/Second.txt";
+        QVERIFY(keys.isValid() && put(extra, "initial") && openDesk());
+        auto *desk = app->desk();
+        picker.source = keys.path();
+        QVERIFY(desk->prepare({0, 1}, false) && desk->sendProtected(true));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QCOMPARE(single->m_more.size(), 1);
+        QFile changed(single->m_more.first().source);
+        QVERIFY(changed.open(QIODevice::Append) && changed.write(" edited") == 7);
+        changed.close();
+        QVERIFY(submitResilient());
+        QTRY_VERIFY_WITH_TIMEOUT(!app->busy(), 10000);
+        QVERIFY(single->failed() && single->note().contains("0 of 2") && app->mounted());
+        QVERIFY(QDir(keys.path()).isEmpty());
+        QVERIFY(QDir(Storage::view(tools).path).entryList(QDir::Files).isEmpty());
+    }
+
+    void protectedBatchCancelAfterPublication() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid() && put(QFileInfo(source).path() + "/Second.txt", bytes) && openDesk());
+        auto *desk = app->desk();
+        picker.source = keys.path();
+        QVERIFY(desk->prepare({0, 1}, false) && desk->sendProtected(true));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY(submitResilient());
+        // Deliver cancel after publication but before the queued finished handler.
+        single->m_job.waitForFinished();
+        QCOMPARE(single->m_job.result(), IndividualFile::Result::Ok);
+        single->cancel();
+        QTRY_VERIFY(!app->busy());
+        QVERIFY(!single->failed() && single->note().contains("2 of 2") && app->mounted());
+        QCOMPARE(QDir(keys.path()).entryList(QDir::Files).size(), 4);
+        QCOMPARE(read(source), bytes);
+    }
+
+    void protectedLockDuringPublication() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid() && openDesk());
+        auto *desk = app->desk();
+        picker.source = keys.path();
+        QVERIFY(desk->prepare({0}, false) && desk->sendProtected(false));
+        QTRY_VERIFY(single->phase() == "prompt");
+        QVERIFY(submitResilient());
+        single->m_job.waitForFinished();
+        QCOMPARE(single->m_job.result(), IndividualFile::Result::Ok);
+        app->autoLock();
+        QTRY_VERIFY(!app->busy() && !app->mounted());
+        QVERIFY(single->lockNotice().contains("1 of 1") && single->lockNotice().contains("Back up"));
+        QVERIFY(!single->lockNotice().contains(name) && !single->lockNotice().contains(keys.path()));
+        QCOMPARE(QDir(keys.path()).entryList(QDir::Files).size(), 2);
+        QCOMPARE(read(source), bytes);
+    }
+
+    void portableVaultWorker_data() {
+        QTest::addColumn<bool>("inside");
+        QTest::newRow("local source and owner restore") << false;
+        QTest::newRow("vault source and recovery restore") << true;
+    }
+
+    void portableVaultWorker() {
+        if (!IndividualFile::portableAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        using IndividualFile::Result;
+        QFETCH(bool, inside);
+        QTemporaryDir keys, restored;
+        QVERIFY(keys.isValid() && restored.isValid());
+        QVERIFY(Storage::initialize(tools, vault, vaultPass));
+        QVERIFY2(openVault(), qPrintable(app->message()));
+        QVERIFY(QDir(Storage::view(tools).path).mkdir("Archive"));
+        const auto folder = vaultFolder();
+        QVERIFY(folder.inode && folder.current());
+        IndividualFile::PortableFile job;
+        job.seal = true;
+        job.vaultFolder = folder;
+        job.sourceInVault = inside;
+        job.source = inside ? folder.root + '/' + name : source;
+        auto expected = bytes;
+        if (inside) {
+            // Force more than one copy and read-back chunk after compression.
+            QRandomGenerator random(42);
+            QList<quint32> block(128 * 1024);
+            random.fillRange(block.data(), block.size());
+            expected.append(reinterpret_cast<const char *>(block.constData()), block.size() * sizeof(quint32));
+            QVERIFY(put(job.source, expected));
+            QVERIFY(IndividualFile::identifyVault(job.source, folder.mountId, job.token));
+        } else {
+            QVERIFY(IndividualFile::identify(job.source, job.token));
+        }
+        job.keyFolder = Backend::folderAt(keys.path(), runtime.path());
+        job.keyPath = keys.filePath(name + ".pqkey");
+        const auto archive = folder.root + '/' + name + ".pqk";
+        QCOMPARE(job.output(), archive);
+        QVERIFY(job.ready());
+        auto invalid = job;
+        invalid.sourceInVault = !inside;
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        ++invalid.vaultFolder.inode;
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        invalid.vaultFolder = Backend::folderAt(restored.path(), runtime.path());
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        invalid.keyFolder = folder;
+        invalid.keyPath = folder.root + '/' + name + ".pqkey";
+        QVERIFY(!invalid.ready());
+
+        const auto owner = filePass.toUtf8(), recovery = recoveryPass.toUtf8();
+        QVERIFY(put(archive, "occupied"));
+        QCOMPARE(IndividualFile::processPortable(job, owner, recovery, nullptr), Result::Exists);
+        QCOMPARE(read(archive), QByteArray("occupied"));
+        QVERIFY(QDir(keys.path()).isEmpty() && QFile::remove(archive));
+        IndividualFile::StreamControl control;
+        QString stamp;
+        QCOMPARE(IndividualFile::processPortable(job, owner, recovery, nullptr, &control, &stamp), Result::Ok);
+        QCOMPARE(control.done.load(), control.total.load());
+        QVERIFY(!stamp.isEmpty() && !QFileInfo::exists(source + ".pqk"));
+        const auto encrypted = read(archive);
+        QVERIFY(!encrypted.isEmpty() && encrypted != expected);
+        const auto primary = read(job.keyPath), backup = read(job.recoveryPath());
+        QVERIFY(!primary.isEmpty() && !backup.isEmpty() && primary != backup);
+        const auto entries = QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot;
+        QCOMPARE(QDir(keys.path()).entryList(entries).size(), 2);
+        QCOMPARE(QDir(folder.root).entryList(entries).size(), inside ? 2 : 1);
+
+        IndividualFile::PortableFile restore;
+        restore.sourceInVault = true;
+        restore.vaultFolder = folder;
+        restore.source = archive;
+        QVERIFY(IndividualFile::identifyVault(archive, folder.mountId, restore.token));
+        restore.keyFolder = job.keyFolder;
+        restore.keyPath = inside ? job.recoveryPath() : job.keyPath;
+        QVERIFY(IndividualFile::identify(restore.keyPath, restore.keyToken));
+        QVERIFY(restore.output().isEmpty() && !restore.ready());
+        restore.restoreFolder = folder;
+        QVERIFY(!restore.ready());
+        restore.restoreFolder = Backend::folderAt(restored.path(), runtime.path());
+        QCOMPARE(restore.output(), restored.filePath("Restored " + name));
+        QVERIFY(restore.ready());
+        invalid = restore;
+        ++invalid.restoreFolder.inode;
+        QVERIFY(!invalid.ready());
+        invalid = restore;
+        invalid.vaultFolder = {};
+        QVERIFY(!invalid.ready());
+
+        const auto &pass = inside ? recovery : owner;
+        const auto &wrong = inside ? owner : recovery;
+        QCOMPARE(IndividualFile::processPortable(restore, wrong, {}, nullptr), Result::Invalid);
+        QVERIFY(QDir(restored.path()).entryList(entries).isEmpty());
+        QCOMPARE(IndividualFile::processPortable(restore, pass, {}, nullptr), Result::Ok);
+        QCOMPARE(IndividualFile::processPortable(restore, pass, {}, nullptr), Result::Exists);
+        QCOMPARE(read(restore.output()), expected);
+        QCOMPARE(read(job.source), expected);
+        QCOMPARE(read(archive), encrypted);
+        QCOMPARE(read(job.keyPath), primary);
+        QCOMPARE(read(job.recoveryPath()), backup);
+        QCOMPARE(QDir(folder.root).entryList(entries).size(), inside ? 2 : 1);
+    }
+
+    void documentMemoryFiles() {
+        const QString note = "Synthetic text — 雪\n";
+        for (const QString type : {"txt", "md", "markdown", "odt", "ods"}) {
+            const bool office = type == "odt" || type == "ods";
+            const int fd = VaultWrite::sealedDocument("Sample." + type, type, office ? QString{} : note);
+            QVERIFY(fd >= 0);
+            const auto close = qScopeGuard([&] { ::close(fd); });
+            QVERIFY(VaultWrite::isSealedDocument(fd));
+            QVERIFY(::pwrite(fd, "x", 1, 0) < 0);
+            QVERIFY(::ftruncate(fd, 0) < 0);
+            QFile contents;
+            QVERIFY(contents.open(fd, QIODevice::ReadOnly));
+            const auto data = contents.readAll();
+            if (office) {
+                const QByteArray kind = type == "ods" ? "spreadsheet" : "text";
+                QVERIFY(data.contains("application/vnd.oasis.opendocument." + kind));
+            } else QCOMPARE(data, note.toUtf8());
+        }
+        QCOMPARE(VaultWrite::sealedDocument("Folder", "folder", {}), -1);
+        QCOMPARE(VaultWrite::sealedDocument("A.odt", "odt", note), -1);
+        QCOMPARE(VaultWrite::sealedDocument("A.txt", "md", note), -1);
+        QCOMPARE(VaultWrite::sealedDocument("../A.md", "md", note), -1);
+        QCOMPARE(VaultWrite::sealedDocument("A.md", "md", QString(1, QChar::Null)), -1);
+        const QString oversized(VaultWrite::MaxTextBytes / 2 + 1, QChar(0xe9));
+        QCOMPARE(VaultWrite::sealedDocument("A.md", "md", oversized), -1);
+    }
+
+    void portableDocumentWorker() {
+        if (!IndividualFile::portableAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        using IndividualFile::Result;
+        QTemporaryDir keys, restored;
+        QVERIFY(keys.isValid() && restored.isValid());
+        const QString leaf = "Draft.md", text = "# Synthetic note\n\n雪 — 🔑\n";
+        IndividualFile::PortableFile draft;
+        draft.vaultFolder = Backend::folderAt(keys.path(), runtime.path());
+        QVERIFY(!draft.setDocument(leaf, "md", text));
+        QVERIFY(Storage::initialize(tools, vault, vaultPass));
+        QVERIFY2(openVault(), qPrintable(app->message()));
+        QVERIFY(QDir(Storage::view(tools).path).mkdir("Archive"));
+        draft.vaultFolder = vaultFolder();
+        QVERIFY(!draft.setDocument(QString(238, 'a') + ".md", "md", text));
+        QVERIFY(draft.setDocument(leaf, "md", text));
+        QVERIFY(draft.document() && draft.seal && !draft.sourceInVault && !draft.token.isEmpty());
+        QCOMPARE(draft.source, draft.vaultFolder.root + '/' + leaf);
+        QCOMPARE(draft.output(), draft.source + ".pqk");
+        const auto entries = QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot;
+        QVERIFY(QDir(draft.vaultFolder.root).entryList(entries).isEmpty());
+        auto job = draft;
+        QVERIFY(!draft.setDocument(leaf, "txt", text));
+        QVERIFY(!draft.document() && draft.token.isEmpty() && draft.source.isEmpty());
+        job.keyFolder = Backend::folderAt(keys.path(), runtime.path());
+        job.keyPath = keys.filePath(leaf + ".pqkey");
+        QVERIFY(job.document() && job.ready());
+        auto invalid = job;
+        invalid.sourceInVault = true;
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        invalid.token += 'x';
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        invalid.seal = false;
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        invalid.vaultFolder = {};
+        invalid.source = source;
+        invalid.keyPath = keys.filePath(name + ".pqkey");
+        QVERIFY(IndividualFile::identify(source, invalid.token));
+        QVERIFY(!invalid.ready());
+        invalid = job;
+        ++invalid.vaultFolder.inode;
+        QVERIFY(!invalid.ready());
+
+        const auto owner = filePass.toUtf8(), recovery = recoveryPass.toUtf8();
+        QVERIFY(put(job.output(), "occupied"));
+        QCOMPARE(IndividualFile::processPortable(job, owner, recovery, nullptr), Result::Exists);
+        QCOMPARE(read(job.output()), QByteArray("occupied"));
+        QVERIFY(QDir(keys.path()).entryList(entries).isEmpty() && QFile::remove(job.output()));
+        // A file at the virtual name must never supply or receive the document.
+        QVERIFY(put(job.source, "unrelated"));
+        QCOMPARE(IndividualFile::processPortable(job, owner, recovery, nullptr), Result::Ok);
+        QCOMPARE(read(job.source), QByteArray("unrelated"));
+        QCOMPARE(QDir(job.vaultFolder.root).entryList(entries).size(), 2);
+        QCOMPARE(QDir(keys.path()).entryList(entries).size(), 2);
+        IndividualFile::PortableFile restore;
+        restore.sourceInVault = true;
+        restore.vaultFolder = job.vaultFolder;
+        restore.source = job.output();
+        restore.keyFolder = job.keyFolder;
+        restore.keyPath = job.recoveryPath();
+        restore.restoreFolder = Backend::folderAt(restored.path(), runtime.path());
+        QVERIFY(IndividualFile::identifyVault(restore.source, restore.vaultFolder.mountId, restore.token));
+        QVERIFY(IndividualFile::identify(restore.keyPath, restore.keyToken));
+        QCOMPARE(IndividualFile::processPortable(restore, recovery, {}, nullptr), Result::Ok);
+        QCOMPARE(read(restore.output()), text.toUtf8());
     }
 };
 
