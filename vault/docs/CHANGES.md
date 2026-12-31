@@ -2,6 +2,11 @@
 
 ## Unreleased Linux changes
 
+- Add [USB key protection](PORTABLE.md#require-a-usb-security-key) during manual post-quantum file encryption. This experimental option requires a compatible touch-only FIDO2 device for the owner key. The independent recovery key remains portable. A cancelled touch after the passphrase check does not count as a new bad passphrase.
+- [Shield](SHIELD.md) expires a pending selection and displayed results after 60 seconds each. Every run requires a fresh file and tool approval. It covers tools launched in Shield.
+- **Ctrl+Shift+L** starts [emergency lockdown](TERMINAL.md#emergency-lockdown-on-linux). Terminal pairing, Shield and Compute end. Check the mount status and close anything keeping the vault busy. Resume from the desktop once closed.
+- [Private Compute](COMPUTE.md#total-a-local-json-file) accepts a local JSON array for an encrypted sum on the CPU. The owner approves calculation and release separately. A request and its result expire together within five minutes.
+
 - Selected files, Drive imports, new documents and Auto-protect default to a [post-quantum archive](PORTABLE.md). Existing originals stay in place. Each archive needs its own key files outside the vault. Keep an offline backup.
 - [Terminal](TERMINAL.md) users should check their scripts. `copy`, `copy-folder` and `lock-file` request desktop review. Use `copy --vault-only` or `copy-folder --vault-only` for an immediate vault-only import. Use `lock-file --age` for a classic file lock.
 - The [Linux build](BUILD.md) now includes the post-quantum runtime by default. An explicit `--without-pq` build can still open the outer vault and use classic actions.

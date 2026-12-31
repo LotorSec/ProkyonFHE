@@ -110,7 +110,7 @@ Rectangle {
             page.newLabel = ""
             page.newFolders = []
             folders.proceed = false
-            security.close(); watch.close(); intake.close()
+            options.close(); security.close(); watch.close(); intake.close()
             editor.close(); folders.close(); review.close(); protect.close(); switcher.close()
             feedback.text = ""
         }
@@ -240,7 +240,7 @@ Rectangle {
                         MenuItem { text: qsTr("Prokyon Shield"); onTriggered: shieldPanel.open() }
                         MenuItem { text: qsTr("Encrypted sharing"); onTriggered: sharingPanel.open() }
                         MenuItem { text: qsTr("Auto-protect a folder"); onTriggered: watch.open() }
-                        MenuItem { text: qsTr("Lock all    Ctrl+Shift+L"); onTriggered: backend.autoLock() }
+                        MenuItem { text: qsTr("Emergency lockdown    Ctrl+Shift+L"); onTriggered: backend.emergencyLock() }
                         MenuSeparator {}
                         MenuItem { text: qsTr("Drive and backup tools"); onTriggered: page.shell.showDrive() }
                         MenuItem { text: qsTr("Individual files"); onTriggered: page.shell.showAuxiliary("files") }

@@ -180,6 +180,90 @@ private slots:
         QVERIFY(!reopened.folderVault());
     }
 
+    void emergencyLockdown() {
+        QTemporaryDir local, session;
+        QVERIFY(local.isValid() && session.isValid());
+        Backend app({tools.engine, tools.worker, session.path()}, local.path());
+        QSignalSpy transitions(&app, &Backend::lockdownChanged);
+        const bool initiallyReady = app.ready();
+        const auto folder = local.filePath("Fixture");
+        QVERIFY(QDir().mkdir(folder));
+        app.files()->chooseLocalFolder(folder);
+        QTRY_VERIFY(app.files()->hasFolder());
+
+        // Exercise termination and result clearing without starting a worker
+        // or detecting hardware. The sleep process stands in for a running job.
+        auto *job = app.compute();
+        job->m_allowed = job->m_selection = true;
+        job->m_file = "fixture.prokyon";
+        job->m_progress = "running";
+        job->m_result.insert("verified", true);
+        job->m_process = new QProcess(job);
+        QSignalSpy stopped(job->m_process, &QProcess::finished);
+        job->m_process->start("/usr/bin/sleep", {"30"});
+        QVERIFY(job->m_process->waitForStarted());
+        app.emergencyLock();
+        QVERIFY(app.lockdown() && app.terminalBlocked() && !app.ready());
+        QVERIFY(!job->busy() && !job->allowed() && !job->selection());
+        QVERIFY(job->result().isEmpty() && job->file().isEmpty() && job->progress().isEmpty());
+        QTRY_COMPARE(stopped.size(), 1);
+        job->setAllowed(true);
+        job->pick();
+        QVERIFY(!job->allowed() && !job->busy() && !job->linearProbing());
+        app.files()->chooseLocalFolder(folder);
+        app.desk()->visit(0);
+        QVERIFY(!app.files()->hasFolder() && !app.files()->busy());
+        QVERIFY(!app.desk()->local()->busy() && !app.desk()->offer(folder));
+        QVERIFY(!app.selectFolder(folder));
+        QVERIFY(!app.protection()->snapshot());
+        app.submit(true, pw, pw);
+        app.submitFromTerminal(true, pw);
+        QVERIFY(!app.busy() && !app.exists());
+        app.emergencyLock();
+        app.autoLock();
+        QCOMPARE(transitions.size(), 1);
+        QVERIFY(app.lockdown());
+
+        // A stale 'locked' view cannot permit resumption if the real mount
+        // state became unverifiable since the last refresh.
+        const auto runtime = app.m_tools.runtime;
+        app.m_tools.runtime = session.filePath("absent");
+        QVERIFY(!app.resumeAccess());
+        QVERIFY(!app.known() && app.lockdown());
+        app.m_tools.runtime = runtime;
+        QVERIFY(app.resumeAccess());
+        QCOMPARE(transitions.size(), 2);
+        QVERIFY(!app.lockdown() && !app.terminalBlocked() && !app.mounted());
+        QVERIFY(!job->allowed() && !app.files()->hasFolder());
+        QCOMPARE(app.ready(), initiallyReady);
+        QVERIFY(app.selectFolder(folder));
+        app.autoLock();
+        QVERIFY(!app.lockdown());
+    }
+
+    void emergencyDuringUnlock() {
+        QTemporaryDir local;
+        QVERIFY(local.isValid());
+        Backend app(tools, local.path());
+        app.submit(true, pw, pw);
+        QTRY_VERIFY(!app.busy() && app.exists());
+        app.submit(false, pw, {});
+        QVERIFY(app.busy());
+        bool exposed = false, mounted = false;
+        QObject observer;
+        connect(&app, &Backend::changed, &observer, [&] {
+            mounted |= app.mounted();
+            exposed |= app.canBrowse() || !app.m_browsableView.isEmpty();
+        });
+        app.emergencyLock();
+        QCOMPARE(app.lockState(), QString("locking"));
+        QVERIFY(!app.resumeAccess());
+        QTRY_VERIFY_WITH_TIMEOUT(!app.busy() && !app.mounted(), 15000);
+        QVERIFY(mounted && !exposed && app.known() && app.lockdown());
+        QCOMPARE(app.lockState(), QString("locked"));
+        QVERIFY(app.resumeAccess() && !app.mounted() && app.ready());
+    }
+
     void busyLockAndRetry() {
         QTemporaryDir local;
         QVERIFY(local.isValid());

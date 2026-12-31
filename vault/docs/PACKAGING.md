@@ -8,6 +8,8 @@ Use a completed x86-64 Linux CPU build configured with `UNIFIED_PACKAGED=ON`, `P
 python3 -IB pq/linux/package_preview.py "$BUILD" "$TRUSTED_PREVIOUS_BUNDLE" "$NEW_OUTPUT"
 ```
 
+Prepare the CPU total helper and the Python wheel cache before building. The [normal Linux build](BUILD.md) populates the dependency cache. Running `uv build --wheel --out-dir /path/to/temporary/output pq` on a trusted builder also prepares the setuptools cache. Staging runs offline. It rebuilds the local owner package, requires the locked FIDO2 wheel, and checks the portable reader, streaming codec, touch provider, owner bridge and BGV helper against the build’s SHA-256 records. Build inputs and the initial runtime must be trusted.
+
 The helper stages a fresh install tree, reuses the checked companion runtime, adds the file manager actions and standalone recovery utility, and checks the rendered per-user paths. It tests a fresh install, dry runs, upgrade, repeat install and rollback using disposable home directories. The resulting tarball is unsigned by default. It depends on system libraries and a compatible platform. Use the [source build](BUILD.md) for another machine.
 
 ## Signing and verification

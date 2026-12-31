@@ -59,7 +59,7 @@ QString Backend::selectedId() const {
 
 void Backend::beginFolderPick(PickMode mode) {
     refresh();
-    if (busy() || !known() || m_compute.busy() || (mode == VaultRoot ? mounted() : !canBrowse())) return;
+    if (!acceptsActions() || !known() || m_compute.busy() || (mode == VaultRoot ? mounted() : !canBrowse())) return;
     m_pickMode = mode;
     m_action = Pick;
     report(Idle);
@@ -79,7 +79,7 @@ bool Backend::selectFolder(const QString &path) {
 }
 
 bool Backend::selectFolder(const Location &folder, const QString &expectedKey) {
-    if (busy() || mounted() || !known() || m_compute.busy()) return false;
+    if (!acceptsActions() || mounted() || !known() || m_compute.busy()) return false;
     if (!folder.inode) {
         report(ErrorLocation);
         return false;
@@ -124,7 +124,7 @@ void Backend::rememberCurrentFolder() {
 }
 
 bool Backend::forgetFolder(const QString &id) {
-    if (busy() || mounted() || !known() || m_compute.busy()) return false;
+    if (!acceptsActions() || mounted() || !known() || m_compute.busy()) return false;
     const auto folders = m_catalog.folders();
     for (auto it = folders.cbegin(); it != folders.cend(); ++it) {
         if (folderId(it.key()) != id) continue;

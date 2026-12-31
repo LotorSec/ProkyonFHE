@@ -56,12 +56,12 @@ QString SingleFile::phase() const {
 
 void SingleFile::choose(bool seal) {
     if (seal) {
-        if (busy() || m_backend->busy() || m_backend->compute()->busy()) return;
+        if (!m_backend->acceptsActions() || m_backend->compute()->busy()) return;
         if (!pqAvailable())
             return finish(tr("Post-quantum tools are unavailable. No file was locked."), true);
         return choosePostQuantum();
     }
-    if (!available() || m_backend->busy() || m_backend->compute()->busy()) return;
+    if (!available() || !m_backend->acceptsActions() || m_backend->compute()->busy()) return;
     m_note.clear();
     m_failed = false;
     m_step = Picking;
@@ -71,7 +71,7 @@ void SingleFile::choose(bool seal) {
 }
 
 void SingleFile::choosePostQuantum() {
-    if (!pqAvailable() || !available() || m_backend->busy() || m_backend->compute()->busy()) return;
+    if (!pqAvailable() || !available() || !m_backend->acceptsActions() || m_backend->compute()->busy()) return;
     m_note.clear();
     m_failed = false;
     m_step = Picking;
@@ -123,7 +123,7 @@ bool SingleFile::bindVault(const Storage::Location &folder) {
 }
 
 bool SingleFile::beginWatch(const Storage::Location &source, const Storage::Location &target) {
-    if (busy() || m_backend->busy() || m_backend->compute()->busy()) return false;
+    if (!m_backend->acceptsActions() || m_backend->compute()->busy()) return false;
     if (!pqAvailable() || !source.current() || !bindVault(target)) {
         finish(tr("Check the open vault and post-quantum tools."), true);
         return false;
@@ -139,7 +139,7 @@ bool SingleFile::beginWatch(const Storage::Location &source, const Storage::Loca
 
 // Each archive gets fresh keys. Passphrases only span this selection.
 bool SingleFile::reviewCopies(QList<IndividualFile::PortableFile> files, bool lockAfter) {
-    if (busy() || m_backend->busy() || m_backend->compute()->busy()) return false;
+    if (!m_backend->acceptsActions() || m_backend->compute()->busy()) return false;
     auto reject = [this](const QString &message) { finish(message, true); return false; };
     if (!pqAvailable() || files.isEmpty() || files.size() > 500)
         return reject(tr("Select up to 500 files and check the post-quantum tools."));
@@ -252,6 +252,14 @@ void SingleFile::chooseCredential(const QString &path) {
     preparePrompt();
 }
 
+void SingleFile::setRequireTouch(bool value) {
+    if (m_step != Prompt || m_level != PostQuantum || !m_seal || m_primary
+        || watchSetup() || requireTouch() == value) return;
+    m_portable.requireTouch = value;
+    for (auto &file : m_more) file.requireTouch = value;
+    emit changed();
+}
+
 QString SingleFile::description() const {
     if (m_level == PostQuantum) {
         if (!m_seal)
@@ -260,6 +268,8 @@ QString SingleFile::description() const {
             return recoveryPrompt()
                 ? tr("Use a different recovery passphrase. Both passphrases stay in locked memory while watching. Stopping or locking ends this session. Keep both key files for each copy.")
                 : tr("Auto-protect new files into %1 as .pqk archives. Each gets two keys in %2. The originals stay readable. Use a unique passphrase of at least 15 characters.").arg(vaultName(m_destination.root), m_portable.keyFolder.root);
+        if (requireTouch() && recoveryPrompt() && !m_resilient)
+            return tr("Use a different recovery passphrase of at least 15 characters. Keep the recovery key offline. It can restore this file without the USB key.");
         if (!m_more.isEmpty() || m_portable.vaultFolder.inode) {
             if (recoveryPrompt())
                 return tr("Choose a different recovery passphrase of at least 15 characters. Keep the recovery keys offline. Either matching key and passphrase opens its archive.");
@@ -272,7 +282,8 @@ QString SingleFile::description() const {
                 + (m_closeAfter ? ' ' + tr("The vault locks after all copies verify.") : QString{});
         }
         if (m_resilient && recoveryPrompt())
-            return tr("Choose a different recovery passphrase of at least 15 characters. Next we encrypt, copy the .pqk into %1, lock that vault and back up the entire vault. Move %2 offline afterwards. The vault copy also needs the vault passphrase. Restoring a backup also needs your Ninefold recovery file. There is no reset.").arg(vaultName(m_vaultFolder.root), m_portable.recoveryPath());
+            return tr("Choose a different recovery passphrase of at least 15 characters. Next we encrypt, copy the .pqk into %1, lock that vault and back up the entire vault. Move %2 offline afterwards. The vault copy also needs the vault passphrase. Restoring a backup also needs your Ninefold recovery file. There is no reset.").arg(vaultName(m_vaultFolder.root), m_portable.recoveryPath())
+                + (requireTouch() ? ' ' + tr("Recovery works without the USB key.") : QString{});
         if (m_resilient)
             return tr("Experimental. The readable original stays. We’ll save a .pqk copy beside it, two encrypted keys in %1 and an extra copy of the .pqk inside %2. Then we lock that vault and back up the entire vault with Ninefold on the vault’s drive. Close open documents first. The keys are not included in the vault or its backup, so back them up separately. Choose a unique file passphrase of at least 15 characters.").arg(m_portable.keyFolder.root, vaultName(m_vaultFolder.root));
         if (recoveryPrompt())
@@ -329,7 +340,7 @@ void SingleFile::applyLevel(int index, int level) {
 }
 
 void SingleFile::applyFrom(FileBrowser *files, int index, int level, const Storage::Location &target) {
-    if (!available() || m_backend->busy() || m_backend->compute()->busy()) return;
+    if (!available() || !m_backend->acceptsActions() || m_backend->compute()->busy()) return;
     const auto folder = files->fileDirectory();
     const auto rows = files->rows();
     if (index < 0 || index >= rows.size() || !folder.inode || !folder.current()) {
@@ -467,7 +478,7 @@ bool SingleFile::preparePrompt() {
 }
 
 bool SingleFile::review(const QString &path, bool seal, bool postQuantum) {
-    if (!available() || m_backend->busy() || m_backend->compute()->busy()) return false;
+    if (!available() || !m_backend->acceptsActions() || m_backend->compute()->busy()) return false;
     static const QRegularExpression controls("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
     const auto name = QFileInfo(path).fileName();
     if (postQuantum || (!seal && name.endsWith(".pqk"))) return reviewPortable(path, seal);
@@ -568,7 +579,8 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
         finish(tr("The destination already exists. Rename one file first. Nothing was replaced."), true);
         return false;
     }
-    if (!m_seal && !UnlockLimit::reserve(m_runtime, m_token)) {
+    UnlockLimit::Reservation attempt;
+    if (!m_seal && !UnlockLimit::reserve(m_runtime, m_token, -1, &attempt)) {
         checkDelay();
         return false;
     }
@@ -577,6 +589,7 @@ bool SingleFile::submit(const QString &passphrase, const QString &repeat) {
     if (m_level == PostQuantum && m_seal)
         m_note = tr("Encrypting and verifying the file with both keys…");
     m_work = std::make_shared<Work>();
+    m_work->attempt = attempt;
     m_failed = false;
     if (m_level == PostQuantum) {
         m_stream.clock.start();
@@ -706,6 +719,11 @@ void SingleFile::updateStreamPhase() {
     if (!m_seal && m_stream.stage < 5 && stage >= 5)
         UnlockLimit::clear(m_runtime, m_token);
     m_stream.stage = stage;
+    m_stream.touch = m_work->control.touch.load();
+    // The helper requests a restore touch only after authenticating the
+    // passphrase. A cancelled touch must not consume a recovery attempt.
+    if (!m_seal && m_stream.touch == 3 && m_work->attempt.at >= 0)
+        UnlockLimit::refund(m_runtime, m_token, m_work->attempt);
 }
 
 void SingleFile::pollProgress() {
@@ -748,6 +766,11 @@ void SingleFile::pollProgress() {
 
 QString SingleFile::progressText() const {
     if (m_stream.cancelling) return tr("Cancelling…");
+    switch (m_stream.touch) {
+    case 1: return tr("Touch your USB key to register it.");
+    case 2: return tr("Touch again to protect the file key.");
+    case 3: return tr("Touch your USB key to verify access.");
+    }
     if (pausePending()) return paused() ? tr("Resuming…") : tr("Pausing…");
     if (paused()) return tr("Paused");
     if (!m_more.isEmpty() && m_work)
@@ -829,6 +852,18 @@ void SingleFile::completed() {
         if (m_portable.vaultFolder.inode && m_seal && verified > 0) {
             m_backend->m_activity.append(Activity::Imported);
             m_backend->m_copied = result == Result::Ok;
+        }
+        if (result == Result::TouchUnavailable || result == Result::TouchPolicy) {
+            // Missing devices can fail before the first touch prompt.
+            if (!m_seal && m_work->attempt.at >= 0)
+                UnlockLimit::refund(m_runtime, m_token, m_work->attempt);
+            auto reason = result == Result::TouchPolicy
+                ? tr("This USB key requires a PIN or additional verification. Prokyon supports touch-only operation.")
+                : tr("USB key unavailable or touch cancelled. Connect one compatible FIDO2 key.");
+            if (!m_seal) reason += ' ' + tr("You can also restore with the separate recovery key and its passphrase.");
+            else if (m_more.isEmpty()) reason += ' ' + tr("No encrypted copy or keys were saved.");
+            else reason = summary + ' ' + reason + ' ' + tr("Check both folders for saved archives and keys.");
+            return finish(reason, true, m_stream.lockRequested);
         }
         if (!m_more.isEmpty() && result != Result::Ok) {
             const auto reason = result == Result::Cancelled ? tr("Cancelled.")

@@ -44,6 +44,7 @@ public:
     QString file() const { return m_file; }
     QVariantMap result() const { return m_result; }
     QString message() const;
+    void setLockdown(bool active);
     Q_INVOKABLE void setAllowed(bool enable);
     Q_INVOKABLE void pick();
     Q_INVOKABLE void run(bool gpu, bool remote, const QString &host);
@@ -57,7 +58,9 @@ signals:
     void progressChanged();
 
 private:
+    friend class LifecycleTests;
     void stop();
+    void stopProcess(QProcess *&process);
     void receive();
     void setProgress(const QString &step);
     void selected(const QString &path);
@@ -65,7 +68,7 @@ private:
     void detectGpu(bool linear = false);
     Activity *m_activity;
     Picker m_picker;
-    bool m_allowed = false, m_picking = false;
+    bool m_lockdown = false, m_allowed = false, m_picking = false;
     bool m_selection = false, m_ninefold = false;
     QString m_settings;
     int m_mode = Auto;

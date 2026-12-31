@@ -113,7 +113,7 @@ void FileBrowser::fail() {
 }
 
 void FileBrowser::chooseFolder() {
-    if (busy()) return;
+    if (m_lockdown || busy()) return;
     m_failed = false;
     m_picking = true;
     m_picker.open(false, true);
@@ -121,12 +121,13 @@ void FileBrowser::chooseFolder() {
 }
 
 void FileBrowser::showVault() {
-    if (busy()) return;
+    if (m_lockdown || busy()) return;
     if (m_view.isEmpty()) return fail();
     start(m_view);
 }
 
 void FileBrowser::start(const QString &root) {
+    if (m_lockdown) return;
     if (!root.startsWith('/') || root == "/" || QDir::cleanPath(root) != root
         || QFile::decodeName(QFile::encodeName(root)) != root)
         return fail();

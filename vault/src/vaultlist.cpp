@@ -187,7 +187,7 @@ QVariantList Backend::vaults() const {
 }
 
 bool Backend::labelVault(const QString &key, const QString &name, const QString &group, bool pinned) {
-    if (key.isEmpty() || busy()) return false;
+    if (key.isEmpty() || !acceptsActions()) return false;
     for (const auto &row : vaults()) {
         if (row.toMap()["key"] != key) continue;
         if (!m_catalog.save(key, name, group, pinned)) return false;
@@ -204,13 +204,13 @@ QString Backend::driveStatus(const QString &id) const {
 }
 
 bool Backend::canPairDrive() const {
-    if (m_scanningDrives || !external() || !m_connected || !known() || mounted() || busy() || m_compute.busy()) return false;
+    if (m_scanningDrives || !external() || !m_connected || !known() || mounted() || !acceptsActions() || m_compute.busy()) return false;
     const auto record = m_driveRecords.value(selectedId());
     return record.status == "unfamiliar" || (record.status == "unpaired" && record.writable && m_writable);
 }
 
 bool Backend::canForgetDrive() const {
-    return !m_scanningDrives && external() && m_connected && known() && !mounted() && !busy() && !m_compute.busy()
+    return !m_scanningDrives && external() && m_connected && known() && !mounted() && acceptsActions() && !m_compute.busy()
         && driveStatus(selectedId()) == "paired";
 }
 
@@ -223,7 +223,7 @@ void Backend::forgetDrive(const QString &id, const QString &revision) {
 }
 
 void Backend::changeDrive(const QString &id, const QString &status, const QString &revision, bool pair) {
-    if (busy() || m_closing) return;
+    if (!acceptsActions() || m_closing) return;
     const auto record = m_driveRecords.value(id);
     if (id.isEmpty() || id != selectedId() || revision != driveRevision()
         || record.status != status || record.root.root != m_selected.root

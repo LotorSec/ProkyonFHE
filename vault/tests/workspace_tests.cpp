@@ -53,7 +53,7 @@ QByteArray contents(const QString &name) {
 
 class WorkspaceTests final : public QObject {
     Q_OBJECT
-    enum class WindowCase { Create, Workflow, Offline, Export, CloseDuringExport, Tools, Panic, BusyLock, LockDropdown };
+    enum class WindowCase { Create, Workflow, Offline, Export, CloseDuringExport, Tools, Panic, BusyLock, EmergencyBusy, LockDropdown };
     QTemporaryDir home, runtime;
     const Storage::Tools tools{qEnvironmentVariable("ENGINE"), qEnvironmentVariable("WORKER"), runtime.path()};
     const QString password = "disposable test vault password";
@@ -216,6 +216,7 @@ private slots:
 
     void desktopProtectionTools() { runWindow(WindowCase::Tools); }
     void desktopBusyLockRetry() { runWindow(WindowCase::BusyLock); }
+    void desktopEmergencyBusy() { runWindow(WindowCase::EmergencyBusy); }
     void desktopPanicLock() { runWindow(WindowCase::Panic); }
     void newFilesOnlyAndPinnedFolders() {
         const auto destination = Storage::view(tools).path;
@@ -426,6 +427,7 @@ private:
         ShieldController shield;
         Sharing sharing(app.get());
         VaultEditor vaultEditor(desk);
+        connect(app.get(), &Backend::lockdownChanged, &shield, &ShieldController::setLockdown);
         connect(app.get(), &Backend::accessEnding, &shield, &ShieldController::stop);
         connect(app.get(), &Backend::accessEnding, &sharing, &Sharing::clear);
         QStringList warnings;
@@ -508,18 +510,31 @@ private:
             return;
         }
         QTRY_VERIFY(item("vaultNewFile") && item("localRow0"));
-        if (scenario == WindowCase::BusyLock) {
+        if (scenario == WindowCase::BusyLock || scenario == WindowCase::EmergencyBusy) {
+            const bool emergency = scenario == WindowCase::EmergencyBusy;
             const auto path = Storage::view(tools).path + "/busy.txt";
             QVERIFY(put(path, "in use"));
             QFile other(path);
             QVERIFY(other.open(QIODevice::ReadOnly));
-            QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+            QTest::keyClick(window, Qt::Key_L, emergency ? Qt::ControlModifier | Qt::ShiftModifier : Qt::ControlModifier);
             QTRY_VERIFY_WITH_TIMEOUT(!app->busy() && app->lockState() == "busy", 10000);
             QVERIFY(app->mounted());
-            QVERIFY(click("workspaceLockRetry"));
+            QCOMPARE(app->lockdown(), emergency);
+            if (emergency) {
+                QVERIFY(!app->resumeAccess() && !app->canBrowse());
+                QVERIFY(!item("resumeAccess") && item("retryEmergencyLock") && item("lockdownNotice"));
+                QVERIFY(item("lockdownNotice")->property("text").toString().contains("Still open"));
+                capture("emergency-busy");
+            }
+            QVERIFY(click(emergency ? "lockdownRetry" : "workspaceLockRetry"));
             QTRY_VERIFY(app->lockRetry());
             other.close();
             QTRY_VERIFY_WITH_TIMEOUT(!app->busy() && !app->mounted() && !app->lockRetry(), 12000);
+            if (emergency) {
+                QVERIFY(app->lockdown() && !app->ready());
+                QVERIFY(click("resumeAccess"));
+                QTRY_VERIFY(!app->lockdown() && app->ready());
+            }
             QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
             return;
         }
@@ -546,7 +561,15 @@ private:
                 QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
                 QTRY_VERIFY_WITH_TIMEOUT(!app->busy() && !app->mounted(), 10000);
                 QVERIFY(!shield.active() && shield.document().isEmpty());
-                QVERIFY(!desk->inbox()->active());
+                QVERIFY(app->lockdown() && shield.lockdown() && !desk->inbox()->active());
+                QVERIFY(window->property("modalOpen").toBool() && !item("closeShield"));
+                QTest::keyClick(window, Qt::Key_Escape);
+                QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+                QVERIFY(app->lockdown() && !app->ready() && !item("splitWorkspace"));
+                capture("emergency-locked");
+                QVERIFY(click("resumeAccess"));
+                QTRY_VERIFY(!app->lockdown() && !shield.lockdown() && item("splitWorkspace"));
+                QVERIFY(!app->mounted() && !desk->inbox()->active() && !shield.active());
                 QVERIFY(!window->property("modalOpen").toBool());
                 QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
                 return;

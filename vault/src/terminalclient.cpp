@@ -341,6 +341,8 @@ int runTerminalClient(QStringList args, const QString &runtime) {
         if (!LocalChannel::send(socket.get(), {"status"}, {})) return fail("Could not check the selected drive.");
         const auto status = LocalChannel::readResponse(socket.get());
         if (!status.value("ok").toBool()) return output(status, compact);
+        if (status.value("lockdown").toBool())
+            return fail("Emergency lockdown. Resume access in the desktop app before pairing again.");
         if (status.value("terminalSuspended").toBool())
             return fail("Terminal control suspended. Check the desktop app and unlock the affected vault there.");
         if (!status.value("paired").toBool()) return fail("Run prokyon connect before using this terminal.");

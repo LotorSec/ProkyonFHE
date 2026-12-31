@@ -24,7 +24,7 @@ flowchart TD
     D --> E["Unlock the vault"]
     E --> F["Invoices.pdf.pqk • still locked"]
     F --> G["Unlock file"]
-    K --> H["Either matching key and its passphrase"]
+    K --> H["File key + passphrase + optional touch, or recovery key + recovery passphrase"]
     H --> G
     G --> I["Restored Invoices.pdf • private local destination"]
 ```
@@ -77,7 +77,7 @@ With the matching signed record and private recovery file, stores **1, 3, 5, 7 a
 
 ## Post-quantum file archives
 
-Every new `.pqk` is a streaming archive with two independent access routes. Either matching key file and its own passphrase can restore it. The weaker credential can determine the practical protection of the whole archive. A batch or Auto-protect session shares two passphrases, but each archive receives fresh keys. During a protected watch, the desktop holds those passphrases in locked memory until you stop watching or lock the vault. The watch cannot start if that memory cannot be locked.
+Every new `.pqk` is a streaming archive with two independent access routes. Both routes require the matching key file and its own passphrase. The file key can also [require a FIDO2 touch](PORTABLE.md#require-a-usb-security-key). The separate recovery route works without a security key. The weaker credential can determine the practical protection of the whole archive. A batch or Auto-protect session shares two passphrases, but each archive receives fresh keys. During a protected watch, the desktop holds those passphrases in locked memory until you stop watching or lock the vault. The watch cannot start if that memory cannot be locked.
 
 | Component | Role in a new v2 copy |
 |---|---|
@@ -110,12 +110,12 @@ The owner repeats the encrypted calculation locally, compares the worker’s res
 
 The design goal is **least disclosure**. A tool asking for a count should be able to receive an approved count without being able to fetch a file, export a key or authorize another request.
 
-The optional **Compute preview** runs this flow on 4,096 generated records. It uses real encryption and a local owner process. It has no connection to a live AI model or general access to personal documents.
+In **Compute preview → Private Compute**, the owner can [total a chosen JSON array](COMPUTE.md#total-a-local-json-file) of 8–4,096 unsigned 16-bit integers or work with 4,096 generated records. File mode authorizes a sum only. A trusted local process reads the selected plaintext. The arithmetic worker receives encrypted inputs. There is no live AI connection.
 
 1. The [assistant interface](../pq/prokyon/broker.py) accepts one of four operation names — count, sum, weighted sum or average. The trusted owner supplies and authenticates the data. An untrusted caller gets a request ID.
 2. The owner previews the fields, formula, generation, revision and policy epoch. A request expires after five minutes. Approval binds the request to that input and operation.
 3. The trusted side prepares fresh computation keys. [BGV](../pq/fhe/sum.cpp) handles exact counts and sums. [CKKS](../compute/owner.cpp) handles approximate numerical operations. The evaluator gets encrypted inputs. The trusted owner checks the result before displaying a release control.
-4. A second, explicit decision releases a scalar to the local session. The broker requires at least eight rows, tracks consumed releases and groups related value queries under one budget. The [desktop example](../pq/tools/desktop_bridge.py) allows one release per example. You can revoke before release. Clearing the screen cannot retract an answer someone has already seen.
+4. A second, explicit decision releases a scalar to the local session. The broker requires at least eight rows, tracks consumed releases and groups related value queries under one budget. The [desktop example](../pq/tools/desktop_bridge.py) allows one release per session. Selecting a file again starts a new session with new approvals. You can revoke before release. Clearing the screen cannot retract an answer someone has already seen.
 
 Ordinary [Compute jobs](COMPUTE.md) are separate. Their local inputs and results may be plaintext. Their verification includes local computation and assumes a trusted owner machine. Compute does not change file encryption.
 
@@ -130,7 +130,7 @@ Ordinary [Compute jobs](COMPUTE.md) are separate. Their local inputs and results
 | If the agent can… | What to expect |
 |---|---|
 | Read the encrypted storage directory | It sees encrypted files and some metadata. Write access may allow deletion or replacement. Keep offline versions. |
-| Read your open vault | It can read ordinary files and see archive names. A `.pqk` still needs a matching key and passphrase. A double-locked file still requires its own passphrase. |
+| Read your open vault | It can read ordinary files and see archive names. A `.pqk` still needs the matching credentials, including a touch for a hardware-protected file key. A double-locked file still requires its own passphrase. |
 | Control your account, editor or keyboard | It may obtain plaintext, approve actions or capture secrets. Use a separate restricted account or sandbox. |
 | See the result of a query | It can retain or combine that answer with other information. Review the disclosure itself before approving. |
 

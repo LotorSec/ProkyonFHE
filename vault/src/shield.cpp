@@ -30,6 +30,8 @@ constexpr auto sandbox = "/usr/bin/bwrap";
 constexpr auto wordCounter = "/usr/bin/wc";
 constexpr int maxBytes = 64 * 1024 * 1024;
 constexpr int maxOutput = 8192;
+constexpr int selectionSeconds = 60;
+constexpr int resultSeconds = 60;
 
 bool installed() {
 #ifdef PROKYON_SHIELD_SECCOMP
@@ -136,7 +138,7 @@ struct ShieldController::Grant {
         for (int fd : {worker, file, policy}) if (fd >= 0) close(fd);
     }
     bool prepare(Choice program, Choice input, const std::atomic_bool &cancel) {
-        if (cancel.load()) return false;
+        if (cancel.load() || program.stamp.isEmpty() || input.stamp.isEmpty()) return false;
         worker = inspect(program.path, true, program.stamp);
         if (worker < 0 || cancel.load()) return false;
         const int source = inspect(input.path, false, input.stamp);
@@ -155,18 +157,16 @@ ShieldController::ShieldController(QObject *parent) : QObject(parent) {
         if (m_selecting) choose(path, m_choosingProgram);
     });
     connect(&m_picker, &Picker::cancelled, this, [this] {
-        m_selecting = false;
-        emit changed();
+        if (m_selecting) stop();
     });
     connect(&m_picker, &Picker::failed, this, [this] {
-        m_selecting = false;
-        finish(tr("Could not open the file picker. Choose a local file."), true);
+        if (m_selecting) finish(tr("Could not open the file picker. Choose a local file."), true);
     });
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);
-    connect(&m_timer, &QTimer::timeout, this, [this] {
-        finish(tr("Time limit reached. Access ended."), true);
-    });
+    connect(&m_timer, &QTimer::timeout, this, &ShieldController::expire);
+    connect(&m_countdown, &QTimer::timeout, this, &ShieldController::statusChanged);
+    connect(this, &ShieldController::changed, this, &ShieldController::statusChanged);
     connect(&m_process, &QProcess::readyReadStandardOutput, this, &ShieldController::readOutput);
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (active() && error == QProcess::FailedToStart)
@@ -186,7 +186,7 @@ ShieldController::ShieldController(QObject *parent) : QObject(parent) {
             if (c != '\n' && c != '\t' && (c.category() == QChar::Other_Control || c.category() == QChar::Other_Format))
                 c = QChar::ReplacementCharacter;
         }
-        finish(tr("Finished. Access ended."), false);
+        finish(m_result.isEmpty() ? tr("Finished. Access ended.") : QString(), false);
     });
 }
 
@@ -199,83 +199,148 @@ ShieldController::~ShieldController() {
 }
 
 bool ShieldController::available() const {
-    return installed();
+    return !m_lockdown && installed();
+}
+
+void ShieldController::setLockdown(bool locked) {
+    if (m_lockdown == locked) return;
+    m_lockdown = locked;
+    if (locked) stop();
+    emit lockdownChanged();
 }
 
 bool ShieldController::busy() const {
     return m_selecting || active() || m_process.state() != QProcess::NotRunning;
 }
 
+bool ShieldController::canGrant() const {
+    return !m_lockdown && m_phase == Phase::Pending && !busy() && !m_deadline.hasExpired()
+        && !m_document.stamp.isEmpty() && !m_program.stamp.isEmpty();
+}
+
+QString ShieldController::status() const {
+    if (!m_status.isEmpty() || m_phase == Phase::Idle) return m_status;
+    const auto seconds = (m_deadline.remainingTime() + 999) / 1000;
+    if (m_phase == Phase::Pending) return tr("No access granted. Selection clears in %1 s.").arg(seconds);
+    if (m_phase == Phase::Running) return tr("Running with one file. Access ends in %1 s.").arg(seconds);
+    return tr("Access ended. Output clears in %1 s.").arg(seconds);
+}
+
+QString ShieldController::result() const {
+    return m_phase == Phase::Result && !m_deadline.hasExpired() ? m_result : QString();
+}
+
 QString ShieldController::program() const {
     return m_program.path.isEmpty() ? QString::fromLatin1(wordCounter) : m_program.path;
 }
 
-void ShieldController::pick(bool program) {
-    if (!available() || busy()) return;
+void ShieldController::setDeadline(Phase phase, int seconds) {
+    m_phase = phase;
+    m_deadline = QDeadlineTimer(seconds * 1000, Qt::PreciseTimer);
+    m_timer.start(seconds * 1000);
+    m_countdown.start(1000);
+}
+
+void ShieldController::expire() {
+    if (m_phase == Phase::Pending) finish(tr("Selection expired. Choose again."), true);
+    else if (m_phase == Phase::Running) finish(tr("Time limit reached. Access ended."), true);
+    else if (m_phase == Phase::Result) stop();
+}
+
+bool ShieldController::beginSelection() {
+    if (m_lockdown) return false;
+    // Opening another picker or switching tools cannot renew the first choice.
+    if (m_phase != Phase::Pending) {
+        m_document = m_program = {};
+        setDeadline(Phase::Pending, selectionSeconds);
+    } else if (m_deadline.hasExpired()) {
+        expire();
+        return false;
+    }
     clearOutput();
     m_selecting = true;
+    return true;
+}
+
+void ShieldController::pick(bool program) {
+    if (!available() || busy() || !beginSelection()) return;
     m_choosingProgram = program;
-    emit changed();
     m_picker.open(false, false, program ? tr("Choose a native command-line tool") : tr("Choose a file for this run"));
+    emit changed();
 }
 
 void ShieldController::selectRow(QObject *source, int index) {
     if (!available() || busy()) return;
     auto *browser = qobject_cast<FileBrowser *>(source);
     const auto directory = browser ? browser->fileDirectory() : Storage::Location{};
-    if (directory.root.isEmpty() || !browser->unchanged(index)) {
-        m_document = {};
-        clearOutput();
+    if (directory.root.isEmpty() || !browser->unchanged(index))
         return finish(tr("Select one unchanged regular file."), true);
-    }
     const auto row = browser->rows().at(index).toMap();
     choose(directory.root + "/" + row["name"].toString(), false, row["stamp"].toString());
 }
 
 void ShieldController::choose(const QString &path, bool program, const QString &stamp) {
-    clearOutput();
-    m_selecting = true;
-    auto *task = new QFutureWatcher<QString>(this);
+    if (!beginSelection()) return;
+    auto *task = new QFutureWatcher<Inspection>(this);
     m_read = task;
-    connect(task, &QFutureWatcher<QString>::finished, this, [this, task, path, program] {
+    connect(task, &QFutureWatcherBase::finished, this, [this, task, path, program] {
         m_read = nullptr;
         task->deleteLater();
         m_selecting = false;
-        auto &selected = program ? m_program : m_document;
-        if (task->result().isEmpty()) {
-            selected = {};
-            m_document = {};
+        if (m_deadline.hasExpired()) return expire();
+        const auto checked = task->result();
+        if (checked.stamp.isEmpty())
             return finish(program ? tr("Choose a native executable owned by you or the system. Scripts and links are unsupported.")
                                   : tr("Choose a regular file up to 64 MiB. Hidden files, links and recovery keys are excluded."), true);
+        if (program) {
+            m_program = {path, checked.stamp};
+        } else {
+            m_document = {path, checked.stamp};
+            m_counterStamp = checked.counterStamp;
+            if (m_program.path.isEmpty()) m_program.stamp = m_counterStamp;
         }
-        selected = {path, task->result()};
+        if (m_program.stamp.isEmpty()) m_status = tr("Choose a native command-line tool");
         emit changed();
     });
     task->setFuture(QtConcurrent::run([path, program, stamp] {
-        QString verified = stamp;
-        const int file = inspect(path, program, verified);
-        if (file < 0) return QString();
+        Inspection checked{stamp, {}};
+        const int file = inspect(path, program, checked.stamp);
+        if (file < 0) return Inspection{};
         close(file);
-        return verified;
+        // Even the default executable needs an identity before approval.
+        if (!program) {
+            const int counter = inspect(QString::fromLatin1(wordCounter), true, checked.counterStamp);
+            if (counter >= 0) close(counter);
+        }
+        return checked;
     }));
     emit changed();
 }
 
 void ShieldController::wordCount() {
-    if (busy()) return;
+    if (m_lockdown || busy()) return;
+    if (m_phase != Phase::Pending || m_document.stamp.isEmpty()) return stop();
+    if (m_deadline.hasExpired()) return expire();
     clearOutput();
-    m_program = {};
+    m_program = {{}, m_counterStamp};
+    if (m_counterStamp.isEmpty()) m_status = tr("Choose a native command-line tool");
     emit changed();
 }
 
 void ShieldController::grant(int seconds) {
-    if (busy() || m_document.stamp.isEmpty() || (seconds != 30 && seconds != 120 && seconds != 300)) return;
+    if (m_phase == Phase::Pending && m_deadline.hasExpired()) return expire();
+    if (!canGrant() || (seconds != 30 && seconds != 120 && seconds != 300)) return;
     clearOutput();
-    if (!installed()) return finish(tr("Shield unavailable. The tool was not run."), true);
+    if (!available()) return finish(tr("Shield unavailable. The tool was not run."), true);
+    // Consume both choices before scheduling any work. Paths stay on screen
+    // for review, but even a failed run requires a fresh selection.
+    const Choice input = m_document, tool{program(), m_program.stamp};
+    m_document.stamp.clear();
+    m_program.stamp.clear();
+    m_counterStamp.clear();
     m_status = tr("Preparing a read-only copy…");
     m_cancel = std::make_shared<std::atomic_bool>(false);
-    m_deadline = QDeadlineTimer(seconds * 1000, Qt::PreciseTimer);
-    m_timer.start(seconds * 1000);
+    setDeadline(Phase::Running, seconds);
     // Keep the descriptors out of the future. They must be released even
     // when lock runs before the queued completion reaches the GUI.
     m_grant = std::make_unique<Grant>();
@@ -284,12 +349,12 @@ void ShieldController::grant(int seconds) {
     connect(task, &QFutureWatcherBase::finished, this, [this, task] {
         m_read = nullptr;
         task->deleteLater();
-        if (!task->result() || m_deadline.hasExpired())
+        if (m_deadline.hasExpired()) return expire();
+        if (!task->result())
             return finish(tr("Could not prepare this run. Check the file and tool, then choose them again."), true);
         start();
     });
-    task->setFuture(QtConcurrent::run([grant = m_grant.get(), tool = Choice{program(), m_program.stamp},
-                                      input = m_document, cancel = m_cancel] {
+    task->setFuture(QtConcurrent::run([grant = m_grant.get(), tool, input, cancel = m_cancel] {
         return grant->prepare(tool, input, *cancel);
     }));
     emit changed();
@@ -331,7 +396,8 @@ void ShieldController::start() {
          << "--size" << "16777216" << "--tmpfs" << "/tmp" << "--chdir" << "/tmp"
          << "--remount-ro" << "/" << "--seccomp" << QString::number(grant.policy)
          << "--" << "/tool" << "/input/document";
-    m_status = tr("Running with one file…");
+    if (m_deadline.hasExpired()) return expire();
+    m_status.clear();
     m_process.start(sandbox, args, QIODevice::ReadOnly);
     m_grant.reset();
     emit changed();
@@ -355,6 +421,9 @@ void ShieldController::clearOutput() {
 
 void ShieldController::finish(const QString &status, bool error) {
     m_timer.stop();
+    m_countdown.stop();
+    m_selecting = false;
+    m_picker.cancel();
     if (m_cancel) m_cancel->store(true);
     if (m_read) {
         // Inspection and preparation are mutually exclusive. Neither needs
@@ -368,17 +437,21 @@ void ShieldController::finish(const QString &status, bool error) {
     if (m_process.state() != QProcess::NotRunning) m_process.kill();
     explicit_bzero(m_stdout.data(), size_t(m_stdout.size()));
     m_stdout.clear();
+    if (!error && m_phase == Phase::Running && !m_result.isEmpty()) {
+        setDeadline(Phase::Result, resultSeconds);
+    } else {
+        m_phase = Phase::Idle;
+        m_document = m_program = {};
+        m_counterStamp.clear();
+        clearOutput();
+    }
     m_status = status;
     m_error = error;
     emit changed();
 }
 
 void ShieldController::stop() {
-    m_selecting = false;
-    m_document = m_program = {};
-    clearOutput();
     finish({}, false);
     // A custom executable may itself be on the mount.
     if (m_process.state() != QProcess::NotRunning) m_process.waitForFinished(5000);
-    m_picker.cancel();
 }

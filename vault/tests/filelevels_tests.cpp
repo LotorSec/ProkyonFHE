@@ -317,6 +317,24 @@ private slots:
             files->chooseLocalFolder(documents.path());
             QTRY_VERIFY(row(encryptedName) >= 0);
 
+            if (recover) {
+                // The helper asks for a touch only after verifying the outer
+                // passphrase. Repeated cancelled touches leave recovery usable.
+                QString token;
+                QVERIFY(IndividualFile::identify(copy, token));
+                single->m_token = token;
+                single->m_seal = false;
+                for (int i = 0; i < 6; ++i) {
+                    single->m_work = std::make_shared<SingleFile::Work>();
+                    QVERIFY(UnlockLimit::reserve(runtime.path(), token, -1, &single->m_work->attempt));
+                    single->m_work->control.touch = 3;
+                    single->updateStreamPhase();
+                    QCOMPARE(UnlockLimit::check(runtime.path(), token).failures, 0);
+                }
+                single->m_work.reset();
+                single->m_stream = {};
+            }
+
             // The other route's passphrase cannot open this credential.
             for (const bool correct : {false, true}) {
                 const int calls = picker.calls;
@@ -347,6 +365,41 @@ private slots:
         }
         QCOMPARE(read(source), bytes);
         QCOMPARE(read(archive), ciphertext);
+    }
+
+    void refundPreservesFailedAttempts() {
+        const auto token = QString(64, 'b');
+        UnlockLimit::Reservation reservation;
+        QVERIFY(UnlockLimit::reserve(runtime.path(), token, 1));
+        QVERIFY(UnlockLimit::reserve(runtime.path(), token, 2, &reservation));
+        UnlockLimit::refund(runtime.path(), token, reservation);
+        QCOMPARE(UnlockLimit::check(runtime.path(), token, 3).failures, 1);
+        QVERIFY(UnlockLimit::reserve(runtime.path(), token, 4, &reservation));
+        QVERIFY(UnlockLimit::reserve(runtime.path(), token, 5));
+        UnlockLimit::refund(runtime.path(), token, reservation);
+        QCOMPARE(UnlockLimit::check(runtime.path(), token, 6).failures, 3);
+        QVERIFY(!UnlockLimit::reserve(runtime.path(), token, 6));
+        UnlockLimit::clear(runtime.path(), token);
+    }
+
+    void securityKeyChoiceIsPerOperation() {
+        if (!single->pqAvailable()) QSKIP("Post-quantum file runtime unavailable");
+        QTemporaryDir keys;
+        QVERIFY(keys.isValid());
+        picker.source = keys.path();
+        single->setRequireTouch(true);
+        QVERIFY(!single->requireTouch());
+        QVERIFY(single->review(source, true, true));
+        QTRY_COMPARE(single->phase(), QString("prompt"));
+        single->setRequireTouch(true);
+        QVERIFY(single->requireTouch());
+        QVERIFY(single->submit(filePass, filePass));
+        QVERIFY(single->recoveryPrompt());
+        single->setRequireTouch(false);
+        QVERIFY(single->requireTouch());
+        single->cancel();
+        QVERIFY(!single->requireTouch());
+        QVERIFY(untouched(keys.path()));
     }
 
     void postQuantumSpaceWarning() {

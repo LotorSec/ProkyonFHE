@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from prokyon import touch
 from prokyon.archive import Archive, CHUNK, POSITIONS
 from prokyon.providers import (
     CURRENT, MAX, Device, OfflineRoot, array, decode, encode, fixed, integer, require,
@@ -67,7 +68,12 @@ def _credential(password, anchor, head, device, width, hashes, *, magic=KEY_MAGI
         anchor.vault, anchor.file, anchor.root, head, device.role,
         fixed(device.private.private_bytes_raw(), 64), width, hashes,
     ])
-    return prefix + _cipher(password, salt).encrypt(nonce, payload, prefix)
+    if magic == touch.MAGIC:
+        require(device.role == b"owner")
+        payload = touch.protect(payload, prefix)
+    credential = prefix + _cipher(password, salt).encrypt(nonce, payload, prefix)
+    require(len(credential) <= MAX_KEY)
+    return credential
 
 
 def _unlock(password, credential, directory, *, magic=KEY_MAGIC):
@@ -75,7 +81,10 @@ def _unlock(password, credential, directory, *, magic=KEY_MAGIC):
     require(credential.startswith(magic) and n + 44 <= len(credential) <= MAX_KEY)
     salt, nonce = credential[n:n + 16], credential[n + 16:n + 28]
     payload = _cipher(password, salt).decrypt(nonce, credential[n + 28:], credential[:n + 28])
+    if magic == touch.MAGIC:
+        payload = touch.recover(payload, credential[:n + 28])
     vault, file, root, head, role, seed, width, hashes = array(decode(payload, MAX_KEY), 8)
+    require(magic != touch.MAGIC or role == b"owner")
     require(role in ROLES and type(root) is bytes and 0 < len(root) < 256)
     anchor = Anchor(fixed(vault, 16), fixed(file, 16), root)
     receipt = Receipt(anchor, fixed(head, 48), directory / "receipt")
@@ -193,8 +202,8 @@ def main():
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     require(ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) == 0)
-    require(sys.argv[1:] in (["seal"], ["open"]))
-    seal = sys.argv[1] == "seal"
+    require(sys.argv[1:] in (["seal"], ["seal-touch"], ["open"]))
+    seal = sys.argv[1] != "open"
     raw = sys.stdin.buffer.read(513)
     require(raw.endswith(b"\n") and len(raw) <= 512)
     passwords = raw[:-1].split(b"\n")
@@ -206,7 +215,7 @@ def main():
     progress = Progress()
     progress(1, 0)
     if seal:
-        hashes = seal_file(3, 4, (5, 6), passwords, progress)
+        hashes = seal_file(3, 4, (5, 6), passwords, progress, hardware=sys.argv[1] == "seal-touch")
     elif os.pread(5, len(KEY_MAGIC), 0) == KEY_MAGIC:
         # Only v1 permits this bounded, whole-file compatibility path.
         blob = _read(3, MAX_FILE)
@@ -223,6 +232,10 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except touch.TouchPolicy:
+        sys.exit(5)
+    except touch.TouchUnavailable:
+        sys.exit(4)
     except OSError as exc:
         sys.exit(3 if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EFBIG) else 2)
     except Exception:

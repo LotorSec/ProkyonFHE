@@ -34,8 +34,15 @@ Backend::Backend(Tools tools, QString home)
     if (home.isEmpty())
         home = QDir::homePath();
     m_home = m_selected = Location{home, identity(home)};
+    connect(this, &Backend::lockdownChanged, &m_compute, &ComputeJob::setLockdown);
+    for (auto *browser : {&m_files, m_desk.local(), m_desk.vault()})
+        connect(this, &Backend::lockdownChanged, browser, &FileBrowser::setLockdown);
     connect(&m_protection, &Protection::changed, this, &Backend::changed);
     connect(&m_protection, &Protection::settled, this, [this] {
+        if (m_lockAfter && !busy()) {
+            m_lockAfter = false;
+            if (mounted()) lock();
+        }
         if (!m_closing || busy()) return;
         m_closing = false;
         if (known() && !mounted() && !m_protection.m_jobFailed) emit closeReady();
@@ -53,7 +60,7 @@ Backend::Backend(Tools tools, QString home)
     m_activity.append(m_available ? Activity::Online : Activity::NoEngine);
     m_activity.append(Activity::CheckDrive);
     connect(this, &Backend::changed, this, [this] {
-        const bool viewing = mounted() && m_ours && m_connected && m_action != Close && m_report != ErrorClose;
+        const bool viewing = !lockdown() && mounted() && m_ours && m_connected && m_action != Close && m_report != ErrorClose;
         const QString path = viewing ? m_view.path : QString();
         if (path != m_browsableView) {
             if (path.isEmpty()) emit accessEnding();
@@ -230,13 +237,13 @@ void Backend::refreshLimit() {
 }
 
 bool Backend::ready() const {
-    return known() && !busy() && !mounted() && !unlockPaused() && m_available && m_writable && m_state != State::Invalid;
+    return known() && acceptsActions() && !mounted() && !unlockPaused() && m_available && m_writable && m_state != State::Invalid;
 }
 bool Backend::canBackup() const {
-    return known() && !busy() && !mounted() && external() && m_writable && m_localState == State::Ready;
+    return known() && acceptsActions() && !mounted() && external() && m_writable && m_localState == State::Ready;
 }
 bool Backend::canRestore() const {
-    return known() && !busy() && !mounted() && external() && m_connected && !m_backup.isEmpty()
+    return known() && acceptsActions() && !mounted() && external() && m_connected && !m_backup.isEmpty()
            && m_localState == State::Missing;
 }
 bool Backend::failed() const {
@@ -318,7 +325,7 @@ QString Backend::message() const {
     }
 }
 void Backend::select(const QString &id) {
-    if (busy() || mounted() || !known()) return;
+    if (!acceptsActions() || mounted() || !known()) return;
     refresh();
     if (mounted() || !known()) return;
     if (id.startsWith("folder-")) {
@@ -384,6 +391,7 @@ void Backend::launch(Action action, std::function<bool()> task) {
     m_job.setFuture(QtConcurrent::run(std::move(task)));
 }
 QString Backend::terminalNotice() const {
+    if (lockdown()) return tr("Emergency lockdown. Resume access in the desktop app before pairing again.");
     if (!m_terminalGuard.available)
         return tr("Terminal access paused. Check the permissions and integrity of the local settings.");
     if (!terminalBlocked()) {
@@ -412,7 +420,7 @@ void Backend::submitFromTerminal(bool create, const QString &password) {
 }
 
 void Backend::submitPassphrase(bool create, const QString &password, const QString &repeat, bool terminal) {
-    if (busy()) return;
+    if (!acceptsActions()) return;
     refresh();
     if (!ready() || create == exists()) return;
     if (password.size() > 255 || QStringView(password).trimmed().isEmpty() || !password.isValidUtf16())
@@ -586,6 +594,30 @@ void Backend::addSelected(const QString &path) {
     });
 }
 
+void Backend::emergencyLock() {
+    if (!m_lockdown) {
+        // Revoke first, even if the unmount must wait for an active job or
+        // an external application keeps the mount busy.
+        m_lockdown = true;
+        m_access.revoke();
+        emit lockdownChanged(true);
+        emit changed();
+    }
+    autoLock();
+}
+
+bool Backend::resumeAccess() {
+    if (!lockdown() || busy() || m_closing) return false;
+    // Only the desktop offers this action. Recheck the live mount table
+    // before admitting new requests. No previous grants are restored.
+    update();
+    if (!known() || mounted() || busy() || m_lockAfter) return false;
+    m_lockdown = false;
+    emit lockdownChanged(false);
+    emit changed();
+    return true;
+}
+
 void Backend::lock() {
     emit accessEnding();
     m_desk.stopInbox();
@@ -595,7 +627,7 @@ void Backend::lock() {
     cancelFolder();
     m_access.revoke();
     m_files.clear();
-    m_compute.reset();
+    if (!lockdown()) m_compute.reset();
     if (m_action == Pick) {
         dismissPicker();
         m_picker.cancel();
@@ -611,7 +643,8 @@ void Backend::lock() {
         return;
     }
     if (busy()) {
-        if (m_action == Open || m_action == DeskJob || importing() || m_single.busy()) m_lockAfter = true;
+        if (m_action == Open || m_action == DeskJob || importing() || m_single.busy()
+            || (lockdown() && mounted() && m_action != Close)) m_lockAfter = true;
         return;
     }
     update();
@@ -625,6 +658,7 @@ void Backend::lock() {
 }
 QString Backend::lockState() const {
     if (!known()) return QStringLiteral("unknown");
+    if (lockdown() && m_action == Open) return QStringLiteral("locking");
     if (!mounted()) return QStringLiteral("locked");
     if (!m_retrying && (m_action == Close || m_lockAfter)) return QStringLiteral("locking");
     return m_report == ErrorClose ? QStringLiteral("busy") : QStringLiteral("open");
@@ -682,11 +716,11 @@ bool Backend::browse() {
     return false;
 }
 void Backend::runSample() {
-    if (!busy() && !mounted())
+    if (acceptsActions() && !mounted())
         launch(Sample, [t=m_tools] { return sample(t); });
 }
 void Backend::transfer(bool restore, const QString &name) {
-    if (busy()) return;
+    if (!acceptsActions()) return;
     refresh();
     if (restore ? (!canRestore() || name != m_backup) : !canBackup())
         return report(ErrorCopy);
@@ -800,7 +834,7 @@ void Backend::finished() {
     case Verified: m_activity.append(Activity::Verified); break;
     case ErrorClose: m_activity.append(Activity::StillOpen); break;
     case Idle:
-        if (m_ours) {
+        if (m_ours && !lockdown()) {
             m_activity.append(Activity::Unlocked);
             m_activity.watch(m_selected.cipher());
         }

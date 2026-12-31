@@ -15,6 +15,7 @@ Use your distribution’s development packages and a recent Linux desktop sessio
 - **Desktop** — Qt 6 development files for Core, Gui, Network, DBus, Concurrent, Qml, Quick, QuickControls2, Test and QuickTest. Include QML runtime modules for Quick Controls Material, Templates, Layouts and Shapes, the SVG image plugin and your desktop’s Qt platform plugin. Qt 6.12.1 was tested.
 - **Build tools** — Bash, Git or a source ZIP, curl, tar, gzip, GNU coreutils, CMake 3.21 or newer, Ninja, pkg-config, GCC with C++17 support, Python 3 and Go 1.27.5 or newer on `PATH`. Install the development files for OpenSSL 3 or newer, libsodium, libzip 1.6 or newer and Zstandard.
 - **Post-quantum files (default)** — Install `uv`, CPython 3.14 with Zstandard support and an `/usr/bin/openssl` that lists `SLH-DSA-SHA2-256s` under `list -signature-algorithms`. The reference system used OpenSSL 4.1.1. Only the [base build](#add-post-quantum-files) skips these requirements.
+- **Optional hardware touch** — The PQ requirements include Yubico’s `fido2` 2.3.0 package. The [USB option](PORTABLE.md#require-a-usb-security-key) needs a compatible key accessible to your Linux user. A normal archive or offline recovery credential needs no USB device.
 - **Vault** — gocryptfs (tested with 2.7), FUSE 3 with `/usr/bin/fusermount3` and user access to `/dev/fuse`. The app needs a private, absolute `XDG_RUNTIME_DIR`, a D-Bus session and a working file chooser portal. Use a local filesystem with Unix permissions. Linux must support `openat2`. Individual file locks outside the vault require a destination with unnamed temporary file support.
 - **[Shield](SHIELD.md)** — install libseccomp development files (2.5 or later) before configuring CMake and Bubblewrap at `/usr/bin/bwrap`. The kernel must allow unprivileged user namespaces. Missing support disables the tool launch. Check the Shield test output for skips.
 - **Tests** — `dbus-run-session`, a writable temporary directory and a second writable mount for the recovery fixture. If the checkout and `/tmp` share a mount, the fixture uses `/dev/shm`. Install `desktop-file-validate` and make Python 3.14 available to CMake to include both installer suites.
@@ -32,6 +33,8 @@ build/cpu/prokyon open
 ```
 
 The [build script](../bin/build) downloads [SHA-256-pinned Microsoft SEAL 4.1.2](../compute/deps.sh) and verifies the Go modules in [filelock](../filelock/go.mod). It also installs [hash-pinned dependencies](../pq/requirements.lock) into `pq/.venv` and builds the encrypted count and sum helper. Keep the checkout and virtual environment in place. The source build embeds their paths.
+
+If you configure a source build before building `pq/fhe/build/count`, the optional local file total stays unavailable. Rerun CMake after adding the helper to capture its digest. The packaged preview requires that helper.
 
 The app uses a local gocryptfs executable. To select a trusted copy outside `PATH`, set `ENGINE` to its absolute path before building. Rebuild after changing that executable so the app can verify its new digest. Use `JOBS=2 bash bin/build` to reduce build parallelism.
 

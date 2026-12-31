@@ -58,7 +58,7 @@ Workspace::Workspace(Backend *backend, const Storage::Tools &tools)
         if (!m_inbox.active()) m_watchKeys.reset();
     });
     connect(&m_inbox, &Inbox::candidate, this, [this](const QVariantMap &row) {
-        if (running() || m_backend->busy() || m_backend->compute()->busy() || !m_plan.isEmpty()
+        if (running() || !m_backend->acceptsActions() || m_backend->compute()->busy() || !m_plan.isEmpty()
             || !m_requestPath.isEmpty()) return;
         if (m_inbox.postQuantum() != bool(m_watchKeys)
             || !authorized(m_inbox.to()) || !same(m_inbox.from(),
@@ -154,7 +154,7 @@ void Workspace::setView(const QString &path) {
 }
 
 void Workspace::visit(int place) {
-    if (m_backend->busy() || m_local.busy()) return;
+    if (!m_backend->acceptsActions() || m_local.busy()) return;
     using Paths = QStandardPaths;
     static constexpr Paths::StandardLocation places[] = {
         Paths::HomeLocation, Paths::DocumentsLocation, Paths::DownloadLocation, Paths::PicturesLocation
@@ -177,7 +177,7 @@ bool Workspace::openFolder() {
 }
 
 void Workspace::refresh() {
-    if (!m_active || m_backend->busy()) return;
+    if (!m_active || !m_backend->acceptsActions()) return;
     if (m_local.hasFolder()) m_local.refresh();
     if (m_backend->canBrowse() && !m_vault.busy()) {
         if (m_vault.hasFolder()) m_vault.refresh();
@@ -225,7 +225,7 @@ bool Workspace::sendProtected(bool lockAfter) {
 
 bool Workspace::reviewCopies(FileBrowser &source, const QVariantList &indices,
                              const Location &target, bool lockAfter) {
-    if (indices.isEmpty() || indices.size() > 500 || m_backend->busy() || m_backend->compute()->busy()
+    if (indices.isEmpty() || indices.size() > 500 || !m_backend->acceptsActions() || m_backend->compute()->busy()
         || source.busy() || (target.inode && !authorized(target)))
         return fail(tr("Select the file again and check the vault is open."));
     const auto parent = source.fileDirectory();
@@ -711,7 +711,7 @@ void Workspace::dismissRequest() {
 bool Workspace::offer(const QString &path) {
     // A file manager can ask for a review. It cannot choose a vault, unlock
     // anything, or start a transfer. Preserve that rule for a second instance.
-    if (!m_requestPath.isEmpty() || m_backend->busy() || m_backend->compute()->busy()
+    if (!m_requestPath.isEmpty() || !m_backend->acceptsActions() || m_backend->compute()->busy()
         || !m_plan.isEmpty() || !path.startsWith('/') || path.size() > 4096
         || QDir::cleanPath(path) != path || QFile::decodeName(QFile::encodeName(path)) != path
         || path.contains(QRegularExpression(R"([\p{Cc}\p{Cf}\p{Zl}\p{Zp}])"))) return false;
@@ -735,7 +735,7 @@ bool Workspace::offer(const QString &path) {
 
 bool Workspace::protectRequest() {
     const auto path = m_requestPath;
-    if (path.isEmpty() || m_requestFolder || running() || m_backend->busy()) return false;
+    if (path.isEmpty() || m_requestFolder || running() || !m_backend->acceptsActions()) return false;
     IndividualFile::PortableFile file;
     file.source = path;
     file.vaultFolder = m_vault.fileDirectory();
@@ -755,7 +755,7 @@ bool Workspace::acceptRequest(bool standalone) {
     const auto source = m_requestSource;
     const auto folder = m_requestFolder;
     const auto stamp = m_requestStamp;
-    if (path.isEmpty() || running() || m_backend->busy() || m_backend->compute()->busy()) return false;
+    if (path.isEmpty() || running() || !m_backend->acceptsActions() || m_backend->compute()->busy()) return false;
     dismissRequest();
     struct stat info{};
     if (!source.current() || !same(source, Backend::folderAt(source.root, m_backend->m_tools.runtime))

@@ -33,7 +33,7 @@ Protection::Protection(Backend *backend, const QString &home)
 Protection::~Protection() { m_job.waitForFinished(); }
 
 bool Protection::ready(bool needVault) const {
-    return !m_app->busy() && !m_app->mounted() && m_app->known() && !m_app->compute()->busy()
+    return m_app->acceptsActions() && !m_app->mounted() && m_app->known() && !m_app->compute()->busy()
         && (!needVault || (!m_key.isEmpty() && m_policy.valid && m_app->exists() && m_app->m_connected
             && m_app->m_selected.current() && VaultCatalog::keyFor(m_app->m_selected) == m_key));
 }
@@ -280,7 +280,7 @@ void Protection::updateList() {
         return entries;
     }));
 }
-void Protection::refresh() { if (!busy()) updateList(); }
+void Protection::refresh() { if (!m_app->lockdown() && !busy()) updateList(); }
 QVariantList Protection::history() const {
     QVariantList entries;
     for (const auto &v : m_history) {

@@ -42,7 +42,7 @@ TerminalController::TerminalController(Backend &backend, Theme &theme, QQuickWin
     connect(&m_window, SIGNAL(terminalDecision(bool)), this, SLOT(decide(bool)));
     // Qt can keep a closing prompt visible during its exit transition.
     // Complete a terminal lock only after the dialog has actually gone.
-    connect(&m_window, SIGNAL(modalOpenChanged()), this, SLOT(settle()), Qt::QueuedConnection);
+    connect(&m_window, SIGNAL(dialogOpenChanged()), this, SLOT(settle()), Qt::QueuedConnection);
     // The passphrase is a borrowed view of the channel's temporary buffer.
     connect(&m_channel, &LocalChannel::requested, this, &TerminalController::request, Qt::DirectConnection);
     // Let the complete backend transition (especially a deferred lock) finish
@@ -50,6 +50,17 @@ TerminalController::TerminalController(Backend &backend, Theme &theme, QQuickWin
     const auto forgetReview = [this] { m_reviewPath.clear(); };
     connect(&backend, &Backend::accessEnding, this, forgetReview);
     connect(&backend, &Backend::clearFields, this, forgetReview);
+    connect(&backend, &Backend::lockdownChanged, this, [this](bool active) {
+        m_channel.cancelIncompleteRequests();
+        if (!active) return;
+        m_reviewPath.clear();
+        m_recoveryId.clear();
+        decide(false);
+        if (m_pending && m_operation != "lock") {
+            LocalChannel::finish(m_pending, failure("Emergency lockdown interrupted the request. Check the desktop for the outcome."));
+            m_pending.clear();
+        }
+    });
     connect(&backend, &Backend::changed, this, &TerminalController::settle, Qt::QueuedConnection);
     connect(backend.files(), &FileBrowser::changed, this, &TerminalController::settle, Qt::QueuedConnection);
     connect(backend.compute(), &ComputeJob::changed, this, &TerminalController::settle, Qt::QueuedConnection);
@@ -103,7 +114,7 @@ void TerminalController::waitFor(QLocalSocket *socket, const QString &operation)
 bool TerminalController::queueReview(const QString &path) {
     // A file manager request may arrive during a startup backup. Hold only
     // one path in memory and drop it on lock. No transfer starts here.
-    if (!m_reviewPath.isEmpty() || !m_backend.desk()->requestPath().isEmpty()
+    if (m_backend.lockdown() || !m_reviewPath.isEmpty() || !m_backend.desk()->requestPath().isEmpty()
         || path.isEmpty() || path.size() > 4096) return false;
     m_reviewPath = path;
     QTimer::singleShot(0, this, &TerminalController::settle);
@@ -144,7 +155,7 @@ void TerminalController::settle() {
             ? QJsonObject{{"ok", true}, {"result", QJsonObject::fromVariantMap(job->result())}}
             : failure(job->message().isEmpty() ? QStringLiteral("Job cancelled or cleared.") : job->message());
     } else {
-        if (b.busy() || (m_operation == "lock" && m_window.property("modalOpen").toBool())) return;
+        if (b.busy() || (m_operation == "lock" && m_window.property("dialogOpen").toBool())) return;
         bool ok = !b.failed();
         if (m_operation == "lock") ok = b.known() && !b.mounted();
         if (m_operation == "create") ok = ok && b.exists() && !b.mounted();
@@ -207,7 +218,8 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
                 if (!QStringList{"ok", "engineReady", "mountKnown", "openViews", "externalDrives", "lockState"}.contains(key))
                     reply.remove(key);
         }
-        if (m_backend.terminalBlocked()) reply.insert("terminalSuspended", true);
+        if (m_backend.lockdown()) reply.insert("lockdown", true);
+        else if (m_backend.terminalBlocked()) reply.insert("terminalSuspended", true);
         reply.insert("paired", paired);
         LocalChannel::finish(socket, reply);
     };
@@ -223,6 +235,8 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
         return done();
     }
     const bool locking = cmd == "lock" && (n == 1 || (n == 2 && arg == "retry"));
+    if (b.lockdown() && !locking)
+        return reject("Emergency lockdown. Resume access in the desktop app before pairing again.");
     if (b.terminalBlocked() && !locking)
         return reject("Terminal control suspended. Check the desktop app and unlock the affected vault there.");
     // The same executable may raise a review dialog without pairing. Never
@@ -292,7 +306,9 @@ void TerminalController::request(QLocalSocket *socket, const QStringList &args, 
     if (cmd == "quit" && n == 1) {
         if (!b.known() || b.mounted()) return reject("Lock the vault before quitting.");
         done();
-        QTimer::singleShot(0, &m_window, &QWindow::close);
+        QTimer::singleShot(0, this, [this] {
+            if (!m_backend.lockdown()) m_window.close();
+        });
         return;
     }
     if (cmd == "history" && n == 1) {

@@ -45,8 +45,9 @@ ApplicationWindow {
     readonly property color gold: dark ? "#f4c55b" : "#865606"
     readonly property int inset: Math.round(Math.max(18, Math.min(38, (workspace.width - 470) / 6 + 18)))
     readonly property int step: backend.completed ? 4 : backend.mounted ? (backend.copied ? 3 : 2) : backend.exists ? 1 : 0
-    readonly property bool choosing: !backend.busy && !backend.mounted && backend.known && !win.job.busy
-    readonly property bool modalOpen: (deskPage.item?.modalOpen ?? false) || sharing.visible || fileDialog.visible || folderDialog.visible || forgetDialog.visible || driveDialog.visible || pairing.visible || commands.visible || labelDialog.visible || password.visible || help.visible || copyDialog.visible || sendDialog.visible || answerDialog.visible || protectionPage.guideOpen
+    readonly property bool choosing: !backend.lockdown && !backend.busy && !backend.mounted && backend.known && !win.job.busy
+    readonly property bool dialogOpen: (deskPage.item?.modalOpen ?? false) || sharing.visible || fileDialog.visible || folderDialog.visible || forgetDialog.visible || driveDialog.visible || pairing.visible || commands.visible || labelDialog.visible || password.visible || help.visible || copyDialog.visible || sendDialog.visible || answerDialog.visible || protectionPage.guideOpen
+    readonly property bool modalOpen: backend.lockdown || dialogOpen
     Binding { target: backend.desk.inbox; property: "suspended"; value: win.modalOpen || !!backend.desk.requestPath }
     readonly property bool activityExpanded: log.visible && !log.collapsed
     AnswerDialog { id: answerDialog; shell: win }
@@ -241,7 +242,8 @@ ApplicationWindow {
             driveDialog.close()
             if (!win.inDesk) win.showDrive()
             pairing.accepted = false; pairing.close(); commands.close(); labelDialog.close(); sendDialog.close(); help.close(); password.close(); copyDialog.close()
-            workspace.forceActiveFocus()
+            if (backend.lockdown) fileDialog.close()
+            else workspace.forceActiveFocus()
             first.clear(); second.clear()
         }
         function onCloseReady() { win.close() }
@@ -249,7 +251,8 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+L"
         context: Qt.ApplicationShortcut
-        onActivated: backend.autoLock()
+        autoRepeat: false
+        onActivated: backend.emergencyLock()
     }
     Shortcut { sequence: "F1"; enabled: !win.modalOpen; onActivated: win.openHelp() }
     Shortcut { sequence: "Ctrl+?"; enabled: !win.modalOpen || help.visible; onActivated: win.openHelp() }
@@ -385,13 +388,14 @@ ApplicationWindow {
         id: deskPage
         anchors.fill: parent
         active: win.inDesk
+        visible: !backend.lockdown
         sourceComponent: WorkspaceView {
             shell: win
             secretInput: Component { Passphrase { caption: ""; maximumLength: 255 } }
         }
     }
     RowLayout {
-        visible: !win.inDesk
+        visible: !win.inDesk && !backend.lockdown
         anchors.fill: parent
         spacing: 0
         LayoutMirroring.enabled: win.rtl
@@ -1291,6 +1295,91 @@ ApplicationWindow {
         }
     }
 
+    Popup {
+        id: lockdown
+        objectName: "emergencyLockdown"
+        parent: Overlay.overlay
+        z: 100
+        width: win.width
+        height: win.height
+        padding: 0
+        visible: backend.lockdown
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        enter: Transition {}
+        exit: Transition {}
+        background: Rectangle { color: win.canvas }
+        // Wait for the final close signal from any previous approval sheet.
+        // It must never overlap an approval made after resuming.
+        readonly property bool working: backend.busy || win.dialogOpen || !!sharing.session?.busy || !!win.protectedSession?.busy
+            || (typeof shield !== "undefined" && shield.busy)
+        readonly property bool closedView: backend.known && !backend.mounted && backend.lockState === "locked"
+        readonly property bool needsRetry: !working && !closedView
+        contentItem: Item {
+            ColumnLayout {
+                width: Math.min(490, win.width - 56)
+                anchors.centerIn: parent
+                spacing: 18
+                LayoutMirroring.enabled: win.rtl
+                LayoutMirroring.childrenInherit: true
+                RowLayout {
+                    spacing: 12
+                    Glyph { name: "shield"; pixels: 27; ink: win.ink }
+                    Label {
+                        text: qsTr("Emergency lockdown")
+                        color: win.ink
+                        font.pixelSize: 24
+                        font.weight: Font.DemiBold
+                        Accessible.role: Accessible.Heading
+                    }
+                }
+                Note {
+                    text: qsTr("Terminal access and folder watching have ended. Shield and Compute are off. Copies already saved or sent remain outside the vault.")
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.outline }
+                Note {
+                    id: lockdownNotice
+                    objectName: "lockdownNotice"
+                    color: !backend.known || lockdown.needsRetry ? win.danger : lockdown.working ? win.gold : win.success
+                    font.weight: Font.DemiBold
+                    text: !backend.known ? qsTr("Could not verify the mount state. Check your login session and retry.")
+                        : backend.lockState === "busy" ? backend.message
+                        : lockdown.working ? (lockdown.closedView
+                            ? qsTr("No vault is open. Waiting for the current operation to finish.")
+                            : qsTr("Waiting for the vault to close. Keep drives connected."))
+                        : backend.mounted ? qsTr("The vault is still open. Close files and terminals in the vault and retry.")
+                        : qsTr("No vault is open. Resuming keeps the vault locked and requires fresh approvals.")
+                    onTextChanged: if (lockdown.visible) Accessible.announce(lockdownNotice.text)
+                }
+                Note { text: qsTr("Lockdown lasts for this app session. Lock your computer before stepping away.") }
+                RowLayout {
+                    spacing: 10
+                    Action {
+                        objectName: "retryEmergencyLock"
+                        visible: lockdown.needsRetry
+                        text: qsTr("Retry lock now")
+                        highlighted: true
+                        onClicked: backend.autoLock()
+                    }
+                    Action {
+                        objectName: "lockdownRetry"
+                        visible: backend.lockState === "busy" || backend.lockRetry
+                        text: backend.lockRetry ? qsTr("Stop retrying") : qsTr("Retry lock for 10 minutes")
+                        onClicked: backend.setLockRetry(!backend.lockRetry)
+                    }
+                    Action {
+                        objectName: "resumeAccess"
+                        visible: !lockdown.working && lockdown.closedView
+                        text: qsTr("Resume access")
+                        highlighted: true
+                        onClicked: backend.resumeAccess()
+                    }
+                }
+            }
+        }
+    }
+
     component Sheet: Popup {
         id: sheet
         Shortcut { sequence: "Ctrl+L"; enabled: sheet.visible; onActivated: backend.autoLock() }
@@ -1675,7 +1764,7 @@ ApplicationWindow {
         Connections {
             target: backend.singleFile
             function onChanged() {
-                const state = backend.singleFile.phase
+                const state = backend.lockdown ? "" : backend.singleFile.phase
                 if (state && !fileDialog.visible) fileDialog.open()
                 else if (!state && fileDialog.visible) fileDialog.close()
                 if (state === "confirm") keepReadable.forceActiveFocus(Qt.TabFocusReason)
@@ -1746,6 +1835,27 @@ ApplicationWindow {
                     width: fileReview.availableWidth - 18
                     x: win.rtl ? 18 : 0
                     text: fileDialog.operation.description
+                }
+            }
+            RowLayout {
+                visible: fileDialog.asking && fileDialog.postQuantum && fileDialog.operation.sealing
+                         && !fileDialog.operation.watchSetup
+                Layout.fillWidth: true
+                Note {
+                    id: touchLabel
+                    text: fileDialog.operation.requireTouch
+                        ? qsTr("USB key required for the file key. Touch three times per file during setup. Recovery stays separate.")
+                        : qsTr("Require a FIDO2 USB key as well as the file passphrase")
+                    font.pixelSize: 13
+                    color: win.ink
+                }
+                SlideSwitch {
+                    objectName: "requireTouch"
+                    shell: win
+                    enabled: !fileDialog.recovery
+                    checked: fileDialog.operation.requireTouch
+                    Accessible.name: touchLabel.text
+                    onToggled: fileDialog.operation.requireTouch = checked
                 }
             }
             Note {
@@ -2120,7 +2230,7 @@ ApplicationWindow {
                     Note { text: qsTr("Vault-only copies use vault encryption. Double lock adds a classic .age file passphrase. Unlock file creates a readable copy outside the vault.") }
                     Note {
                         visible: backend.singleFile.pqAvailable
-                        text: qsTr("File protection defaults to a .pqk archive and two separate .pqkey files. Existing originals stay readable. Keep the recovery key offline. To unlock, choose either key and enter its matching passphrase.")
+                        text: qsTr("Each .pqk archive has separate file and recovery keys. Originals stay readable. Keep the recovery key offline. If you added a USB key, touch it to use the file key. Recovery needs only its key and passphrase.")
                     }
                     Note { text: qsTr("Compute uses FHE to calculate with encrypted numbers. Leave it off if you only want to store files.") }
                     Note { text: qsTr("Open one vault at a time. Use copies until you have tested unlock and recovery. Lock before ejecting a drive.") }
@@ -2130,6 +2240,7 @@ ApplicationWindow {
                             ["Ctrl+1", qsTr("Workspace")], ["Ctrl+N", qsTr("New file")],
                             ["Ctrl+Shift+N", qsTr("New folder")], ["Ctrl+S", qsTr("Save in vault")],
                             ["Space", qsTr("Highlighted action")], ["Ctrl+L", qsTr("Lock vault")],
+                            ["Ctrl+Shift+L", qsTr("Emergency lockdown")],
                             ["Ctrl+E", qsTr("Encrypt a copy")], ["Ctrl+O", qsTr("Open in file manager")], ["Ctrl+R", qsTr("Refresh view")],
                             ["Ctrl+B", qsTr("Toggle sidebar")], ["Ctrl+,", qsTr("Settings")],
                             ["Ctrl+P", qsTr("Pause or resume a post-quantum file")],

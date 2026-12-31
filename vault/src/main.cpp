@@ -156,6 +156,8 @@ int main(int argc, char *argv[]) {
     UnifiedController unified;
     QObject::connect(backend.compute(), &ComputeJob::cleared, &unified, &UnifiedController::close);
     ShieldController shield;
+    QObject::connect(&backend, &Backend::lockdownChanged, &shield, &ShieldController::setLockdown);
+    QObject::connect(&backend, &Backend::lockdownChanged, &unified, &UnifiedController::setLockdown);
     Sharing sharing(&backend);
     VaultEditor editor(backend.desk());
     const auto endAccess = [&] {

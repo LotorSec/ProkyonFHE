@@ -43,6 +43,7 @@ QString Sharing::mode() const {
 }
 
 bool Sharing::ready() const {
+    if (m_workspace && m_workspace->m_backend->lockdown()) return false;
     if (busy() || m_done || !available() || m_request.output.isEmpty()) return false;
     if (m_request.action == Action::Generate) return true;
     if (m_request.token.isEmpty()) return false;
@@ -72,7 +73,7 @@ void Sharing::dismissReport() {
 }
 
 void Sharing::begin(const QString &mode) {
-    if (busy()) return;
+    if (busy() || (m_workspace && m_workspace->m_backend->lockdown())) return;
     clear();
     if (mode == "send") m_request.action = Action::Send;
     if (mode == "receive") m_request.action = Action::Receive;
@@ -96,7 +97,7 @@ void Sharing::choose(Choice choice, const QString &caption) {
 }
 
 void Sharing::selectFile(QObject *browser, int index, bool receive) {
-    if (busy() || !available()) return;
+    if (busy() || !available() || (m_workspace && m_workspace->m_backend->lockdown())) return;
     begin(receive ? "receive" : "send");
     const auto *files = qobject_cast<FileBrowser *>(browser);
     if (!m_workspace || !files || (files != m_workspace->vault() && files != m_workspace->local()

@@ -8,6 +8,7 @@ ColumnLayout {
     required property var shell
     required property var session
     readonly property bool hasDocument: session.phase !== "empty"
+    readonly property bool fileTotal: session.fileName.length > 0
     readonly property bool compact: width < 520
     readonly property bool idle: !session.busy
     readonly property bool ready: session.phase === "ready"
@@ -83,12 +84,16 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 10
         Glyph { name: "document"; ink: panel.shell.accent; pixels: 25 }
-        Heading { text: qsTr("Local preview") + "  ·  .prokyon"; font.pixelSize: panel.compact ? 19 : 23 }
+        Heading { text: qsTr("Local preview"); font.pixelSize: panel.compact ? 19 : 23 }
     }
     Note {
-        text: qsTr("Try both modes on one temporary document. Leaving this page or locking discards it and its keys. To protect your own file, go to Files and choose Post-quantum lock.")
+        text: panel.session.lockdown ? qsTr("Compute is unavailable during lockdown.")
+            : panel.session.privateMode
+                ? qsTr("Leaving this page or locking clears the temporary copy, keys and answer.")
+                : qsTr("Try a generated example or choose Private Compute to total a local JSON file.")
     }
     RowLayout {
+        visible: !panel.session.lockdown
         Layout.fillWidth: true
         spacing: 8
         Action {
@@ -110,6 +115,7 @@ ColumnLayout {
         }
     }
     Rectangle {
+        visible: !panel.session.lockdown
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         implicitHeight: body.implicitHeight + 2 * body.anchors.margins
@@ -124,22 +130,34 @@ ColumnLayout {
             anchors.margins: panel.compact ? 14 : 18
             spacing: 12
             Heading {
-                text: panel.hasDocument ? qsTr("Generation %1").arg(panel.session.generation)
-                    : qsTr("Start with an example")
+                text: panel.fileTotal ? panel.session.fileName
+                    : panel.hasDocument ? qsTr("Generation %1").arg(panel.session.generation)
+                    : panel.session.privateMode ? qsTr("Total a file of integers") : qsTr("Start with an example")
             }
             Note {
-                visible: !panel.hasDocument
+                visible: !panel.hasDocument && panel.session.privateMode
+                text: qsTr("Choose a .json array of 8–4,096 integers from 0 to 65,535, up to 512 KiB. Prokyon reads the plaintext once and encrypts a temporary copy. The original stays unchanged.")
+            }
+            Action {
+                objectName: "unifiedChooseFile"
+                visible: !panel.hasDocument && panel.session.privateMode
+                text: qsTr("Choose file for encrypted sum")
+                primary: true
+                onClicked: panel.session.chooseFile()
+            }
+            Note {
+                visible: !panel.hasDocument && !panel.session.privateMode
                 text: qsTr("Encrypt a table of numbers and split it into nine pieces. Five are needed to recover the document.")
             }
             Action {
                 objectName: "unifiedCreate"
                 visible: !panel.hasDocument
                 text: qsTr("Create encrypted example")
-                primary: true
+                primary: !panel.session.privateMode
                 onClicked: panel.session.request("create")
             }
             RowLayout {
-                visible: panel.hasDocument
+                visible: panel.hasDocument && !panel.fileTotal
                 Layout.fillWidth: true
                 Metric {
                     label: qsTr("Original bytes")
@@ -155,7 +173,7 @@ ColumnLayout {
                 }
             }
             Note {
-                visible: panel.hasDocument
+                visible: panel.hasDocument && !panel.fileTotal
                 text: qsTr("%1 pieces · Five required for recovery").arg(panel.session.pieces)
             }
             RowLayout {
@@ -184,10 +202,10 @@ ColumnLayout {
         }
     }
     ColumnLayout {
-        visible: panel.session.privateMode
+        visible: panel.session.privateMode && panel.hasDocument
         Layout.fillWidth: true
         spacing: 10
-        Heading { text: qsTr("Encrypted calculation") }
+        Heading { text: panel.fileTotal ? qsTr("Encrypted sum · Local CPU") : qsTr("Encrypted calculation") }
         GridLayout {
             visible: panel.ready && !panel.session.releaseUsed
             Layout.fillWidth: true
@@ -206,9 +224,11 @@ ColumnLayout {
             color: panel.shell.ink
         }
         Note {
-            text: panel.session.releaseUsed
+            text: panel.fileTotal
+                ? qsTr("Sum every integer in this copy. Approval runs the calculation. A separate release shows the verified total here once. The request and answer expire within five minutes.")
+                : panel.session.releaseUsed
                 ? qsTr("This example has used its one release. Clearing the answer keeps that limit in place.")
-                : qsTr("Review the calculation before approving it. You can release one answer on this device. Returning to Standard cancels the request.")
+                : qsTr("Review the calculation before approving it. You can release one answer on this device. The request and answer expire within five minutes. Returning to Standard cancels the request.")
         }
         Action {
             visible: panel.ready && !panel.session.releaseUsed
@@ -259,9 +279,9 @@ ColumnLayout {
     }
     Action {
         objectName: "unifiedReset"
-        visible: panel.hasDocument || panel.session.busy
+        visible: (panel.hasDocument && !panel.fileTotal) || panel.session.busy
         enabled: true
-        text: qsTr("Discard example")
+        text: panel.session.busy ? qsTr("Cancel session") : qsTr("Discard example")
         onClicked: panel.session.close()
     }
 }

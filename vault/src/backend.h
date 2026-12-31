@@ -67,6 +67,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString lockState READ lockState NOTIFY changed)
     Q_PROPERTY(QString statusKey READ statusKey NOTIFY changed)
     Q_PROPERTY(bool lockRetry READ lockRetry NOTIFY changed)
+    Q_PROPERTY(bool lockdown READ lockdown NOTIFY lockdownChanged)
 
 public:
     explicit Backend(Storage::Tools tools = Storage::Tools::local(), QString home = {});
@@ -123,8 +124,12 @@ public:
     bool canBackup() const;
     bool canRestore() const;
     bool busy() const { return m_action != None || m_single.busy() || m_protection.busy(); }
+    bool lockdown() const { return m_lockdown; }
+    bool acceptsActions() const { return !lockdown() && !busy(); }
+    Q_INVOKABLE void emergencyLock();
+    Q_INVOKABLE bool resumeAccess();
     bool ready() const;
-    bool terminalBlocked() const { return !m_terminalGuard.available || m_terminalGuard.failures >= 5; }
+    bool terminalBlocked() const { return lockdown() || !m_terminalGuard.available || m_terminalGuard.failures >= 5; }
     QString terminalNotice() const;
     void submitFromTerminal(bool create, const QString &password);
     bool unlockPaused() const { return !m_limit.available || m_limit.seconds > 0; }
@@ -133,7 +138,7 @@ public:
     bool mounted() const { return m_view.open(); }
     bool exists() const { return m_state == Storage::State::Ready; }
     bool known() const { return m_view.known; }
-    bool canBrowse() const { return mounted() && m_ours && m_connected && !busy() && m_report != ErrorClose; }
+    bool canBrowse() const { return mounted() && m_ours && m_connected && acceptsActions() && m_report != ErrorClose; }
     bool failed() const;
     // The mounted view, not the last request, decides this: "locked", "open",
     // "locking", "busy" (lock refused, still mounted) or "unknown".
@@ -163,6 +168,7 @@ public:
 
 signals:
     void changed();
+    void lockdownChanged(bool active);
     void progressChanged();
     void accessEnding();
     void clearFields();
@@ -260,6 +266,7 @@ private:
     quint64 m_scan = 0;
     bool m_available = false, m_connected = false, m_writable = false, m_ours = false;
     bool m_closing = false, m_lockAfter = false;
+    bool m_lockdown = false;
     bool m_retrying = false;
     bool m_retryExpired = false;
     QTimer m_lockRetryTimer;

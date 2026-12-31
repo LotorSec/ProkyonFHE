@@ -129,8 +129,9 @@ Popup {
             }
         }
         Note {
-            text: panel.available
-                ? qsTr("Run one local tool with a read-only copy of one file. Other apps keep their existing access.")
+            text: panel.session?.lockdown ? qsTr("Shield is disabled during lockdown.")
+                : panel.available
+                ? qsTr("Local tools, including AI tools, need your approval for each file. Each run gets one read-only copy. Other apps keep their existing access.")
                 : qsTr("Shield requires Bubblewrap and a build with libseccomp. No tools can run here.")
         }
         Flickable {
@@ -238,14 +239,14 @@ Popup {
             }
             Action {
                 objectName: "stopShield"
-                visible: !!panel.session?.active
-                text: qsTr("Stop")
+                visible: panel.available && (panel.session.busy || panel.session.document.length > 0 || !panel.counting)
+                text: panel.session?.active ? qsTr("Stop") : qsTr("Clear")
                 onClicked: panel.session.stop()
             }
             Action {
                 objectName: "runShield"
-                visible: !panel.session?.active
-                enabled: panel.ready && panel.session.document.length > 0
+                visible: panel.available && !panel.session.active && !panel.session.result
+                enabled: panel.ready && panel.session.canGrant
                 primary: true
                 text: qsTr("Allow once")
                 onClicked: panel.session.grant([30, 120, 300][duration.currentIndex])

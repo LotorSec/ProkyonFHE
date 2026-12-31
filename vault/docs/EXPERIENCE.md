@@ -15,7 +15,9 @@
 | Copy new files automatically | Auto-protect creates a verified `.pqk` per eligible file by default | Vault encryption for one open session |
 | Create a note | **Save .pqk in vault** by default, or explicitly choose **Vault only** for a directly editable note | Vault encryption |
 | Edit an ordinary note | [Save a revision](EDITOR.md) as a new file | Replace the note after a revision check |
-| End temporary access | **Ctrl+Shift+L** | **⇧⌘L** |
+| End temporary access | **Ctrl+Shift+L** for [emergency lockdown](TERMINAL.md#emergency-lockdown-on-linux) | **⇧⌘L** |
+| Require a physical touch for the file key | [FIDO2 option](PORTABLE.md#require-a-usb-security-key) on manual file locks | Unavailable |
+| Approve an encrypted sum | [Compute preview → Private Compute](COMPUTE.md#total-a-local-json-file) | Unavailable |
 | Give a local tool one file | [Shield](SHIELD.md) | Unavailable |
 | Send an encrypted copy | [Recipient sharing](SHARING.md) | Unavailable |
 | Lock a file separately | [Post-quantum](PORTABLE.md) by default, classic `.age` by choice, or [Resilient](RESILIENT.md) with a Ninefold backup | Opens the outer vault layer only |
@@ -70,6 +72,14 @@ The [preview run](../bench/preview-040-cpu.jsonl) used an AMD Ryzen CPU, 20 avai
 Follow [the measurement instructions](TIMINGS.md#reproduce-locally). For a different CPU build directory pass `--build-dir PATH` to the runner. It reads the exact file helper path from CMake. To see all stages run `python3 -B bench/summary.py bench/preview-040-cpu.jsonl`.
 
 ## Local verification record
+
+### Linux access controls and recovery
+
+On December 31, 2026, all 40 configured desktop test suites passed on Linux x86-64 using software rendering. The Python run passed 588 tests and 40 subtests. One Qt file sorting test reported an item still being created during teardown. The packaged desktop passed the local JSON sum and file credential checks. The installed CPU self-check passed, and five pieces restored a 1 MiB test file byte for byte.
+
+The [USB tests](../pq/tests/test_touch.py) used a software authenticator. Compatibility with physical USB keys remains unverified. This run did not test CUDA or macOS.
+
+### Earlier workspace preview
 
 Linux x86-64, December 31, 2026. This record predates the change to post-quantum defaults. Qt 6.12.1 rendered in software. CUDA, native-only CPU optimizations and SSH integration tests were disabled. All test data came from disposable fixtures.
 

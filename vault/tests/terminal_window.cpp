@@ -19,7 +19,15 @@ static void operateTestWindow() {
             QFile input(QDir::homePath() + "/.test-click");
             if (!input.open(QIODevice::ReadOnly)) continue;
             const auto button = input.read(64);
-            if (button == "approveTerminal" || button == "denyTerminal") {
+            if (button == "emergencyLock" || button == "emergencyDuringPairing") {
+                if (button == "emergencyDuringPairing") {
+                    auto *dialog = window->findChild<QObject *>("terminalPairing");
+                    if (!dialog || !dialog->property("opened").toBool()) continue;
+                }
+                QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+                input.remove();
+                continue;
+            } else if (button == "approveTerminal" || button == "denyTerminal") {
                 auto *dialog = window->findChild<QObject *>("terminalPairing");
                 if (!dialog || !dialog->property("opened").toBool()) continue;
             } else if (button == "closeReview") {
@@ -34,9 +42,9 @@ static void operateTestWindow() {
                 QTest::keyClick(window, Qt::Key_Escape);
                 input.remove();
                 continue;
-            } else if ((button != "settingsDisconnect" && button != "settingsHelp")
+            } else if (button != "resumeAccess" && ((button != "settingsDisconnect" && button != "settingsHelp")
                        || window->property("auxiliary").toString() != "settings"
-                       || window->property("modalOpen").toBool()) continue;
+                       || window->property("modalOpen").toBool())) continue;
             auto *item = window->findChild<QQuickItem *>(QString::fromUtf8(button));
             if (!item || !item->isVisible() || !item->isEnabled()) continue;
             if (item->width() <= 0 || item->height() <= 0) continue;

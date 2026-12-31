@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QTimer>
 #include <algorithm>
+#include <utility>
 
 ComputeJob::ComputeJob(Activity *activity, const QString &testHome) : m_activity(activity) {
     const auto config = personalConfigRoot(testHome);
@@ -59,6 +60,7 @@ void ComputeJob::clearResult() {
 }
 void ComputeJob::setAllowed(bool enable) {
     if (!enable) return reset();
+    if (m_lockdown) return;
     if (!m_allowed) detectGpu(true);
     m_allowed = true;
     emit changed();
@@ -139,18 +141,29 @@ void ComputeJob::detectGpu(bool linear) {
     probe->start(QCoreApplication::applicationDirPath() + (linear ? "/prokyon-worker" : "/prokyon-select"), {"--probe"});
     emit capabilitiesChanged();
 }
+void ComputeJob::stopProcess(QProcess *&process) {
+    if (!process) return;
+    auto *p = std::exchange(process, nullptr);
+    p->disconnect(this);
+    connect(p, &QProcess::finished, p, &QObject::deleteLater);
+    p->kill();
+    if (p->state() == QProcess::NotRunning) p->deleteLater();
+}
+void ComputeJob::setLockdown(bool active) {
+    m_lockdown = active;
+    if (!active) return;
+    stopProcess(m_probe);
+    stopProcess(m_linearProbe);
+    m_probed = m_calibratedGpu = m_linearGpu = m_autoRequested = false;
+    m_device.clear();
+    reset();
+    emit capabilitiesChanged();
+}
 void ComputeJob::stop() {
     const bool interrupted = busy();
     m_picking = false;
     m_picker.cancel();
-    if (m_process) {
-        auto *p = m_process;
-        m_process = nullptr;
-        p->disconnect(this);
-        connect(p, &QProcess::finished, p, &QObject::deleteLater);
-        p->kill();
-        if (p->state() == QProcess::NotRunning) p->deleteLater();
-    }
+    stopProcess(m_process);
     m_result.clear();
     m_error.clear();
     m_log.clear();
@@ -180,12 +193,13 @@ bool ComputeJob::loadLocalJob(const QString &path) {
     return !m_file.isEmpty();
 }
 void ComputeJob::pick() {
-    if (busy()) return;
+    if (!allowed() || busy()) return;
     m_picking = true;
     emit changed();
     m_picker.open(true);
 }
 void ComputeJob::selected(const QString &path) {
+    if (!allowed()) return;
     m_picking = false;
     m_error.clear();
     m_result.clear();

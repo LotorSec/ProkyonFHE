@@ -149,6 +149,13 @@ bool LocalChannel::listen(const QString &runtime) {
     return true;
 }
 
+void LocalChannel::cancelIncompleteRequests() {
+    // A CLI passphrase prompt holds an empty connection. Closing it also
+    // interrupts the prompt, even if the same shell is approved again later.
+    for (auto *socket : findChildren<QLocalSocket *>(Qt::FindDirectChildrenOnly))
+        if (!socket->property("received").toBool()) socket->abort();
+}
+
 void LocalChannel::acceptPeer() {
     const int fd = ::accept4(m_listener->fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (fd < 0) return;
@@ -169,8 +176,8 @@ void LocalChannel::acceptPeer() {
     timer->setSingleShot(true);
     connect(timer, &QTimer::timeout, socket, &QLocalSocket::abort);
     timer->start(180000); // The user might still be typing into a private TTY prompt.
-    connect(socket, &QLocalSocket::readyRead, socket, [this, socket, timer, started = false, sent = false]() mutable {
-        if (sent) return socket->abort();
+    connect(socket, &QLocalSocket::readyRead, socket, [this, socket, timer, started = false]() mutable {
+        if (socket->property("received").toBool()) return socket->abort();
         if (!started) {
             timer->start(10000);
             started = true;
@@ -204,7 +211,7 @@ void LocalChannel::acceptPeer() {
             password = QByteArray::fromRawData(bytes, secretSize);
             if (!validPassword(password)) return socket->abort();
         }
-        sent = true;
+        socket->setProperty("received", true);
         if (isTransfer(words)) timer->stop();
         else timer->start(ResponseTimeout);
         emit requested(socket, words, password);

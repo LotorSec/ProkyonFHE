@@ -15,7 +15,7 @@ If a requirement is missing, Prokyon stops and says why. It never substitutes a 
 
 ## What happens
 
-1. Choose a private folder for the keys, different from the folder holding the file. Enter a file passphrase, then a different recovery passphrase. Each needs at least 15 characters.
+1. Choose a private folder for the keys, different from the folder holding the file. Enter a file passphrase, then a different recovery passphrase. Each needs at least 15 characters. You can also [require a USB security key](PORTABLE.md#require-a-usb-security-key) for the file key.
 2. Prokyon encrypts the file and opens the result with each key. It saves the `.pqk` beside the original and writes both passphrase-protected keys to the separate folder you chose.
 3. It copies that exact `.pqk` into the selected vault folder, reads it back and compares it with the local one.
 4. It records a fingerprint of the encrypted vault, locks the vault and takes a Ninefold snapshot of **everything in it**. The snapshot must match the fingerprint.
@@ -46,6 +46,8 @@ For a pending backup, close open documents, lock the vault and choose **Finish b
 You can pause until the final local save starts. Copying to the vault cannot be paused.
 
 ## Opening it again
+
+If you enabled USB protection, touch the enrolled device when opening either copy with the file key. To restore without the device, select the `.recovery.pqkey` and enter its own passphrase.
 
 - For the **local copy**, choose **Unlock** beside the `.pqk`, select either key and enter its passphrase.
 - For the **vault copy**, unlock the vault, select the `.pqk` and choose **Unlock file…**. Choose a private folder outside the vault for the readable copy, then select either matching key and enter its passphrase. **Export .pqk…** copies the archive unchanged.

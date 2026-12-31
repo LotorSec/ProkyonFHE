@@ -8,7 +8,7 @@
 #include <memory>
 
 namespace IndividualFile {
-enum class Result { Ok, Exists, Invalid, Failed, Changed, Cancelled, NoSpace };
+enum class Result { Ok, Exists, Invalid, Failed, Changed, Cancelled, NoSpace, TouchUnavailable, TouchPolicy };
 
 struct Receipt {
     QString path, output;
@@ -45,11 +45,11 @@ Result processShare(const QString &helper, const ShareRequest &request, QByteArr
                     const std::atomic_bool *cancel, QString *publicFingerprint = nullptr);
 
 // Immutable, standalone portable copies. Credentials are never embedded in the
-// archive. On restore either credential and its own passphrase are sufficient.
+// archive. An owner credential may additionally require a security key.
 struct PortableFile {
     QString source, token, keyPath, keyToken;
     Storage::Location keyFolder;
-    bool seal = false;
+    bool seal = false, requireTouch = false;
     // The caller pins the authenticated vault folder for a seal or a vault
     // source. Opening a vault archive also requires a chosen local folder.
     Storage::Location vaultFolder;
@@ -76,7 +76,7 @@ bool portableAvailable();
 // 6 independent file hashes, 7 publication (cannot pause).
 struct StreamControl {
     std::atomic_bool pause{false}, paused{false};
-    std::atomic_int phase{0};
+    std::atomic_int phase{0}, touch{0};
     std::atomic<quint64> done{0}, total{0};
 };
 Result processPortable(const PortableFile &request, QByteArrayView password,

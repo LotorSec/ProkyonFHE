@@ -8,7 +8,7 @@ version = "0.3.0"
 description = "Disposable, synthetic single-owner recovery and consent laboratory"
 authors = [{name = "LotorSec"}]
 requires-python = ">=3.14"
-dependencies = ["cryptography==50.0.2", "cbor2==6.3.0", "zfec==1.6.0.0"]
+dependencies = ["cryptography==50.0.2", "cbor2==6.3.0", "zfec==1.6.0.0", "fido2==2.3.0"]
 
 [tool.setuptools]
 packages = ["prokyon"]

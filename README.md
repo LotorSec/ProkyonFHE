@@ -2,7 +2,7 @@
 
 Prokyon is an **encrypted file vault for Linux and macOS** designed to reduce the risk of file theft in AI-assisted attacks. Keep sensitive folders locked while an AI agent works on other files.
 
-The vault encrypts file contents with AES-256-GCM. **On Linux, sending files to the vault and locking individual files default to [post-quantum archives](#post-quantum-file-protection).** Each experimental `.pqk` archive stays encrypted when the vault opens. You need a separate key file and its passphrase to read it.
+The vault encrypts file contents with AES-256-GCM. **On Linux, sending files to the vault and locking individual files default to [post-quantum archives](#post-quantum-file-protection).** Each experimental `.pqk` archive stays encrypted when the vault opens. Manual locks can also require a [USB security key](vault/docs/PORTABLE.md#require-a-usb-security-key) to use the file key.
 
 [Build on Linux](vault/docs/BUILD.md) · [Build on macOS](vault/macos/README.md#local-build) · [AI access controls](#limiting-what-ai-agents-can-read) · [How encryption works](vault/docs/ENCRYPTION.md) · [FHE research](#prokyonfhe)
 
@@ -42,9 +42,10 @@ On Linux, an unlocked vault appears as a regular folder. An agent running with y
 | Linux feature | What you control |
 |---|---|
 | [File locks](vault/README.md#choose-a-lock-level) | Use the default post-quantum archive or explicitly choose a classic passphrase lock for a document. |
-| [Shield](vault/docs/SHIELD.md) | Give one compatible local command-line tool a read-only copy of one file for a limited time. Shield only restricts the tool it starts. |
+| [Shield](vault/docs/SHIELD.md) | Approve one file and one tool per run. You have 60 seconds to approve. Only the tool launched through Shield is restricted. |
 | [Encrypted sharing](vault/docs/SHARING.md) | Verify a recipient’s key and make an encrypted package to deliver yourself. |
-| [Private computation](vault/docs/ENCRYPTION.md#giving-an-assistant-one-answer) | Approve a calculation, check the result and decide separately whether to release it. The local demo uses generated records and has no live AI connection. |
+| [Private Compute](vault/docs/COMPUTE.md#total-a-local-json-file) | Total a local JSON array of integers. Approve the encrypted calculation and decide separately whether to display the verified answer. The request and answer share a five-minute window. There is no live AI connection. |
+| [Emergency lockdown](vault/docs/TERMINAL.md#emergency-lockdown-on-linux) | Press **Ctrl+Shift+L** in Prokyon to revoke terminal access, stop Shield, clear Compute and request a vault lock. Unsaved edits are discarded. If the vault is busy, close the files using it and retry. Wait for **Locked**. |
 
 [What an agent can still access](vault/docs/ENCRYPTION.md#what-an-ai-agent-can-still-do) depends on its permissions. Prokyon cannot stop a program that controls your account from capturing a passphrase or copying a document you have already opened.
 
@@ -60,7 +61,10 @@ In the [default Linux build](vault/docs/BUILD.md#add-post-quantum-files), **Send
 | [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final) | Signs the manifest and version records that Prokyon checks when opening a copy. |
 | [SLH-DSA-SHA2-256s](https://csrc.nist.gov/pubs/fips/205/final) | Uses a separate signing key to authenticate the policy that authorizes the archive signer. |
 
-Prokyon creates two encrypted `.pqkey` files per archive in the separate folder. It verifies the entire document with each key before saving. Either key and its own passphrase can restore that archive. **Back up the keys separately and move the recovery key offline.** A backup of the vault alone omits the external keys.
+Prokyon creates two encrypted key files per archive and verifies the entire document with each one before saving.
+
+- **File key** — Use the matching `.pqkey` and its passphrase. If you opted into USB protection, also touch the enrolled FIDO2 key. This experimental option requires a compatible touch-only device and still needs physical hardware testing.
+- **Recovery key** — Use `.recovery.pqkey` and its own passphrase, even if the USB key is lost. **Move the recovery key offline.** A vault backup omits both external keys.
 
 If the required tools are missing, the post-quantum action stops. **Vault only** and classic `.age` locks are explicit choices. The shared vault format stays the same. Existing files, whole-folder imports, direct writes to the Linux mount and macOS saves do not automatically gain a file lock. The macOS preview opens the outer vault only.
 

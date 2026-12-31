@@ -38,7 +38,7 @@ def run(*args, ok=True, terminal=True):
     return response
 
 
-def interactive(command, *, mismatch=False, cancel=False, before_input=None):
+def interactive(command, *, mismatch=False, cancel=False, before_input=None, lockdown=False):
     # A real controlling terminal, with no password passed through argv or env.
     pid = os.fork()
     if pid == 0:
@@ -70,6 +70,9 @@ def interactive(command, *, mismatch=False, cancel=False, before_input=None):
             if cancel:
                 os.kill(pid, signal.SIGINT)
                 break
+            if lockdown:
+                settings_click("emergencyLock")
+                break  # The desktop must end the open prompt without input.
             if not index and before_input:
                 before_input()
             os.write(master, (b"incorrect confirmation" if mismatch and index else secret) + b"\n")
@@ -79,7 +82,7 @@ def interactive(command, *, mismatch=False, cancel=False, before_input=None):
         assert termios.tcgetattr(master)[3] & termios.ECHO
         status = os.waitpid(pid, 0)[1]
         pid = 0
-        assert (status == 0) == (not (cancel or mismatch or before_input)), "Wrong exit status after private prompt"
+        assert (status == 0) == (not (cancel or mismatch or before_input or lockdown)), "Wrong exit status after private prompt"
     finally:
         if pid:
             os.kill(pid, signal.SIGKILL)
@@ -214,6 +217,39 @@ with temporary_desktop() as root:
         pair(False)
         run("vaults", ok=False)
         pair()
+        settings_click("emergencyLock")
+        status = run("status")
+        assert status["lockdown"] and not status["paired"]
+        assert "target" not in status and "drive" not in status
+        assert run("open")["lockdown"]
+        assert run("lock")["openViews"] == 0
+        for command in (("connect",), ("create",), ("vaults",), ("files",), ("quit",)):
+            assert "lockdown" in run(*command, ok=False)["error"]
+        review = subprocess.run([exe, "protect", candidate], env=env, capture_output=True, timeout=10)
+        assert review.returncode != 0 and candidate.read_bytes() == b"untouched"
+        settings_click("resumeAccess")
+        assert not run("status")["paired"]
+        run("vaults", ok=False)
+
+        # An unapproved prompt that was visible before lockdown must also end.
+        (home / ".test-click").write_text("emergencyDuringPairing")
+        run("connect", ok=False)
+        assert run("status")["lockdown"]
+        settings_click("resumeAccess")
+        pair()
+        if run("status")["canCreate"]:
+            interactive("create", lockdown=True)
+            assert run("status")["lockdown"]
+            settings_click("resumeAccess")
+            pair()
+            assert run("status")["canCreate"]
+        if sys.argv[3:] == ["--lockdown"]:
+            run("quit")
+            assert screen.wait(timeout=6) == 0
+            logs = b"".join(screen.communicate())
+            assert b"qrc:/" not in logs and b"QMetaObject::invokeMethod" not in logs, logs
+            print("PASS emergency lockdown, pending approvals, revoked access and desktop resume")
+            sys.exit(0)
         run("vaults", terminal=False, ok=False)
         assert not run("disconnect")["paired"]
         run("activity", ok=False)

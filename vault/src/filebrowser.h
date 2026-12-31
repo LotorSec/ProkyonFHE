@@ -29,6 +29,7 @@ class FileBrowser final : public QObject {
 public:
     explicit FileBrowser(Storage::Tools tools);
     ~FileBrowser() override;
+    void setLockdown(bool active) { m_lockdown = active; if (active) setView({}); }
     void setView(const QString &path);
     void chooseLocalFolder(const QString &path) { if (!busy()) start(path); }
     Storage::Location preview() const;
@@ -92,6 +93,7 @@ private:
     QString m_view, m_viewMount;
     Snapshot m_current;
     Cancellation m_scan;
+    bool m_lockdown = false;
     bool m_picking = false;
     bool m_failed = false;
 };

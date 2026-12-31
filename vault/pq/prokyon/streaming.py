@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from . import touch
 from .archive import META_LIMIT, POSITIONS, encode_chunk, open_fragments
 from .portable import (
     DEADLINE, MAX_KEY, ROLES, _check_output, _check_passwords, _credential,
@@ -176,7 +177,8 @@ def _footer(package):
 
 
 def _read_footer(fd, credential, password, complete):
-    receipt, device, width, hashes = _unlock(password, credential, Path("."), magic=KEY_MAGIC)
+    version = touch.MAGIC if credential.startswith(touch.MAGIC) else KEY_MAGIC
+    receipt, device, width, hashes = _unlock(password, credential, Path("."), magic=version)
     integer(width, SECTOR, META_LIMIT)
     require(width % SECTOR == 0)
     end = _size(fd) - 9 * width
@@ -287,7 +289,7 @@ def open_file(fd, target, key, password, progress):
     return _restore(fd, _read(key, MAX_KEY), password, progress, 5, target=target)
 
 
-def seal_file(source, target, keys, passwords, progress):
+def seal_file(source, target, keys, passwords, progress, *, hardware=False):
     """Write one generation, then read back every byte with each separate credential."""
     _check_passwords(passwords)
     require(len(keys) == 2 and len({target, *keys}) == 3)
@@ -345,7 +347,8 @@ def seal_file(source, target, keys, passwords, progress):
     require(_size(target) == offset)
     expected = plain_hash.hexdigest(), blob_hash.hexdigest()
     for phase, (fd, password, device) in enumerate(zip(keys, passwords, devices, strict=True), 3):
-        credential = _credential(password, anchor, package.head, device, width, hashes, magic=KEY_MAGIC)
+        version = touch.MAGIC if hardware and device.role == b"owner" else KEY_MAGIC
+        credential = _credential(password, anchor, package.head, device, width, hashes, magic=version)
         stored = _stage(fd, credential)
         require(_restore(target, stored, password, progress, phase, source=source) == expected)
     return expected

@@ -1,6 +1,6 @@
 # Post-quantum file copies on Linux
 
-**Post-quantum** is the default for new file locks in the [Linux build](BUILD.md#add-post-quantum-files). Each document gets a separate `.pqk` archive and two encrypted `.pqkey` files. Either matching key and its passphrase can restore the document. Keep a separate backup and rehearse both ways to restore before relying on this experimental format.
+**Post-quantum** is the default for new file locks in the [Linux build](BUILD.md#add-post-quantum-files). Each document gets a separate `.pqk` archive and two encrypted `.pqkey` files. Each key has its own passphrase. A file key with USB protection also requires the enrolled device. Keep a separate backup and rehearse both ways to restore before relying on this experimental format.
 
 | Linux action | Where the archive goes |
 |---|---|
@@ -29,8 +29,19 @@ If the required tools are unavailable, Prokyon stops the post-quantum action. Ch
 |---|---|---|
 | `Notes.pdf` | Original folder | Readable original, unchanged |
 | `Notes.pdf.pqk` | Selected vault folder or original folder | Encrypted content and signed records |
-| `Notes.pdf.pqkey` | Key folder | File key and trusted receipt encrypted with the file passphrase |
+| `Notes.pdf.pqkey` | Key folder | File key and trusted receipt protected by the file passphrase and optional USB key |
 | `Notes.pdf.recovery.pqkey` | Key folder | Independent key and receipt encrypted with the recovery passphrase |
+
+## Require a USB security key
+
+During the first file passphrase step of a manual post-quantum lock, turn on **Require a FIDO2 USB key**. This is an experimental, opt-in choice for this selection. It does not change old archives, the vault passphrase or Auto-protect.
+
+1. Connect one compatible USB key. It needs WebAuthn PRF through CTAP2 `hmac-secret` and must support touch without a PIN prompt. The desktop never collects a device PIN. Keys with `alwaysUv` or a verification requirement for registration are unsupported. Keep your device's security settings. If your key's policy changes later, use the independent recovery route.
+2. Enter the two distinct passphrases. Touch when prompted to register, protect and independently verify the file key. Each selected file gets its own credential. Cancellation or a failed touch stops publication for the current file. In a batch, earlier verified copies remain.
+3. To restore with the file key, supply the matching `.pqkey`, its passphrase and a fresh touch. To restore without the device, choose `.recovery.pqkey` and its different passphrase. **Move the recovery key offline** and test it separately. Someone who obtains both recovery factors can restore the file.
+4. Keep a compatible Linux reader. Earlier readers cannot use a USB-bound owner key. They can still use the standard streaming recovery key if they support version 2.
+
+The [local provider](../pq/prokyon/touch.py) uses [Yubico’s Python FIDO2 library](https://developers.yubico.com/python-fido2/API_Documentation/autoapi/fido2/ctap2/extensions/index.html) and the [WebAuthn PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension). The RP ID `prokyon.invalid` is local. No web service is contacted. The provider checks a fresh signed assertion, challenge, exact origin and user presence. Touch confirms presence, without proving who touched the device. There is no manufacturer attestation policy. Use trusted hardware and a trusted endpoint. Software tests use a test authenticator. Physical key compatibility requires a separate check.
 
 ## Several files at once
 
@@ -50,11 +61,11 @@ Allow about 1.85 times the original size plus 256 KiB of free space for an incom
 
 1. Open the vault if the archive is inside it. Select the `.pqk` in Workspace and choose **Unlock file…**, or use **Unlock** on its row in **Files**.
 2. For a vault archive, choose a private local folder for the readable copy when prompted. For a standalone archive, the destination is the archive’s folder.
-3. Select either matching `.pqkey` and enter that key’s passphrase. Check `Restored Notes.pdf` before relying on it. Existing names are never replaced. Use a fresh destination or move the restored copy before testing the second key.
+3. Select a matching `.pqkey` and enter its passphrase. Touch the USB key when prompted. Check `Restored Notes.pdf` before relying on it. Existing names are never replaced. Use a fresh destination or move the restored copy before testing the second key.
 
 **Export .pqk…** copies a vault archive unchanged and leaves it encrypted. **Unlock file…** creates a readable document that remains accessible after locking the vault or closing Prokyon. Edits need a new encrypted copy. File permissions, timestamps and extended attributes are not restored.
 
-A different computer needs a compatible Prokyon build, the archive, one matching key file and its passphrase. Neither the original computer nor a TPM is required. There is no reset. Losing the archive or both working credential pairs means losing access to the encrypted copy. The current reader supports both the original 0.3.4 format and the streaming format introduced in 0.3.5. Version 0.3.4 cannot open streaming archives. Keep a compatible build before rolling back.
+A different computer needs a compatible Prokyon build, the archive, one matching key file, its passphrase and the enrolled USB key if using a hardware-protected file key. Neither the original computer nor a TPM is required. There is no reset. Losing the archive or both working credential pairs means losing access to the encrypted copy. The current reader supports both the original 0.3.4 format and the streaming format introduced in 0.3.5. Version 0.3.4 cannot open streaming archives. Keep a compatible build before rolling back.
 
 ## Format and trust boundary
 
@@ -62,7 +73,8 @@ A different computer needs a compatible Prokyon build, the archive, one matching
 - Each lock creates a fresh, immutable [PC1](#streaming-layout-version-2) generation using the current profile. New files use independent 4 MiB chunks, adaptive lossless compression, AES-256-GCM, both ML-KEM-1024 delivery routes, ML-DSA-87 manifest and head signatures, and SLH-DSA-SHA2-256s policy authorization. The local process generates the root and signer for this one issuance. It retains neither private signing key. There is no external signing authority or authenticated publisher identity.
 - The signed policy starts at creation. Its deadline is Unix second 253402300799, a long-lived sentinel for a single generation. The normal clock and signature checks still apply. The desktop never renews a disposable policy or treats a different generation as the same document. Keep a trusted record of the desired copy if several are retained. Substituting an entire matching older archive and credential pair cannot be detected without such an independent record.
 - Version 1 from 0.3.4 used a single `Prokyon-PC1` marker with bytes `00 01`, then nine equal-width positions containing a 256 KiB-chunked SQLite export. Only that compatibility reader has the earlier whole-file limits of 64 MiB plaintext and 128 MiB archive. It never opens the untrusted input as a database. The key version selects the reader. Readers reject mismatched credentials and never fall back to another format on an authentication failure.
-- Credentials start with ASCII `Prokyon-Key` followed by `00 02` for streaming or `00 01` for legacy, a fresh 16-byte salt and a fresh 12-byte nonce. This prefix is the authenticated data. Argon2id uses the [second RFC 9106 profile](https://www.rfc-editor.org/rfc/rfc9106.html#section-7.4) with 64 MiB, three passes, four lanes and 32 output bytes. AES-256-GCM with that derived key seals a canonical CBOR array containing vault ID, file ID, root public DER, signed head ID, role, 64-byte device seed, position width and nine digests. For v2 these describe the nine footer positions. The credential fixes the only accepted head independently of the archive.
+- Credentials start with ASCII `Prokyon-Key` followed by `00 03` for a USB-bound streaming owner, `00 02` for a standard streaming key or `00 01` for legacy, a fresh 16-byte salt and a fresh 12-byte nonce. This prefix is the authenticated data. Argon2id uses the [second RFC 9106 profile](https://www.rfc-editor.org/rfc/rfc9106.html#section-7.4) with 64 MiB, three passes, four lanes and 32 output bytes. AES-256-GCM with that derived key seals a canonical CBOR array containing vault ID, file ID, root public DER, signed head ID, role, 64-byte device seed, position width and nine digests. For v2 these describe the nine footer positions. The credential fixes the only accepted head independently of the archive.
+- Version 3 wraps the same owner receipt in a second AES-256-GCM layer using the 32-byte WebAuthn PRF output and a fresh 12-byte nonce. The passphrase layer encrypts a canonical CBOR array containing the public credential record, fresh 32-byte PRF salt, inner nonce and inner ciphertext with tag. Both layers authenticate the credential prefix. The passphrase layer must authenticate before the helper asks for a device. Version 3 fixes the assertion profile to user presence without user verification. The archive itself and the recovery credential stay at version 2.
 - The helper reads back the unnamed staged archive and both encrypted credentials, opens both routes independently and compares the complete original bytes. For vault output the desktop copies the verified ciphertext from an unnamed file in the key folder to a private staging file in the mounted vault. It reads that copy back and checks the digest. It publishes and syncs the keys before publishing the archive. Multiple folders cannot be committed atomically. A crash or write failure can leave a subset of the outputs or a hidden staging file. Keep the source and inspect both folders. Never infer success from a suffix.
 
 ## Streaming layout, version 2
@@ -85,11 +97,11 @@ Protection assumes a trusted local account, operating system, application and ru
 
 ## Reproduce the file checks
 
-From `vault/`, after the [PQ build](BUILD.md#add-post-quantum-files), run the desktop suite and the two portable format test modules.
+From `vault/`, after the [PQ build](BUILD.md#add-post-quantum-files), run the desktop suite and the three portable format test modules.
 
 ```bash
 bash bin/test
-(cd pq && .venv/bin/python -m pytest -q tests/test_portable.py tests/test_streaming.py)
+(cd pq && .venv/bin/python -m pytest -q tests/test_portable.py tests/test_streaming.py tests/test_touch.py)
 ```
 
-The [legacy tests](../pq/tests/test_portable.py) and [streaming tests](../pq/tests/test_streaming.py) exercise version dispatch, both credentials, recovery subsets, damage, file boundaries and short I/O. The [desktop tests](../tests/filelevels_tests.cpp) cover cancellation, publication, failure and restored copies. The [window tests](../tests/prokyon-personal_tests.cpp) cover the file choices and passphrase transition. See [timings](TIMINGS.md) for measurements and test conditions.
+The [legacy tests](../pq/tests/test_portable.py) and [streaming tests](../pq/tests/test_streaming.py) exercise version dispatch, both credentials, recovery subsets, damage, file boundaries and short I/O. The [USB key tests](../pq/tests/test_touch.py) use the actual WebAuthn client and server with a test CTAP2 device and test transport. They check presence, device policy and offline recovery. The [desktop tests](../tests/filelevels_tests.cpp) cover cancellation, recovery pacing, publication, failure and restored copies. The [window tests](../tests/prokyon-personal_tests.cpp) cover the file choices and passphrase transition. See [timings](TIMINGS.md) for measurements and test conditions.

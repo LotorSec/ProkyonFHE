@@ -319,12 +319,12 @@ Popup {
         Rule {}
         RowLayout {
             spacing: 12
-            Note { text: qsTr("Locking ends temporary access and discards unsaved edits.") }
+            Note { text: qsTr("Ends temporary access, discards unsaved edits and blocks new requests until you resume.") }
             Copy { color: panel.shell.quiet; font.pixelSize: 13; text: "Ctrl+Shift+L" }
             Action {
                 objectName: "securityLockAll"
-                primary: true; iconName: "lock"; text: qsTr("Lock all")
-                onClicked: backend.autoLock()
+                primary: true; iconName: "lock"; text: qsTr("Emergency lockdown")
+                onClicked: backend.emergencyLock()
             }
         }
     }

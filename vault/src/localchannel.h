@@ -14,6 +14,7 @@ public:
 
     // Only the GUI holding the exclusive instance lock may listen.
     bool listen(const QString &runtime);
+    void cancelIncompleteRequests();
     static QLocalSocket *connectToApp(const QString &runtime, int timeoutMs);
     static bool send(QLocalSocket *socket, const QStringList &args, const QByteArray &password);
     static QJsonObject readResponse(QLocalSocket *socket);

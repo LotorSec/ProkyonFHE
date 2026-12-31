@@ -3,6 +3,7 @@
 #include "individualfile.h"
 #include "picker.h"
 #include "storage.h"
+#include "unlocklimit.h"
 
 #include <QElapsedTimer>
 #include <QFutureWatcher>
@@ -21,6 +22,7 @@ class SingleFile final : public QObject {
     Q_PROPERTY(bool pqAvailable READ pqAvailable CONSTANT)
     Q_PROPERTY(bool resilient READ resilient NOTIFY changed)
     Q_PROPERTY(bool watchSetup READ watchSetup NOTIFY changed)
+    Q_PROPERTY(bool requireTouch READ requireTouch WRITE setRequireTouch NOTIFY changed)
     Q_PROPERTY(bool recoveryPrompt READ recoveryPrompt NOTIFY changed)
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -49,6 +51,8 @@ public:
     // The level stays PostQuantum throughout, so progress and prompts match.
     bool watchSetup() const { return m_watchFrom.inode; }
     bool resilient() const { return m_resilient; }
+    bool requireTouch() const { return m_portable.requireTouch; }
+    void setRequireTouch(bool value);
     bool recoveryPrompt() const { return m_step == Prompt && bool(m_primary); }
     bool available() const { return !m_helper.isEmpty(); }
     bool busy() const { return m_step != Idle; }
@@ -65,10 +69,10 @@ public:
     QString timeRemaining() const;
     bool paused() const { return m_stream.paused; }
     bool pausePending() const { return m_stream.pending; }
-    bool canPause() const { return m_stream.stage >= 0 && m_stream.stage < 7 && !m_stream.cancelling; }
+    bool canPause() const { return interruptible() && !m_stream.touch; }
     // A Resilient job can also stop while copying to the vault, after the
     // local archive and keys are saved. That stage cannot be paused.
-    bool canCancel() const { return canPause() || (!m_more.isEmpty() && !m_stream.cancelling) || (m_resilient && m_stream.stage >= Importing && !m_stream.cancelling); }
+    bool canCancel() const { return interruptible() || (!m_more.isEmpty() && !m_stream.cancelling) || (m_resilient && m_stream.stage >= Importing && !m_stream.cancelling); }
     bool review(const QString &path, bool seal, bool postQuantum);
     Q_INVOKABLE void choose(bool seal);
     Q_INVOKABLE void choosePostQuantum();
@@ -107,9 +111,10 @@ private:
         std::atomic_bool cancel{false};
         std::atomic_int verified{0};
         IndividualFile::StreamControl control;
+        UnlockLimit::Reservation attempt;
     };
     struct StreamProgress {
-        int stage = -1;
+        int stage = -1, touch = 0;
         bool paused = false, pending = false, cancelling = false;
         bool lockRequested = false;
         double fraction = -1, firstFraction = -1;
@@ -117,6 +122,7 @@ private:
         qint64 activeMs = 0;
         int samples = 0;
     };
+    bool interruptible() const { return m_stream.stage >= 0 && m_stream.stage < 7 && !m_stream.cancelling; }
     void cancelForLock();
     void updateStreamPhase();
     void pollProgress();

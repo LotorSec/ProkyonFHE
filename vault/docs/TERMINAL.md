@@ -51,7 +51,7 @@ prokyon copy "./example.txt"
 
 **Create** asks for a new passphrase twice. Use at least 15 characters, at most 255 UTF-8 bytes, on one line. **Unlock** asks once. Both require a foreground terminal with echo disabled during entry. Cancel with Ctrl+C. Keep your passphrase somewhere safe. Never pass it as a command argument, file, environment variable or pipe. There is no reset feature.
 
-**Copy** requests desktop review for an experimental [post-quantum archive](PORTABLE.md) at the root of the unlocked vault. A `"reviewRequested": true` reply means the desktop received the request. Choose a separate local key folder, set distinct file and recovery passphrases, and wait for verification. The vault holds `example.txt.pqk`. The readable original stays outside it. Back up the two encrypted keys separately. To restore, unlock the vault and open the archive in Files with either key and its matching passphrase.
+**Copy** requests desktop review for an experimental [post-quantum archive](PORTABLE.md) at the root of the unlocked vault. A `"reviewRequested": true` reply means the desktop received the request. Choose a separate local key folder, set distinct file and recovery passphrases, and wait for verification. The vault holds `example.txt.pqk`. The readable original stays outside it. Back up the two encrypted keys separately. To restore, unlock the vault and open the archive in Files with a matching key and passphrase. If you enabled [USB protection](PORTABLE.md#require-a-usb-security-key), touch the enrolled device for the file key or use the independent recovery key without it.
 
 For vault encryption alone, run `prokyon copy --vault-only "./example.txt"`. It starts immediately, keeps the original filename and returns `"verified": true` after checking the copy. Use this option to store an existing `.age` or `.pqk` archive. If post-quantum support is unavailable, plain `copy FILE` fails. Neither copy mode accepts a `.pqkey`, `.identity` or `.prokyon-key` credential.
 
@@ -81,6 +81,16 @@ Check `lockState` in the lock or status reply before leaving the computer.
 
 With the desktop closed, `status` reports only `locked`, `open` or `unknown`. Paired status also includes `lockRetry`, which is `true` while retries are scheduled.
 
+## Emergency lockdown on Linux
+
+Press **Ctrl+Shift+L** in Prokyon or choose **Emergency lockdown** in the workspace menu or Security Center. This immediately revokes terminal approval, rejects pending pairing and review requests, and interrupts terminal passphrase prompts. It stops Shield and folder watching, clears Compute and unsaved edits, and requests a normal vault lock. **Ctrl+L**, automatic locks and `prokyon lock` still perform an ordinary lock.
+
+**Check the mount before leaving.** An unlock already in progress may finish before Prokyon can close the vault. File operations that have begun publishing and configured lock-time backups can finish. A busy vault remains open to other programs. Close the files and terminals using it, then choose **Retry lock now** or **Retry lock for 10 minutes**. An unknown mount state also needs a retry. Lockdown cannot recall exported files or data already sent.
+
+During lockdown, `prokyon status --json` reports `"lockdown": true` and `"paired": false`. Only basic status, opening the window, `lock` and `lock retry` remain available. A command interrupted by lockdown may have saved a copy before it stopped. Check the destination before repeating it.
+
+Once work finishes and the desktop confirms no open vault, choose **Resume access** there. The vault stays locked. Run `prokyon connect` for fresh approval. Existing failed-attempt limits still apply. Lockdown covers the running app session and ends when the app exits. Anyone controlling your desktop can resume it, so use your system screen lock when stepping away.
+
 ## When terminal control is suspended
 
 - **Per vault**, the desktop and terminal share a five-attempt limit. After attempts 3, 4 and 5 the waits are 5 seconds, 30 seconds and 15 minutes. Success or 15 minutes without another attempt resets this count. It lives in the private login runtime directory and survives reopening Prokyon during that login. Paired status reports `unlockAttemptsRemaining` and any `unlockWaitSeconds`.
@@ -99,7 +109,7 @@ For a legacy file with one passphrase, use `prokyon lock-file --age "./notes.txt
 
 To restore, choose the command matching the encrypted file. Both leave the encrypted file in place and refuse to overwrite an existing name.
 
-- `prokyon unlock-file "./notes.txt.pqk"` requests `Restored notes.txt` in the same folder. Choose either matching `.pqkey` and enter its passphrase on the desktop.
+- `prokyon unlock-file "./notes.txt.pqk"` requests `Restored notes.txt` in the same folder. Choose either matching `.pqkey` and enter its passphrase on the desktop. Touch the USB device if prompted.
 - `prokyon unlock-file "./notes.txt.age"` requests `notes.txt` in the same folder. Move or rename an existing `notes.txt` first.
 
 For protection that also uses a vault, choose the level in [Files](../README.md#choose-a-lock-level) and confirm on the desktop. Neither file command accepts a passphrase, removal flag or export destination. A vault lock cancels an outstanding prompt and revokes pairing. It cannot hide a readable copy you have already created. Paths can appear in shell history.

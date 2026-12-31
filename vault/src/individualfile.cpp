@@ -297,7 +297,7 @@ struct PortableRuntime {
     QString python, script;
 
     bool available() const {
-#if defined(PORTABLE_SHA256) && defined(STREAMING_SHA256)
+#if defined(PORTABLE_SHA256) && defined(STREAMING_SHA256) && defined(TOUCH_SHA256)
         const auto verified = [](const QString &path, const char *expected) {
             QFile source(path);
             const QFileInfo info(source);
@@ -309,7 +309,8 @@ struct PortableRuntime {
         };
         return QFileInfo(python).isExecutable() && QFileInfo(python).isFile()
             && verified(script, PORTABLE_SHA256)
-            && verified(QFileInfo(script).path() + "/streaming.py", STREAMING_SHA256);
+            && verified(QFileInfo(script).path() + "/streaming.py", STREAMING_SHA256)
+            && verified(QFileInfo(script).path() + "/touch.py", TOUCH_SHA256);
 #else
         return false;
 #endif
@@ -369,7 +370,7 @@ struct HelperProgress {
 Result run(const QString &helper, bool seal, QByteArrayView password, int input, int output,
            const std::atomic_bool *cancel, QByteArray &response, int key = -1,
            int backup = -1, QByteArrayView recovery = {}, StreamControl *control = nullptr,
-           ShareAction shareAction = ShareAction::None) {
+           ShareAction shareAction = ShareAction::None, bool requireTouch = false) {
     const bool portable = key >= 0 && shareAction == ShareAction::None;
     const Fd source(::fcntl(input, F_DUPFD_CLOEXEC, 7)), target(::fcntl(output, F_DUPFD_CLOEXEC, 7));
     const Fd pass(passwordPipe(password, recovery));
@@ -417,6 +418,10 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     if (portable) {
         const auto pq = runtime();
         if (!pq.available()) return Result::Failed;
+        if (requireTouch) {
+            if (!seal) return Result::Invalid;
+            action = "seal-touch";
+        }
         child.start(pq.python, {"-I", "-B", pq.script, action});
     } else {
         child.start(helper, {action});
@@ -433,6 +438,7 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     constexpr int idleLimit = 30 * 60 * 1000;
     QDeadlineTimer deadline(idleLimit);
     HelperProgress progress;
+    int touch = 0;
     response.clear();
     for (;;) {
         if (cancelled(cancel)) return Result::Cancelled;
@@ -440,7 +446,15 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
         while (child.canReadLine()) {
             const auto line = child.readLine(132);
             if (!response.isEmpty() || !line.endsWith('\n')) return Result::Failed;
-            if (portable && line.startsWith("P ")) {
+            if (portable && line.startsWith("T ")) {
+                if (line == "T register\n" && requireTouch && !touch) touch = 1;
+                else if (line == "T protect\n" && requireTouch && touch == 1) touch = 2;
+                else if (line == "T verify\n" && (seal ? requireTouch && touch == 2 : !touch)) touch = 3;
+                else return Result::Failed;
+                if (control) control->touch = touch;
+                deadline.setRemainingTime(60000);
+            } else if (portable && line.startsWith("P ")) {
+                if (control) control->touch = 0;
                 if (line.size() > 32 || !progress.accept(line, seal, control)) return Result::Failed;
                 deadline.setRemainingTime(idleLimit);
             } else {
@@ -453,7 +467,7 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
         if (child.state() == QProcess::NotRunning) break;
         // Key setup invokes time-limited subprocesses. Defer pausing until the
         // helper has entered its streaming phase, then signal only our pidfd.
-        if (control && control->pause.load() && progress.phase >= (seal ? 2 : 5)) {
+        if (control && !control->touch.load() && control->pause.load() && progress.phase >= (seal ? 2 : 5)) {
             const auto remaining = deadline.remainingTime();
             if (pid.fd < 0) return Result::Failed;
             if (::syscall(SYS_pidfd_send_signal, pid.fd, SIGSTOP, nullptr, 0) == 0) {
@@ -467,9 +481,11 @@ Result run(const QString &helper, bool seal, QByteArrayView password, int input,
     }
     if (cancelled(cancel)) return Result::Cancelled;
     if (child.exitStatus() != QProcess::NormalExit) return Result::Failed;
+    if (portable && child.exitCode() == 5) return Result::TouchPolicy;
+    if (portable && child.exitCode() == 4) return Result::TouchUnavailable;
     if (portable && child.exitCode() == 3) return Result::NoSpace;
     if (child.exitCode() == 2) return Result::Invalid;
-    if (child.exitCode() || child.bytesAvailable() || response.size() != 130) return Result::Failed;
+    if (child.exitCode() || (requireTouch && touch != 3) || child.bytesAvailable() || response.size() != 130) return Result::Failed;
     return Result::Ok;
 }
 
@@ -785,6 +801,7 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
     const bool seal = request.seal;
     if (control) {
         control->phase = 0;
+        control->touch = 0;
         control->done = 0;
         control->total = totalWork;
         control->paused = false;
@@ -823,7 +840,8 @@ Result processPortable(const PortableFile &request, QByteArrayView password,
     if (!output.create() || (seal && (!owner.create() || !backup.create()))) return writeFailure();
     QByteArray response;
     auto result = run({}, seal, password, input.handle.fd, output.file.fd, cancel, response,
-                      seal ? owner.file.fd : credential.handle.fd, backup.file.fd, recovery, control);
+                      seal ? owner.file.fd : credential.handle.fd, backup.file.fd, recovery, control,
+                      ShareAction::None, request.requireTouch);
     if (result != Result::Ok) return result;
     if (control) {
         control->phase = 6;

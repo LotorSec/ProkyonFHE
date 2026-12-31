@@ -22,7 +22,7 @@ constexpr char Directory[] = "prokyon-unlock";
 constexpr int Reset = 900;
 constexpr int Wait[] = {0, 0, 0, 5, 30, Reset};
 constexpr Status Unavailable{0, 0, false};
-enum class Action { Check, Reserve, Clear };
+enum class Action { Check, Reserve, Clear, Refund };
 
 struct Fd {
     int fd;
@@ -80,7 +80,8 @@ bool save(int dir, const QByteArray &name, const QByteArray &data) {
 
 // Return the status before the requested operation. The directory lock
 // survives atomic replacement of a record and covers the entire reservation.
-Status apply(Action action, const QString &runtime, const QString &key, qint64 now) {
+Status apply(Action action, const QString &runtime, const QString &key, qint64 now,
+             Reservation *reservation = nullptr) {
     static const QRegularExpression digest("\\A[0-9a-f]{64}\\z");
     if (now < -1 || key.size() != 64 || !digest.match(key).hasMatch() || ::getuid() != ::geteuid()
         || !runtime.startsWith('/') || runtime == "/" || runtime.contains(QChar::Null)
@@ -99,7 +100,15 @@ Status apply(Action action, const QString &runtime, const QString &key, qint64 n
     int count = 0;
     qint64 last = 0;
     if (!load(dir.fd, name, count, last)) return Unavailable;
-    if (action == Action::Clear) {
+    if (action == Action::Refund) {
+        if (!reservation || reservation->at < 0 || reservation->at != last
+            || reservation->previous != count - 1) return Unavailable;
+        if (count > 1) {
+            if (!save(dir.fd, name, record(count - 1, reservation->last))) return Unavailable;
+            return {};
+        }
+    }
+    if (action == Action::Clear || action == Action::Refund) {
         if (count && (::unlinkat(dir.fd, name.constData(), 0) || ::fsync(dir.fd))) return Unavailable;
         return {};
     }
@@ -112,7 +121,10 @@ Status apply(Action action, const QString &runtime, const QString &key, qint64 n
     const auto age = now - last;
     if (age >= Reset) count = 0;
     if (age < Wait[count]) return {count, int(Wait[count] - age)};
-    if (action == Action::Reserve && !save(dir.fd, name, record(count + 1, now))) return Unavailable;
+    if (action == Action::Reserve) {
+        if (!save(dir.fd, name, record(count + 1, now))) return Unavailable;
+        if (reservation) *reservation = {count, last, now};
+    }
     return {count, 0};
 }
 } // namespace
@@ -121,8 +133,14 @@ Status check(const QString &runtime, const QString &key, qint64 now) {
     return apply(Action::Check, runtime, key, now);
 }
 
-bool reserve(const QString &runtime, const QString &key, qint64 now) {
-    const auto prior = apply(Action::Reserve, runtime, key, now);
+void refund(const QString &runtime, const QString &key, Reservation &reservation) {
+    apply(Action::Refund, runtime, key, -1, &reservation);
+    reservation = {};
+}
+
+bool reserve(const QString &runtime, const QString &key, qint64 now, Reservation *reservation) {
+    if (reservation) *reservation = {};
+    const auto prior = apply(Action::Reserve, runtime, key, now, reservation);
     return prior.available && !prior.seconds;
 }
 

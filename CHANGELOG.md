@@ -2,6 +2,7 @@
 
 ## Prokyon Vault · 0.4.0 development preview
 
+- **[Latest Linux changes](vault/docs/CHANGES.md)** include post-quantum file locks by default, optional USB touch for manual locks, one-time Shield approvals, emergency lockdown and encrypted sums of local JSON files. Keep the recovery key offline so you can still restore without the USB device.
 - **Workspace** puts local files and an open vault side by side. Keep multiple vaults in the sidebar, choose starter folders, copy new files with Auto-protect and edit private notes.
 - **Linux 0.4.0-preview.1** adds the Security center, file manager shortcuts, temporary access through Shield, encrypted recipient sharing, a Resilient protection preset and a [standalone recovery command](vault/docs/RECOVERY-CLI.md).
 - **Apple silicon build 40** brings the workspace to macOS 14 and later. The Mac app reads the same vault format without mounting it in Finder. [Compare platform features](vault/docs/EXPERIENCE.md#choose-the-right-action) before moving a vault.

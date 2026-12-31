@@ -1,6 +1,7 @@
 #include "shield.h"
 #include "filebrowser.h"
 
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -85,6 +86,7 @@ private slots:
     }
     void noApprovalOrWorker() {
         ShieldController shield;
+        QVERIFY(!shield.canGrant());
         shield.grant(30);
         QVERIFY(!shield.busy());
         shield.selectRow(nullptr, 0);
@@ -119,12 +121,56 @@ private slots:
         QVERIFY(writeFixture("fixture"));
         shield.choose(file, false);
         QVERIFY(shield.busy() && shield.m_read);
-        const auto pending = static_cast<QFutureWatcher<QString> *>(shield.m_read)->future();
+        const auto pending = static_cast<QFutureWatcher<ShieldController::Inspection> *>(shield.m_read)->future();
         shield.stop();
         QVERIFY(pending.isFinished());
         QVERIFY(!shield.busy() && !shield.m_read);
         QCoreApplication::processEvents();
         QVERIFY(shield.document().isEmpty() && shield.status().isEmpty());
+    }
+    void pendingExpiry() {
+        ShieldController shield;
+        setup(shield, "fixture");
+        QVERIFY(!shield.active() && !shield.m_grant && shield.result().isEmpty());
+        QCOMPARE(shield.m_timer.interval(), 60000);
+        const auto deadline = shield.m_deadline.deadline();
+        shield.wordCount();
+        QCOMPARE(shield.m_deadline.deadline(), deadline);
+        // Approval can arrive before the event loop delivers the timeout.
+        shield.m_deadline = QDeadlineTimer(0, Qt::PreciseTimer);
+        QVERIFY(!shield.canGrant());
+        shield.grant(30);
+        QVERIFY(!shield.busy() && shield.error() && shield.document().isEmpty());
+        setup(shield, "fixture");
+        shield.m_timer.start(5);
+        QTRY_VERIFY(shield.document().isEmpty());
+        QCOMPARE(shield.program(), "/usr/bin/wc");
+        QVERIFY(!shield.canGrant() && !shield.busy() && shield.error());
+        QVERIFY(!shield.m_timer.isActive() && !shield.m_countdown.isActive());
+    }
+    void lockdown() {
+        ShieldController shield;
+        const bool available = shield.available();
+        setup(shield, "fixture");
+        shield.setLockdown(true);
+        QVERIFY(shield.lockdown() && !shield.available() && !shield.canGrant());
+        QVERIFY(shield.document().isEmpty() && shield.status().isEmpty());
+        shield.pick(false);
+        shield.choose(file, false);
+        shield.selectRow(nullptr, 0);
+        shield.grant(30);
+        QVERIFY(!shield.busy() && !shield.m_read && !shield.m_grant);
+        shield.setLockdown(false);
+        QCOMPARE(shield.available(), available);
+        shield.grant(30);
+        QVERIFY(!shield.busy() && !shield.canGrant());
+        // A queued inspection must not restore its selection on release.
+        shield.choose(file, false);
+        QVERIFY(shield.busy());
+        shield.setLockdown(true);
+        shield.setLockdown(false);
+        QCoreApplication::processEvents();
+        QVERIFY(!shield.busy() && !shield.canGrant() && shield.document().isEmpty());
     }
     void stopBeforeLaunch() {
         ShieldController shield;
@@ -146,16 +192,48 @@ private slots:
         ShieldController shield;
         if (!shield.available()) QSKIP("Shield requires a non-root account, Bubblewrap and libseccomp");
         setup(shield, "one two\n", false);
+        QVERIFY(shield.canGrant() && !shield.m_program.stamp.isEmpty());
         for (int duration : {0, -1, 299, 301}) {
             shield.grant(duration);
             QVERIFY(!shield.busy());
         }
         shield.grant(30);
+        QVERIFY(!shield.canGrant() && shield.m_document.stamp.isEmpty() && shield.m_program.stamp.isEmpty());
+        QCOMPARE(shield.m_timer.interval(), 30000);
         QTRY_VERIFY(!shield.busy());
         QVERIFY2(!shield.error(), qPrintable(shield.status()));
         QCOMPARE(shield.result().simplified(), "1 2 8 /input/document");
-        shield.stop();
+        QVERIFY(!shield.canGrant());
+        shield.grant(30);
+        QVERIFY(!shield.busy());
+        QCOMPARE(shield.m_timer.interval(), 60000);
+        QCOMPARE(shield.result().simplified(), "1 2 8 /input/document");
+        shield.m_deadline = QDeadlineTimer(0, Qt::PreciseTimer);
+        QVERIFY(shield.result().isEmpty());
+        shield.m_timer.start(5);
+        QTRY_VERIFY(shield.m_result.isEmpty() && shield.document().isEmpty());
+        QVERIFY(!shield.m_timer.isActive() && !shield.m_countdown.isActive());
+    }
+    void changedTool() {
+        ShieldController shield;
+        if (!shield.available()) QSKIP("Shield disabled");
+        setup(shield, "fixture", false);
+        const auto tool = fixture.filePath("fixture-tool");
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), tool));
+        if (!QFileInfo(tool).isExecutable()) QSKIP("Fixture directory does not allow executables");
+        shield.choose(tool, true);
+        QTRY_VERIFY(!shield.busy());
+        QCOMPARE(shield.program(), tool);
+        QVERIFY(shield.canGrant());
+        QVERIFY(QFile::resize(tool, QFileInfo(tool).size() + 1));
+        QSignalSpy started(&shield.m_process, &QProcess::started);
+        shield.grant(30);
+        QTRY_VERIFY(!shield.busy());
+        QVERIFY(shield.error() && !shield.canGrant());
         QVERIFY(shield.document().isEmpty() && shield.result().isEmpty());
+        shield.grant(30);
+        QVERIFY(!shield.busy());
+        QCOMPARE(started.count(), 0);
     }
     void workspaceSelection() {
         ShieldController shield;
@@ -246,10 +324,11 @@ private slots:
         shield.grant(30);
         QVERIFY(shield.m_read);
         const auto preparing = static_cast<QFutureWatcher<bool> *>(shield.m_read)->future();
-        shield.stop();
+        shield.setLockdown(true);
         QVERIFY(preparing.isFinished());
         QVERIFY(!shield.busy() && !shield.m_grant);
         QVERIFY(shield.document().isEmpty() && shield.status().isEmpty());
+        shield.setLockdown(false);
         for (const bool timeout : {true, false}) {
             setup(shield, "wait");
             shield.grant(300);
@@ -260,6 +339,7 @@ private slots:
             QTRY_VERIFY(!shield.busy());
             QVERIFY(shield.result().isEmpty());
             QCOMPARE(shield.error(), timeout);
+            QVERIFY(!shield.canGrant() && shield.document().isEmpty());
             shield.stop();
         }
         for (const auto &mode : {"spam", "failure", "markup"}) {
@@ -313,9 +393,16 @@ private slots:
         if (!session.available()) return;
         setup(session, "one two\n", false);
         QTRY_VERIFY(run->isEnabled() && run->isVisible());
+        auto *clear = window->findChild<QQuickItem *>("stopShield");
+        QVERIFY(clear && clear->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clear->mapToScene(clear->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!run->isEnabled() && session.document().isEmpty());
+        setup(session, "one two\n", false);
+        QTRY_VERIFY(run->isEnabled() && run->isVisible());
         const auto point = run->mapToScene(run->boundingRect().center()).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
         QTRY_VERIFY(!session.busy());
+        QTRY_VERIFY(!run->isEnabled() && !run->isVisible());
         QCOMPARE(session.result().simplified(), "1 2 8 /input/document");
         const auto *output = window->findChild<QObject *>("shieldOutput");
         QVERIFY(output);

@@ -1,4 +1,5 @@
 #include "unifiedcontroller.h"
+#include "fixtureportal.h"
 
 #include <QFile>
 #include <QGuiApplication>
@@ -177,6 +178,86 @@ private slots:
         QVERIFY(c.preview().isEmpty());
     }
 
+    void lockdownDropsConsentAndPicker() {
+        UnifiedController c(python, makeFixture("if a=='approve': time.sleep(.1)"));
+        QVERIFY(c.request("create"));
+        QTRY_COMPARE(c.phase(), QString("ready"));
+        c.setPrivateMode(true);
+        QVERIFY(c.request("preview"));
+        QTRY_COMPARE(c.phase(), QString("pending"));
+        QVERIFY(c.request("approve"));
+        c.setLockdown(true);
+        QVERIFY(c.lockdown());
+        QVERIFY(!c.busy() && !c.privateMode());
+        QVERIFY(!c.request("create") && !c.request("release"));
+        c.setPrivateMode(true);
+        c.chooseFile();
+        QVERIFY(!c.busy() && !c.privateMode());
+        QTest::qWait(150);
+        QCOMPARE(c.phase(), QString("empty"));
+        QVERIFY(c.preview().isEmpty() && c.result().isEmpty());
+        c.setLockdown(false);
+        c.setPrivateMode(true);
+        c.m_action = "pick";
+        c.setLockdown(true);
+        c.setLockdown(false);
+        c.selected(dir.filePath("late.json"));
+        QVERIFY(!c.busy() && c.fileName().isEmpty());
+        QVERIFY(c.request("create"));
+        QTRY_COMPARE(c.phase(), QString("ready"));
+    }
+
+    void expiry_data() {
+        QTest::addColumn<QString>("phase");
+        QTest::newRow("review") << QString("pending");
+        QTest::newRow("before release") << QString("approved");
+        QTest::newRow("visible result") << QString("released");
+    }
+
+    void expiry() {
+        QFETCH(QString, phase);
+        UnifiedController c(python, fixture);
+        QVERIFY(c.request("create"));
+        QTRY_COMPARE(c.phase(), QString("ready"));
+        c.setPrivateMode(true);
+        QVERIFY(c.request("preview"));
+        QTRY_COMPARE(c.phase(), QString("pending"));
+        const auto end = c.m_until;
+        if (phase != "pending") {
+            QVERIFY(c.request("approve"));
+            QTRY_COMPARE(c.phase(), QString("approved"));
+        }
+        if (phase == "released") {
+            QVERIFY(c.request("release"));
+            QTRY_COMPARE(c.phase(), QString("released"));
+            QVERIFY(!c.result().isEmpty());
+        }
+        QCOMPARE(c.m_until, end);
+        if (phase == "released") {
+            c.m_lifetime.setRemainingTime(0);
+            QTRY_COMPARE_WITH_TIMEOUT(c.phase(), QString("empty"), 2000);
+        } else {
+            c.m_until = 1;
+            QVERIFY(!c.request(phase == "pending" ? "approve" : "release"));
+        }
+        QCOMPARE(c.phase(), QString("empty"));
+        QVERIFY(c.preview().isEmpty() && c.result().isEmpty() && !c.privateMode());
+        QVERIFY(!c.request("release"));
+    }
+
+    void fileNeedsOwnerPickerAndPinnedBridge() {
+        UnifiedController c(python, fixture);
+        c.setPrivateMode(true);
+        QVERIFY(!c.request("import"));
+        c.selected(dir.filePath("unrequested.json"));
+        QVERIFY(!c.busy() && c.fileName().isEmpty());
+        c.m_action = "pick";
+        c.selected(dir.filePath("numbers.json"));
+        QVERIFY(!c.busy() && c.fileName().isEmpty());
+        QVERIFY(!c.note().isEmpty());
+        QVERIFY(!c.request("approve"));
+    }
+
     void panel_data() {
         QTest::addColumn<int>("width");
         QTest::addColumn<QString>("op");
@@ -224,6 +305,11 @@ private slots:
             return item && item->property("visible").toBool() && item->property("enabled").toBool()
                 && QMetaObject::invokeMethod(item, "clicked");
         };
+        QVERIFY(!panel->findChild<QObject *>("unifiedChooseFile")->property("visible").toBool());
+        QVERIFY(click("unifiedPrivate"));
+        QVERIFY(panel->findChild<QObject *>("unifiedChooseFile")->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(fits(), 750);
+        QVERIFY(click("unifiedStandard"));
         QVERIFY(!click("unifiedRelease"));
         QVERIFY(click("unifiedCreate"));
         QTRY_COMPARE(c.phase(), QString("ready"));
@@ -264,6 +350,75 @@ private slots:
         QVERIFY(click("unifiedStandard"));
         QVERIFY(click("unifiedReset"));
         QVERIFY(!c.releaseUsed());
+        QCOMPARE(c.phase(), QString("empty"));
+    }
+
+    void integratedFileTotal() {
+        if (qEnvironmentVariableIntValue("PROKYON_TEST_UNIFIED_BRIDGE") != 1)
+            QSKIP("Set PROKYON_TEST_UNIFIED_BRIDGE=1 with the CPU bridge and worker installed.");
+        UnifiedController c;
+        QVERIFY(c.configured());
+        QTemporaryDir input;
+        QVERIFY(input.isValid());
+        QFile numbers(input.filePath("chosen file.json"));
+        QVERIFY(numbers.open(QIODevice::WriteOnly));
+        const QByteArray raw = "[1,2,3,4,5,6,7,65535]";
+        QCOMPARE(numbers.write(raw), raw.size());
+        numbers.close();
+        const auto link = dir.filePath("indirect");
+        QVERIFY(QFile::link(input.path(), link));
+        c.setPrivateMode(true);
+        c.m_action = "pick";
+        c.selected(link + "/chosen file.json");
+        QTRY_VERIFY_WITH_TIMEOUT(!c.busy(), 65000);
+        QVERIFY(!c.note().isEmpty() && c.fileName().isEmpty());
+        QVERIFY(!c.request("approve"));
+        c.setPrivateMode(true);
+        FixturePortal portal;
+        if (qEnvironmentVariableIntValue("PROKYON_PRIVATE_BUS") == 1) {
+            auto peer = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "totals-test-portal");
+            QVERIFY(peer.registerService("org.freedesktop.portal.Desktop"));
+            QVERIFY(peer.registerObject("/org/freedesktop/portal/desktop", &portal, QDBusConnection::ExportAllSlots));
+            portal.source = numbers.fileName();
+            // A late portal response must not authorize input after lockdown.
+            portal.delay = true;
+            c.chooseFile();
+            QTRY_COMPARE(portal.calls, 1);
+            c.setLockdown(true);
+            QTRY_VERIFY(portal.request.closed);
+            QVERIFY(!c.busy() && c.fileName().isEmpty() && !c.request("approve"));
+            c.setLockdown(false);
+            c.setPrivateMode(true);
+            portal.delay = false;
+            c.chooseFile();
+            QTRY_COMPARE(portal.calls, 2);
+        } else {
+            // Running this binary by hand never contacts the desktop portal.
+            c.m_action = "pick";
+            c.selected(numbers.fileName());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!c.busy(), 65000);
+        QVERIFY2(c.phase() == "pending", qPrintable(c.note()));
+        QCOMPARE(c.fileName(), QString("chosen file.json"));
+        QCOMPARE(c.bytes(), raw.size());
+        QVERIFY(c.preview().startsWith("sum(value) · 8 rows"));
+        QVERIFY(c.result().isEmpty());
+        QVERIFY(!c.request("release") && !c.request("preview"));
+        c.setOperation("count");
+        QCOMPARE(c.operation(), QString("sum"));
+        QVERIFY(numbers.open(QIODevice::ReadOnly));
+        QCOMPARE(numbers.readAll(), raw);
+        numbers.close();
+        QVERIFY(numbers.remove());
+        QVERIFY(c.request("approve"));
+        QTRY_VERIFY_WITH_TIMEOUT(!c.busy(), 65000);
+        QVERIFY2(c.phase() == "approved", qPrintable(c.note()));
+        QVERIFY(c.result().isEmpty());
+        QVERIFY(c.request("release"));
+        QTRY_COMPARE_WITH_TIMEOUT(c.result(), QString("65563"), 65000);
+        QVERIFY(!c.request("release"));
+        QVERIFY(c.request("revoke"));
+        QVERIFY(c.result().isEmpty() && c.preview().isEmpty() && c.fileName().isEmpty());
         QCOMPARE(c.phase(), QString("empty"));
     }
 
